@@ -1,0 +1,16 @@
+﻿# Second M1 slice: roundabout test course (same export/QA chain).
+name: roundabout_demo
+seed: 7
+world_dir: worlds/roundabout_demo
+build_dir: build/roundabout_demo
+dataset_dir: datasets/roundabout_demo
+generate:
+  domain: road
+  config: configs/generators/road_demo.yaml
+  kind: roundabout
+preview:
+  enabled: true
+compile: [gazebo, blender]
+export:
+  formats: [lanelet2, geotiff, occupancy]
+  gsd: 0.1

@@ -1,0 +1,16 @@
+﻿# Milestone 1 vertical slice: road course -> IR -> validate/preview ->
+# Gazebo SDF + Blender kit -> lanelet2 + GeoTIFF trio + occupancy -> QA.
+name: road_demo
+seed: 42
+world_dir: worlds/road_demo
+build_dir: build/road_demo
+dataset_dir: datasets/road_demo
+generate:
+  domain: road
+  config: configs/generators/road_demo.yaml
+preview:
+  enabled: true
+compile: [gazebo, blender]
+export:
+  formats: [lanelet2, geotiff, occupancy]
+  gsd: 0.1

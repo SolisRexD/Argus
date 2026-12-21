@@ -1,0 +1,9 @@
+{
+  "inputs": "2aeb700a3dc7c2943ca36e51b27b700fdbec7309f92b4a7450e3fc91a16dafad",
+  "passed": true,
+  "pytest": ".............................................................            [100%]",
+  "pipelines": {
+    "road_demo": true,
+    "roundabout_demo": true
+  }
+}

@@ -1,0 +1,38 @@
+﻿# PROJECT_MAP (M1, 2026-12-22)
+
+```
+E:\Argus
+├─ pyproject.toml / uv.lock        # uv + 清华镜像；extras 预留 blender/usd/mujoco
+├─ configs/
+│  ├─ ontology/core.yaml           # ontology.py 的导出视图（真值在 src/argus/ontology.py）
+│  ├─ generators/road_demo.yaml    # 道路生成参数
+│  └─ pipelines/{road_demo,roundabout_demo}.yaml
+├─ src/argus/
+│  ├─ ontology.py                  # 语义本体单一事实源（stencil 0=背景 250=unknown）
+│  ├─ utils.py                     # seed 派生 / sha256 / atomic_write / 四元数数学
+│  ├─ ir/
+│  │  ├─ core.py                   # WorldSpec v1 (Pydantic v2, extra=forbid)
+│  │  ├─ extensions.py             # road_network/1.0（M2+ 扩展在此追加）
+│  │  ├─ transforms.py             # ★ 5 引擎 + three 变换锁死处（单测几何等价）
+│  │  ├─ georef.py                 # ENU/WGS84/UTM、LocalCartesianUTM、收敛角、预设
+│  │  ├─ geometry.py               # footprint / z-range / 高度场采样 / 车道边界
+│  │  └─ io.py                     # 包落盘 + manifest + content_hash
+│  ├─ generators/road.py           # straight/tee/cross/roundabout + Terrain-Road Carve
+│  ├─ validators/__init__.py       # 4 硬门禁 gate1-4 + georef 往返
+│  ├─ preview/                     # 静态 three.js（vendor 离线）+ build_preview
+│  ├─ adapters/                    # base(能力协商) / gazebo(SDF+NavSat) / blender(bpy kit)
+│  ├─ datasets/                    # export_world 编排；exporters/{lanelet2,geotiff,occupancy}
+│  ├─ qa/__init__.py               # 独立复核 + JSON/HTML 报告
+│  ├─ assets/__init__.py           # 引用式资产目录（root_var + rel + size + sha256）
+│  ├─ pipeline.py                  # run 编排 + 指纹增量缓存
+│  └─ cli.py                       # argus catalog/generate/validate/preview/compile/export/qa/run
+├─ tests/                          # 61 项：变换/ georef / IR / 门禁负例 / 导出 / 适配器 / 预览 / 目录 / e2e
+├─ worlds/ build/ datasets/        # 产物（gitignore）
+└─ .agent-workbench/tools/verify.py  # 增量验证入口（缓存 verification/m1_cache.json）
+```
+
+关键接口：
+- `GENERATORS[domain](params, seed, world_id) -> (WorldSpec, attachments, provenance)`
+- `EngineAdapter.compile(world, world_dir, out_dir) -> {files, notes, run}`（纯 Python）
+- `export_world(world, world_dir, out_dir, formats, gsd)`
+- `validate_world(world, world_dir) -> [Finding]`；`run_qa(world_dir, dataset_dir) -> report`

@@ -1,0 +1,104 @@
+﻿"""Domain extension schemas. M1 implements road_network/1.0 (RFC-0001 §5.4)."""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Vec2 = tuple[float, float]
+Vec3 = tuple[float, float, float]
+
+
+class ExtModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Lane(ExtModel):
+    id: str
+    centerline: list[Vec3]
+    width_m: float = Field(gt=0)
+    speed_limit_mps: float = Field(gt=0)
+    type: Literal["driving"] = "driving"
+    successors: list[str] = []
+    predecessors: list[str] = []
+    left_neighbor: str | None = None
+    right_neighbor: str | None = None
+    junction: str | None = None
+    turn_direction: Literal["straight", "left", "right"] | None = None
+    node_refs: list[str] = []
+
+    @model_validator(mode="after")
+    def _pts(self):
+        if len(self.centerline) < 2:
+            raise ValueError(f"lane {self.id}: centerline needs >= 2 points")
+        return self
+
+
+class Roundabout(ExtModel):
+    center: Vec2
+    radius_m: float = Field(gt=0)
+    entries: list[str] = []
+
+
+class Junction(ExtModel):
+    id: str
+    kind: Literal["cross", "tee", "roundabout", "straight"]
+    polygon: list[Vec2]
+    roundabout: Roundabout | None = None
+
+
+class Marking(ExtModel):
+    kind: Literal["solid", "dashed", "crosswalk", "stop_line"]
+    polyline: list[Vec2]
+    node_ref: str | None = None
+
+
+class RoadObject(ExtModel):
+    node_ref: str
+    static: bool = True
+
+
+class SignLight(ExtModel):
+    node_ref: str
+    regulatory: str | None = None
+
+
+class Lanelet2Info(ExtModel):
+    projector: str = "LocalCartesianUTM"
+    hints: dict = {}
+
+
+class RoadNetwork(ExtModel):
+    schema_version: Literal["road_network/1.0"] = "road_network/1.0"
+    lanes: list[Lane]
+    junctions: list[Junction] = []
+    curbs: list[str] = []
+    sidewalks: list[str] = []
+    markings: list[Marking] = []
+    signs_lights: list[SignLight] = []
+    obstacles: list[RoadObject] = []
+    lanelet2: Lanelet2Info = Lanelet2Info()
+
+    @model_validator(mode="after")
+    def _refs(self):
+        ids = [l.id for l in self.lanes]
+        if len(ids) != len(set(ids)):
+            raise ValueError("lane ids must be unique")
+        idset = set(ids)
+        jset = {j.id for j in self.junctions}
+        for l in self.lanes:
+            for s in l.successors + l.predecessors:
+                if s not in idset:
+                    raise ValueError(f"lane {l.id}: unknown successor/predecessor {s}")
+            if l.junction is not None and l.junction not in jset:
+                raise ValueError(f"lane {l.id}: unknown junction {l.junction}")
+            for nb in (l.left_neighbor, l.right_neighbor):
+                if nb is not None and nb not in idset:
+                    raise ValueError(f"lane {l.id}: unknown neighbor {nb}")
+        return self
+
+    def lane(self, lane_id: str) -> Lane:
+        for l in self.lanes:
+            if l.id == lane_id:
+                return l
+        raise KeyError(lane_id)

@@ -1,0 +1,10 @@
+﻿.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+worlds/
+datasets/
+build/
+catalog/catalog.json
+*.egg-info/
+dist/

@@ -1,0 +1,76 @@
+﻿"""Stage 3b: compile the IR into a static offline three.js preview (no CDN)."""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+
+from ..ir.core import WorldSpec
+from ..ir.geometry import lane_boundaries, node_footprint, node_z_range
+from ..utils import atomic_write
+
+STATIC = Path(__file__).parent / "static"
+ENVELOPE_CLASSES = {"building", "tree", "obstacle", "traffic_sign", "prop", "bench", "fence"}
+
+
+def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
+    world_dir = Path(world_dir)
+    out = Path(out_dir) if out_dir else world_dir / "preview"
+    (out / "vendor").mkdir(parents=True, exist_ok=True)
+    for f in ("three.module.min.js", "OrbitControls.js"):
+        shutil.copyfile(STATIC / "vendor" / f, out / "vendor" / f)
+    shutil.copyfile(STATIC / "app.js", out / "app.js")
+    onto = {c.id: {"color": list(c.color), "stencil": c.stencil} for c in world.ontology.classes}
+    nodes, heightfield, obstacles = [], None, []
+    xs, ys = [], []
+    for n in world.nodes:
+        g = n.geometry
+        if g is None:
+            continue
+        t, q = world.world_pose(n)
+        if g.kind == "heightfield":
+            h = np.load(world_dir / g.file)
+            heightfield = {"data": [round(float(v), 3) for v in h.ravel()],
+                           "rows": g.rows, "cols": g.cols, "size": list(g.size), "t": t.tolist()}
+            fp = node_footprint(world, n)
+            xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])
+            continue
+        if g.kind != "primitive":
+            raise ValueError(f"preview: geometry {g.kind} not supported in M1")
+        geom = {"shape": g.shape}
+        if g.shape == "box":
+            geom["size"] = list(g.size)
+        elif g.shape == "cylinder":
+            geom.update(radius=g.radius, height=g.height)
+        else:
+            geom.update(polygon=[list(p) for p in g.polygon],
+                        holes=[[list(p) for p in h] for h in g.holes], height=g.height)
+        nodes.append({"id": n.id, "cls": n.semantic.cls if n.semantic else "prop",
+                      "t": t.tolist(), "q": q.tolist(), "geom": geom})
+        fp = node_footprint(world, n)
+        if fp is not None:
+            xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])
+        if n.semantic is not None and n.semantic.cls in ENVELOPE_CLASSES:
+            zr = node_z_range(world, n)
+            minx, miny, maxx, maxy = fp.bounds
+            obstacles.append({"id": n.id, "min": [minx, miny, zr[0]], "max": [maxx, maxy, zr[1]]})
+    lanes = []
+    if "road_network" in world.extensions:
+        for l in world.road_network().lanes:
+            left, right = lane_boundaries(l)
+            lanes.append({"id": l.id, "centerline": [list(p) for p in l.centerline],
+                          "left": left.tolist(), "right": right.tolist(), "junction": l.junction})
+            xs += [p[0] for p in l.centerline]; ys += [p[1] for p in l.centerline]
+    traj = None
+    if world.trajectories:
+        traj = [list(w.t) for w in world.trajectories[0].waypoints]
+    payload = {"meta": {"name": world.meta.name, "seed": world.meta.generator.seed},
+               "ontology": onto, "nodes": nodes, "heightfield": heightfield, "lanes": lanes,
+               "obstacles": obstacles, "trajectory": traj,
+               "bounds": [min(xs), min(ys), max(xs), max(ys)]}
+    html = (STATIC / "index_template.html").read_text("utf-8").replace(
+        "__PAYLOAD__", json.dumps(payload, separators=(",", ":"), allow_nan=False))
+    atomic_write(out / "index.html", html)
+    return out

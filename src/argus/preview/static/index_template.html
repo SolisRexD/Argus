@@ -1,0 +1,23 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Argus IR Preview</title>
+<style>
+  body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; background: #14171c; }
+  #ui { position: fixed; top: 10px; left: 10px; z-index: 10; background: rgba(20,23,28,.85);
+        color: #dde; padding: 10px 14px; border-radius: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  #ui button { margin-top: 4px; background: #2b3a55; color: #fff; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  #info { position: fixed; bottom: 10px; left: 10px; color: #9ab; font-size: 12px; z-index: 10; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js" } }
+</script>
+</head>
+<body>
+<div id="ui"></div>
+<div id="info"></div>
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

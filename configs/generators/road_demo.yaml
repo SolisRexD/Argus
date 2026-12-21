@@ -1,0 +1,16 @@
+﻿# Road test-course generator params (M1 demo). Seed comes from the pipeline.
+kind: cross            # straight | tee | cross | roundabout
+approach_len: 45.0
+lane_width: 3.5
+lanes_per_dir: 1
+speed_limit_mps: 8.33  # 30 km/h
+sidewalk_width: 3.0
+curb_width: 0.3
+curb_height: 0.15
+terrain_amp: 0.25
+terrain_margin: 10.0
+roundabout_radius: 12.0
+buildings: [2, 6]
+trees: [4, 10]
+obstacles: [3, 8]
+georef: nwpu_changan   # EPSG:32649, LocalCartesianUTM (Autoware/Gazebo joint-debug preset)
