@@ -70,3 +70,24 @@
    NavSat 符号端到端。坑位记录：ROS setup.bash 会清空 shell 变量 L（-L$L 吞掉下一个
    参数）；pkill -f 脚本内路径会自杀 bash；gz sim SIGTERM 不退出需 kill -9。
 6. 全量 64 项测试绿（62 核心 + 2 集成），双管线 QA PASS。RFC-0002 草案已产出待评审。
+
+## 2026-12-22 · M2 双闭环落地决策与真引擎坑位
+1. **MuJoCo 4.2 hfield**：inline content 属性已移除 → raw 二进制文件 = int32 头(nrow,ncol)+float32；
+   布局锁定 nrow=ny/ncol=nx + h.ravel()（row=y）；表面 z = geom pos z + content×elev（base 只作裙边），
+   负高程用 pos z=hmin_pad 平移；material 的 friction 属性在 4.x 移除（改 geom friction）。
+2. **mj_ray（4.2）**：geomgroup=None/flg_static=0 会漏掉静态 geom → 必须 ones(6,uint8)+1。
+   硬探针 8 点 err 0.00000 m（防 Y 翻转/缩放/半格偏移）。
+3. **Isaac USD 语义**：lab Isaac 的 pxr 无旧 SemanticsAPI 注册（属性仍保留为 plain），
+   新 schema 为 SemanticsLabelsAPI（multiple-apply）→ 双编码：SemanticsAPI 属性 +
+   SemanticsLabelsAPI:argus labels + argus:instance_id；真 pxr 校验 37 语义 prim。
+4. **航拍采样**：网格按半幅宽 inset，避免世界边界角点废帧（曾致 73% 天空 NaN）；
+   重叠率默认 survey 0.80/0.70、mask_sparse 0.60/0.50（决策 #6）。
+5. **Blender 采集 kit**：--python 脚本目录不在 sys.path → 显式 insert；RenderLayers 的
+   Depth/IndexOB 输出需先 use_pass_z/use_pass_object_index + view_layer.update()；
+   深度经 compositor FileOutput OPEN_EXR 读回 pixels → float32 npy（z_buffer_meters，天空/无效=NaN）；
+   语义/实例 mask 由 instance→class/stencil 映射生成 PNG（Non-Color 空间保真）。
+6. **Episode QA 交叉复核**：预筛声明 visibility vs 渲染语义 mask 像素存在性+下限 0.25×claim；
+   穿模/怼墙/贴地帧计 bad_frames；篡改负例单测锁死（去掉目标像素必须 FAIL）。
+7. 地形生成器布局按 k=min(size)/40 缩放，支持任意尺寸世界；任务起终点经 GridNavMesh
+   （机器人半径膨胀）A* 采样，路径长度区间约束。
+8. 全量 76 项测试绿（含 WSL lanelet2/NavSat 集成 + MuJoCo 真探针 + USD 结构 + Episode 篡改负例）。

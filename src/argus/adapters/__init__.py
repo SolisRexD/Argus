@@ -1,10 +1,12 @@
-﻿"""Adapter registry. M1 ships gazebo + blender; mujoco/isaacsim (M2), ue5 (M4)."""
+"""Adapter registry. M1 ships gazebo + blender; mujoco/isaacsim (M2), ue5 (M4)."""
 from .base import Capabilities, EngineAdapter, UnsupportedWorld, negotiate
 from .blender import BlenderAdapter
 from .gazebo import GazeboAdapter
+from .mujoco import MuJoCoAdapter
+from .isaacsim import IsaacSimAdapter
 
-ADAPTERS = {"gazebo": GazeboAdapter, "blender": BlenderAdapter}
-ROADMAP = {"mujoco": "Milestone 2", "isaacsim": "Milestone 2", "ue5": "Milestone 4"}
+ADAPTERS = {"gazebo": GazeboAdapter, "blender": BlenderAdapter, "mujoco": MuJoCoAdapter, "isaacsim": IsaacSimAdapter}
+ROADMAP = {"ue5": "Milestone 4"}
 
 
 def get_adapter(name: str) -> EngineAdapter:

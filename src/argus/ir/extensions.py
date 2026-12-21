@@ -102,3 +102,35 @@ class RoadNetwork(ExtModel):
             if l.id == lane_id:
                 return l
         raise KeyError(lane_id)
+
+class TerrainFeature(ExtModel):
+    kind: Literal["slope", "stairs", "stepping_stones", "gap", "rubble", "undulation"]
+    params: dict = {}
+    node_refs: list[str] = []
+
+
+class FrictionZone(ExtModel):
+    label: str
+    polygon: list[Vec2]
+    mu: float = Field(gt=0)
+    stiffness_n_per_m: float | None = None
+    node_ref: str | None = None
+
+
+class TerrainTask(ExtModel):
+    task_id: str
+    start: Vec3
+    goal: Vec3
+    path_len_m: float
+    level: int
+    path: list[Vec3] = []
+
+
+class TerrainField(ExtModel):
+    schema_version: Literal["terrain_field/1.0"] = "terrain_field/1.0"
+    base: dict
+    features: list[TerrainFeature] = []
+    friction_zones: list[FrictionZone] = []
+    difficulty: dict = {}
+    spawn_zones: list[list[Vec2]] = []
+    tasks: list[TerrainTask] = []

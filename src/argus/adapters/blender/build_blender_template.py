@@ -144,8 +144,7 @@ def add_camera(sensor, nodes_by_id):
     bpy.context.scene.render.resolution_y = intr["height"]
 
 
-def main():
-    clear_scene()
+def build_scene():
     onto = {c["id"]: c for c in SPEC["ontology"]["classes"]}
     nodes_by_id = {n["id"]: n for n in SPEC["nodes"]}
     for node in SPEC["nodes"]:
@@ -160,6 +159,12 @@ def main():
             raise ValueError(f"unsupported geometry kind {g['kind']} in M1 blender kit")
     for sensor in SPEC.get("sensors", []):
         add_camera(sensor, nodes_by_id)
+    return nodes_by_id
+
+
+def main():
+    clear_scene()
+    build_scene()
     sun = bpy.data.lights.new("sun", "SUN")
     sun.energy = 4.0
     sun_obj = bpy.data.objects.new("sun", sun)

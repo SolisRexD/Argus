@@ -20,6 +20,7 @@ from .ir.io import content_hash, load_world, save_world
 from .pipeline import run_pipeline
 from .preview import build_preview
 from .qa import run_qa
+from .qa.episode import qa_episode
 from .validators import has_errors, validate_world
 
 app = typer.Typer(add_completion=False, help="Argus 2.0 synthetic world & data factory")
@@ -106,11 +107,46 @@ def export_cmd(world_dir: Path, out: Path = typer.Option(Path("datasets/ds")),
     _echo(export_world(w, world_dir, out, tuple(formats.split(",")), gsd))
 
 
+
 @app.command()
-def qa(world_dir: Path, dataset_dir: Path):
+def sample(world_dir: Path, kind: str = "streetview", n: int = 6,
+           out: Path = typer.Option(Path("plan.json")), preset: str = "survey",
+           gsd: float = 0.05, level: int = 3):
+    """Sample observer poses / robot tasks with Oracle prefiltering (deterministic)."""
+    from .observers import AerialSpec, ObserverSampler, RobotTaskSpec, StreetViewSpec
+    from .oracles import Oracles
+    from .pcg.seeds import SeedTree
+    w = load_world(world_dir)
+    spec = {"streetview": StreetViewSpec(), "aerial": AerialSpec(preset=preset, gsd_m=gsd),
+            "robot_task": RobotTaskSpec(level=level)}[kind]
+    sampler = ObserverSampler(w, Oracles(w, world_dir))
+    res = sampler.sample(spec, SeedTree(w.meta.generator.seed).stream("observer").derive(kind), n)
+    plan = {"spec": spec.model_dump(), "poses": [p.model_dump() for p in res.poses], "stats": res.stats}
+    out.write_text(json.dumps(plan, ensure_ascii=False, indent=2), "utf-8")
+    _echo({"out": str(out), "poses": len(res.poses), "stats": res.stats})
+
+
+@app.command("capture-kit")
+def capture_kit(world_dir: Path, plan: Path, out: Path = typer.Option(Path("build"))):
+    """Emit Blender multi-frame capture kit from a sampled plan."""
+    w = load_world(world_dir)
+    from .adapters.blender import BlenderAdapter
+    _echo(BlenderAdapter().compile_capture(w, world_dir, out, json.loads(plan.read_text("utf-8"))))
+
+
+@app.command()
+def qa(world_dir: Path, dataset_dir: Path, episode: Path = typer.Option(None)):
     """QA exported dataset against IR truth; writes JSON + HTML report."""
     report = run_qa(world_dir, dataset_dir)
     typer.echo(("QA PASS" if report["passed"] else "QA FAIL") + f" -> {dataset_dir / 'qa_report.html'}")
+    if episode is not None:
+        er = qa_episode(world_dir, episode)
+        typer.echo(("EPISODE QA PASS" if er["passed"] else "EPISODE QA FAIL") + f" -> {episode / 'episode_qa.json'}")
+        for f in er["findings"]:
+            if f["severity"] == "error":
+                typer.echo(f"  [ERROR] {f['code']}: {f['message']}")
+        if not er["passed"]:
+            raise typer.Exit(2)
     for f in report["findings"]:
         if f["severity"] == "error":
             typer.echo(f"  [ERROR] {f['code']}: {f['message']}")

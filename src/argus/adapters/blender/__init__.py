@@ -36,3 +36,40 @@ class BlenderAdapter(EngineAdapter):
                      "Semantic truth: pass_index == instance_id; material name == sem_<class>.\n")
         return {"engine": "blender", "files": [str(out / "build_blender.py"), str(out / "world_spec.json")],
                 "notes": notes, "run": "blender --background --python build_blender.py"}
+
+    def compile_capture(self, world, world_dir, out_dir, plan: dict) -> dict:
+        """Emit a multi-frame capture kit consuming an ObserverSampler plan."""
+        import json
+        import shutil
+        out = Path(out_dir) / "blender_capture"
+        out.mkdir(parents=True, exist_ok=True)
+        atomic_write(out / "world_spec.json",
+                     json.dumps(world.model_dump(mode="json", by_alias=True), ensure_ascii=False, indent=2))
+        for n in world.nodes:
+            if n.geometry is not None and n.geometry.kind == "heightfield":
+                dst = out / n.geometry.file
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(Path(world_dir) / n.geometry.file, dst)
+        here = Path(__file__).parent
+        shutil.copyfile(here / "build_blender_template.py", out / "build_blender.py")
+        shutil.copyfile(here / "capture_template.py", out / "capture.py")
+        sensor = next(s for s in world.sensors if s.id == plan["poses"][0]["sensor_id"])
+        full = dict(plan)
+        full["intrinsics"] = sensor.intrinsics.model_dump()
+        full.setdefault("samples", 16)
+        full["episode_meta"] = {
+            "schema_version": "argus_episode/1.0",
+            "world_hash": world.meta.generator.params_hash,
+            "world_id": world.meta.id,
+            "seed": world.meta.generator.seed,
+            "spec": plan.get("spec", {}),
+            "sampler_stats": plan.get("stats", {}),
+            "sensors": {sensor.id: sensor.intrinsics.model_dump()},
+            "depth": {"format": "npy_float32", "semantics": "z_buffer_meters",
+                      "invalid": "nan", "sky": "nan"},
+            "streams": ["rgb", "semantic", "instance", "depth"],
+        }
+        atomic_write(out / "plan.json", json.dumps(full, ensure_ascii=False, indent=2))
+        return {"engine": "blender", "files": [str(out / "capture.py"), str(out / "plan.json")],
+                "notes": ["capture kit: blender --background --python capture.py"],
+                "run": "blender --background --python capture.py"}

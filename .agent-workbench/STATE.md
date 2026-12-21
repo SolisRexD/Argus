@@ -18,3 +18,6 @@
 
 - 2026-12-22（追加3）：M1 尾项收口完成（lanelet2 C++ 真加载 + heading 符号实证修正 + 2 项 WSL 集成测试，64 测试绿）。RFC-0002 草案待评审；M2 业务代码未动。
 
+
+- 2026-12-22（追加4）：**M2 双闭环完成**。通用内核（seeds/binder/oracles/observers+episode）落地；闭环A：10帧 Blender 真渲染 Episode QA PASS（0废帧、6可见性交叉复核全过）；闭环B：terrain_field+MuJoCo mj_ray 探针 err 0.00000 m + Isaac usda 真 pxr 校验 PASS。76 测试绿。等待下一步指示。
+

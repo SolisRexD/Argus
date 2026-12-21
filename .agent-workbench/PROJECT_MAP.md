@@ -36,3 +36,14 @@ E:\Argus
 - `EngineAdapter.compile(world, world_dir, out_dir) -> {files, notes, run}`（纯 Python）
 - `export_world(world, world_dir, out_dir, formats, gsd)`
 - `validate_world(world, world_dir) -> [Finding]`；`run_qa(world_dir, dataset_dir) -> report`
+
+## M2 新增模块（2026-12-22）
+- src/argus/pcg/seeds.py：SeedTree/SeedStream，freeze_world/freeze_task 扫掠
+- src/argus/catalog/binder.py：SemanticSlot + Binder（dev/release profile、Proxy 回退、provenance）
+- src/argus/oracles/：heightfield / bvh(RayBackend Protocol+解析BVH) / clearance / frenet / navmesh(2.5D接口+GridNavMesh)
+- src/argus/observers/：constraints(JSON Schema) / specs(StreetView/Aerial/RobotTask) / sampler / episode(FlowEpisode式)
+- src/argus/generators/terrain.py：terrain_field/1.0 可组合地形 + attach_tasks
+- src/argus/adapters/mujoco.py、isaacsim.py；blender/capture_template.py + compile_capture
+- src/argus/qa/episode.py：Episode 完整性 + 可见性交叉复核 + 0 废帧
+- CLI 新增：sample / capture-kit / qa --episode
+- 交付：worlds/terrain_demo、build/terrain_demo/{mujoco,isaacsim}、datasets/road_demo_episode（10帧真渲染）

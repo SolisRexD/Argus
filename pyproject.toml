@@ -18,6 +18,9 @@ dependencies = [
 [project.scripts]
 argus = "argus.cli:main"
 
+[project.optional-dependencies]
+mujoco = ["mujoco>=3.2"]
+
 [dependency-groups]
 dev = ["pytest>=8.0"]
 
