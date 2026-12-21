@@ -25,3 +25,21 @@
 - lanelet2 的 C++ 加载级验证需 Linux/ROS（Windows 无 lanelet2 库）；本地做结构+数值自检，QA Hausdorff≤2 cm、投影往返≤1 mm。
 - Gazebo/Blender 未在本机安装：SDF 做 XML 结构+位姿数值校验；bpy kit 做 py_compile；真实引擎冒烟留待装有引擎的机器。
 - ortho 为 IR 顶视栅格化（非摄影级），M4 由 UE 采集升级。
+
+## 2026-12-22 · WSL/lab-09 环境对齐与真引擎冒烟（追加）
+1. **lab-09 基线**（lab-09-dyy 容器，只读盘点）：Ubuntu 24.04.3、ROS 2 Jazzy desktop
+   (0.11.0-1noble.20261105)、Gazebo Sim 8.15.0 (Harmonic, ros-jazzy-gz-*-vendor)、
+   ros-gz 1.0.25；apt 源 = 清华 tuna（ubuntu + ros2，ros2 仅 deb 无 deb-src）；
+   RMW 默认 fastrtps；Blender 4.2.23 LTS 在 /root/blender/blender；无 lanelet2/Autoware。
+2. **WSL Ubuntu-24.04 原本已装同版本 ROS/Gazebo**（包构建号逐一对上），本次做的是：
+   源对齐 tuna（ubuntu.sources 双 URI + ros2.sources URI/Types，备份在
+   /root/apt-sources-backup-20261222/）、.bashrc 的 RMW_IMPLEMENTATION=cyclonedds
+   注释掉以对齐 lab 默认、apt update 验证、真引擎冒烟。WSL 包集为 lab 超集
+   （多 5 个 cyclonedds 可选包，未启用，不影响行为）。
+3. **真引擎冒烟发现并修复 M1 适配器缺陷**：terrain.obj 原先四边形面且无法线 →
+   DART/assimp 因 normal count 不匹配丢弃 submesh → ODE trimesh 断言崩溃。
+   改为三角面 + 逐顶点法线（v//vn），回归单测锁死；WSL 与 lab-09 各 20 s 零错误。
+4. **verify.py 假绿缺陷修复**：cli.py 缺 `if __name__ == "__main__"` 导致
+   `python -m argus.cli run` 空转退 0；已补入口，verify 的管线检查自此真实执行。
+5. 冒烟工具：.agent-workbench/tools/gz_smoke_wsl.sh（server-only、CPU、不占 GPU，
+   符合实验室 GPU 调度规则）；证据 verification/gz_smoke.json。

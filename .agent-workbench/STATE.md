@@ -8,3 +8,7 @@
   datasets/*（lanelet2_map.osm + map_projector_info.yaml + ortho/semantic/dsm.tif + occupancy + qa_report）。
 - catalog/catalog.json：ArtLibrary 前 25 项引用式注册，validate 0 问题。
 - 下一步：M2（terrain_field + MuJoCo/Isaac + 目录全量导入）。
+
+- 2026-12-22（追加）：WSL Ubuntu-24.04 与 lab-09 环境对齐完成（源/RMW/版本），
+  Gazebo 8.15.0 真引擎冒烟 WSL+lab 双 PASS；修复 terrain.obj 法线缺陷与 verify 假绿；
+  62 项单测全绿。Blender 4.2.23 仅 lab-09 有（/root/blender/blender），WSL 未装（不在本次范围）。

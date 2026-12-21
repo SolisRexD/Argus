@@ -156,3 +156,8 @@ def catalog_validate(catalog: Path = typer.Option(Path("catalog/catalog.json")),
 
 def main():
     app()
+
+
+if __name__ == "__main__":
+    main()
+

@@ -1,0 +1,7 @@
+﻿{
+  "date": "2026-12-22",
+  "world": "build/road_demo/gazebo (road_demo seed42, terrain.obj triangles+normals fix)",
+  "wsl_ubuntu2404": {"gz": "8.15.0", "ran_s": 20, "errors": 0, "result": "PASS"},
+  "lab_09_dyy": {"gz": "8.15.0", "ran_s": 20, "errors": 0, "result": "PASS"},
+  "note": "server-only (-s), CPU physics, no GPU usage per lab scheduling rules"
+}

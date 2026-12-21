@@ -70,3 +70,15 @@ def test_unimplemented_adapters_explicit():
     from argus.adapters.base import UnsupportedWorld
     with pytest.raises(UnsupportedWorld, match="Milestone"):
         get_adapter("ue5")
+
+
+def test_terrain_obj_triangles_and_normals(builds):
+    """Regression: quads without normals crashed DART/ODE in real gz sim (WSL smoke)."""
+    w, out = builds
+    obj = (out / "gazebo" / "argus_world" / "meshes" / "terrain.obj").read_text("utf-8")
+    nv = sum(1 for l in obj.splitlines() if l.startswith("v "))
+    nn = sum(1 for l in obj.splitlines() if l.startswith("vn "))
+    faces = [l for l in obj.splitlines() if l.startswith("f ")]
+    assert nv == nn == 257 * 257
+    assert len(faces) == 2 * 256 * 256
+    assert all(len(l.split()) == 4 and "//" in l for l in faces)

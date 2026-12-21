@@ -1,0 +1,2 @@
+echo "LOCAL BLENDER SEARCH:"; ls -d /opt/blender* /usr/local/blender* /snap/blender 2>/dev/null; find /opt /usr/local /root -maxdepth 3 -iname "*blender*" 2>/dev/null | head -5
+echo "HOSTNAME:"; hostname

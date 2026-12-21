@@ -1,4 +1,4 @@
-﻿"""Gazebo Harmonic adapter: SDF 1.10 world + model package.
+"""Gazebo Harmonic adapter: SDF 1.10 world + model package.
 
 Georeferenced worlds are exported in the Autoware LocalCartesianUTM map frame
 (conformal k*Rz(alpha) from ENU); spherical_coordinates/heading_deg = alpha =
@@ -149,17 +149,26 @@ def _quat_to_rpy(q):
 
 
 def _terrain_obj(h, xmin, ymin, dx, dy, m3):
+    """Triangle mesh WITH per-vertex normals: DART/assimp drops submeshes whose
+    normal count mismatches vertices, which then aborts ODE trimesh build."""
     rows, cols = h.shape
     xs = xmin + np.arange(cols) * dx
     ys = ymin + np.arange(rows) * dy
     X, Y = np.meshgrid(xs, ys)
     VX = m3[0, 0] * X + m3[0, 1] * Y
     VY = m3[1, 0] * X + m3[1, 1] * Y
-    lines = ["# Argus terrain (map frame)"]
+    gy, gx = np.gradient(h, dy, dx)
+    nz = np.ones_like(h)
+    nn = np.sqrt(gx * gx + gy * gy + 1.0)
+    NX, NY, NZ = -gx / nn, -gy / nn, nz / nn
+    lines = ["# Argus terrain (map frame), triangles + normals"]
     verts = np.stack([VX.ravel(), VY.ravel(), h.ravel()], axis=1)
     lines.extend(f"v {x:.4f} {y:.4f} {z:.4f}" for x, y, z in verts)
+    norms = np.stack([NX.ravel(), NY.ravel(), NZ.ravel()], axis=1)
+    lines.extend(f"vn {x:.4f} {y:.4f} {z:.4f}" for x, y, z in norms)
     idx = np.arange(1, rows * cols + 1).reshape(rows, cols)
     a = idx[:-1, :-1].ravel(); b = idx[:-1, 1:].ravel()
     c = idx[1:, 1:].ravel(); d = idx[1:, :-1].ravel()
-    lines.extend(f"f {i} {j} {k} {l}" for i, j, k, l in zip(a, b, c, d))
+    lines.extend(f"f {i}//{i} {j}//{j} {k}//{k}" for i, j, k in zip(a, b, c))
+    lines.extend(f"f {i}//{i} {k}//{k} {d}//{d}" for i, k, d in zip(a, c, d))
     return "\n".join(lines) + "\n"
