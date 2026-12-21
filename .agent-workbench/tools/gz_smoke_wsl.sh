@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Gazebo Harmonic smoke test of an Argus-compiled world (server-only, CPU, no GPU).
 # Usage (inside WSL Ubuntu-24.04):  bash gz_smoke_wsl.sh [world_gazebo_dir] [seconds]
-set -u
 DIR="${1:-/mnt/e/Argus/build/road_demo/gazebo}"
 SECS="${2:-20}"
 source /opt/ros/jazzy/setup.bash
