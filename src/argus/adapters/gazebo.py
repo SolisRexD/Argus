@@ -37,7 +37,7 @@ class GazeboAdapter(EngineAdapter):
             gr = GeoRef(world.georef)
             m3 = gr.map_frame_matrix()
             heading = gr.heading_deg
-            q_frame = quat_from_yaw(math.radians(heading))
+            q_frame = quat_from_yaw(math.radians(gr.frame_rotation_deg))
         else:
             m3 = np.eye(3)
             heading = 0.0
@@ -97,7 +97,7 @@ class GazeboAdapter(EngineAdapter):
                   f"  <latitude_deg>{gr.lat:.10f}</latitude_deg>\n"
                   f"  <longitude_deg>{gr.lon:.10f}</longitude_deg>\n"
                   f"  <elevation>{gr.alt:.3f}</elevation>\n"
-                  f"  <!-- heading_deg = UTM meridian convergence at origin; world frame is grid-aligned -->\n"
+                  f"  <!-- heading_deg = frame rotation (true East -> world +X) = -PROJ convergence; grid-aligned world -->\n"
                   f"  <heading_deg>{heading:.6f}</heading_deg>\n"
                   f"</spherical_coordinates>")
         else:

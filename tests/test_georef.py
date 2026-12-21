@@ -41,7 +41,10 @@ def test_map_frame_affine_vs_exact(gr):
 def test_convergence_heading(gr):
     # west of zone-49 central meridian (111E) -> negative convergence ~ -1.25 deg
     assert gr.convergence_deg == pytest.approx(-1.2545, abs=0.01)
-    assert gr.heading_deg == pytest.approx(gr.convergence_deg, abs=1e-3)
+    assert gr.frame_rotation_deg == pytest.approx(gr.convergence_deg, abs=1e-3)
+    # SDF heading is the frame rotation (East->world X), opposite sign of the
+    # coordinate rotation; locked by real NavSat probe in WSL gz 8.15.
+    assert gr.heading_deg == pytest.approx(-gr.convergence_deg, abs=1e-3)
     assert gr.point_scale == pytest.approx(1.0, abs=1e-3)
 
 

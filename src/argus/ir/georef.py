@@ -57,7 +57,13 @@ class GeoRef:
         pe = np.array(self.enu_to_local(100.0, 0.0, 0.0)[:2]) / 100.0
         pn = np.array(self.enu_to_local(0.0, 100.0, 0.0)[:2]) / 100.0
         self._m2 = np.column_stack([pe, pn])
-        self.heading_deg = math.degrees(math.atan2(self._m2[1, 0], self._m2[0, 0]))
+        # coordinate rotation ENU->map frame (== PROJ meridian convergence here)
+        self.frame_rotation_deg = math.degrees(math.atan2(self._m2[1, 0], self._m2[0, 0]))
+        # SDF heading_deg = angle from true East to world +X (gz-math docs),
+        # i.e. the FRAME rotation = negative of the coordinate rotation.
+        # Empirically locked by NavSat probe (WSL gz 8.15): +1.254532 matches
+        # truth to ~5 mm; -1.254532 drifts ~2.2 m at 50 m.
+        self.heading_deg = -self.frame_rotation_deg
 
     @classmethod
     def from_preset(cls, name: str) -> "GeoRef":
@@ -85,12 +91,14 @@ class GeoRef:
         lon, lat = self._utm2ll.transform(easting, northing)
         return self.wgs84_to_enu(lat, lon, u)
 
-    def enu_to_local(self, e: float, n: float, u: float = 0.0):
+    def enu_to_local(self, e, n, u=0.0):
         """Autoware LocalCartesianUTM map frame: exact UTM minus origin UTM."""
+        e = np.asarray(e, float); n = np.asarray(n, float)
         x, y = self.enu_to_utm(e, n, u)
         return x - self.origin_utm[0], y - self.origin_utm[1], u
 
-    def local_to_enu(self, x: float, y: float, u: float = 0.0):
+    def local_to_enu(self, x, y, u=0.0):
+        x = np.asarray(x, float); y = np.asarray(y, float)
         return self.utm_to_enu(x + self.origin_utm[0], y + self.origin_utm[1], u)
 
     def map_frame_matrix(self) -> np.ndarray:

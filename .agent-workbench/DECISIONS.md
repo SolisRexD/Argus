@@ -52,3 +52,21 @@
   blender_render_check.png；工具 tools/blender_smoke_lab.sh。
 - 至此 M1 三个引擎出口中 Gazebo(WSL+lab) 与 Blender(lab) 均真引擎冒烟通过；
   UE5 出口按路线图留 M4。
+
+## 2026-12-22 · M1 尾项收口（lanelet2 真加载 + heading 符号实证）
+1. WSL 增装 ros-jazzy-lanelet2/-python 1.2.3 + libeigen3-dev；Python bindings 不暴露
+   Origin（已知限制）→ 采用 C++ 加载器（tools/lanelet2_load_check.cpp，Autoware 同款
+   UtmProjector(origin, useOffset=true)）。真加载：20 lanelets / 4 crosswalk Areas /
+   4 stop_lines，tags 全对；边界 Hausdorff ≤2 cm 由集成测试锁死。
+2. 导出器两处真缺陷修复：① 闭合 way 首尾必须同 node id；② crosswalk outer way
+   不得带 area=yes（否则 loadWays 归入 polygons_，getOuterRing 找不到外环 → Area 丢失）。
+3. **heading_deg 符号反了**（用户怀疑成立）：gz-math 定义 heading=真东→世界X 的框架旋转；
+   NavSat 探针实证 +1.254532 误差 ~6 mm、−1.254532 漂移 ~2.2 m。georef 增
+   frame_rotation_deg（=PROJ 收敛角，用于位姿），heading_deg 取其负；适配器/单测同步修正。
+4. lanelet2 C++ centerline 按左右边界弧长配对重算，急弯处沿曲线滑动 ~0.3 m 属正常；
+   集成测试以**边界** 2 cm 硬锁、centerline 0.5 m 信息性容差。C++ LaneletLayer 无序，
+   按 relation id（导出按车道顺序 200001+）匹配。
+5. 集成测试 tests/test_integration_wsl.py（WSL/ROS 缺失自动 skip）：lanelet2 真加载 +
+   NavSat 符号端到端。坑位记录：ROS setup.bash 会清空 shell 变量 L（-L$L 吞掉下一个
+   参数）；pkill -f 脚本内路径会自杀 bash；gz sim SIGTERM 不退出需 kill -9。
+6. 全量 64 项测试绿（62 核心 + 2 集成），双管线 QA PASS。RFC-0002 草案已产出待评审。

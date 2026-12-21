@@ -1,0 +1,9 @@
+﻿{
+  "date": "2026-12-22",
+  "method": "gz sim 8.15 (WSL) NavSat probe at world pose M@(30,40,2) ENU; wrapper heading swept +/-1.254532",
+  "expected_wgs84": [34.03177162083828, 108.75947217677096],
+  "heading_negative": {"lat": 34.031759479588366, "lon": 108.75949087060857, "horiz_err_m": 2.2, "verdict": "WRONG SIGN"},
+  "heading_positive": {"lat": 34.031771666835496, "lon": 108.75947221827322, "horiz_err_m": 0.006, "verdict": "CORRECT"},
+  "locked_rule": "SDF heading_deg = frame rotation (true East -> world +X) = -PROJ meridian_convergence = +1.254532 at nwpu_changan; pose transform uses +convergence coordinate rotation",
+  "regression": "tests/test_integration_wsl.py::test_navsat_heading_sign"
+}

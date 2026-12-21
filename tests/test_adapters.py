@@ -1,4 +1,4 @@
-﻿"""Gazebo SDF + Blender build kit compile checks."""
+"""Gazebo SDF + Blender build kit compile checks."""
 import json
 import math
 import py_compile
@@ -40,7 +40,7 @@ def test_spherical_coordinates_convergence(builds):
     assert float(sc.findtext("latitude_deg")) == pytest.approx(gr.lat, abs=1e-9)
     assert float(sc.findtext("longitude_deg")) == pytest.approx(gr.lon, abs=1e-9)
     heading = float(sc.findtext("heading_deg"))
-    assert heading == pytest.approx(gr.convergence_deg, abs=1e-3)
+    assert heading == pytest.approx(-gr.convergence_deg, abs=1e-3)
     assert heading != 0.0  # must be explicitly computed, not defaulted
 
 
