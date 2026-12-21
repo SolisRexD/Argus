@@ -1,0 +1,13 @@
+﻿{
+  "date": "2026-12-22",
+  "host": "lab-09-dyy",
+  "blender": "4.2.23 LTS (/root/blender/blender)",
+  "kit": "build/road_demo/blender (road_demo seed42)",
+  "build": {"rc": 0, "nodes": 114, "blend_bytes": 6349656},
+  "verify": {"objects": 116, "meshes": 114, "unique_pass_index": 114, "semantic_classes": 11,
+             "terrain_verts": 66049, "terrain_faces": 65536,
+             "camera": "cam_front 1920x1080", "object_index_pass": true, "materials": 12},
+  "render": {"rc": 0, "engine": "Cycles CPU", "resolution_pct": 25, "samples": 16,
+             "image": ".agent-workbench/blender_render_check.png"},
+  "result": "PASS"
+}

@@ -43,3 +43,12 @@
    `python -m argus.cli run` 空转退 0；已补入口，verify 的管线检查自此真实执行。
 5. 冒烟工具：.agent-workbench/tools/gz_smoke_wsl.sh（server-only、CPU、不占 GPU，
    符合实验室 GPU 调度规则）；证据 verification/gz_smoke.json。
+
+## 2026-12-22 · Blender 真引擎冒烟（lab-09，追加）
+- 用 lab-09 的 Blender 4.2.23（/root/blender/blender）headless 执行 M1 bpy 构建包：
+  建场景 114 节点零报错；开包复核 114 个唯一 pass_index（实例真值）、11 语义类、
+  地形 66049 顶点、cam_front 1920x1080、object-index pass 开启；Cycles CPU 25% 16 采样
+  渲染成功且机位正确（ego 起点望路口）。证据 verification/blender_smoke.json +
+  blender_render_check.png；工具 tools/blender_smoke_lab.sh。
+- 至此 M1 三个引擎出口中 Gazebo(WSL+lab) 与 Blender(lab) 均真引擎冒烟通过；
+  UE5 出口按路线图留 M4。

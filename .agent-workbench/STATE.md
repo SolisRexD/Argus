@@ -12,3 +12,6 @@
 - 2026-12-22（追加）：WSL Ubuntu-24.04 与 lab-09 环境对齐完成（源/RMW/版本），
   Gazebo 8.15.0 真引擎冒烟 WSL+lab 双 PASS；修复 terrain.obj 法线缺陷与 verify 假绿；
   62 项单测全绿。Blender 4.2.23 仅 lab-09 有（/root/blender/blender），WSL 未装（不在本次范围）。
+
+- 2026-12-22（追加2）：lab-09 Blender 4.2.23 冒烟 PASS（build+语义复核+CPU 渲染）。**M1 全部验收完成**，等待用户下一步指示。
+
