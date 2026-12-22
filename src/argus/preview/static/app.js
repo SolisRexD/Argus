@@ -48,6 +48,7 @@ function mat(cls) {
 }
 function place(mesh, n) {
   mesh.position.set(...n.t);
+  if (n.s) mesh.scale.set(...n.s);
   const q = n.q; // wxyz
   mesh.quaternion.set(q[1], q[2], q[3], q[0]);
   mesh.userData.cls = n.cls;

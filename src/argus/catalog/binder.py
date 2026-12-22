@@ -69,10 +69,21 @@ class Binder:
                 continue
             if self.policy["require_verified"] and not a.get("verified_by_human", False):
                 continue
+            dims = a.get("dimensions_m")
+            size_score = 0
+            if dims and slot.size_range_m:
+                fits = 0
+                for i, k in enumerate("xyz"):
+                    if k in slot.size_range_m:
+                        lo, hi = slot.size_range_m[k]
+                        if lo <= dims[i] <= hi:
+                            fits += 1
+                size_score = fits
             if a.get("semantic_class") == slot.semantic_class:
-                out.append((2, a))
-            elif slot.open_vocab and set(slot.open_vocab) & set(a.get("tags", [])):
-                out.append((1, a))
+                out.append((2 + size_score, a))
+            elif slot.open_vocab and (set(slot.open_vocab) & set(a.get("tags", []))
+                                      or set(slot.open_vocab) & set(a.get("open_vocab", []))):
+                out.append((1 + size_score, a))
         return out
 
     def bind(self, slot: SemanticSlot, rng: random.Random) -> Binding:
@@ -84,10 +95,13 @@ class Binder:
             scale = None
             dims = a.get("dimensions_m")
             if dims and slot.size_range_m:
-                target = [sum(slot.size_range_m[k]) / 2 if k in slot.size_range_m else dims[i]
-                          for i, k in enumerate("xyz")]
-                scale = tuple(target[i] / dims[i] if dims[i] > 1e-6 else 1.0 for i in range(3))
-            b = Binding(slot.slot_id, "asset", "exact_class" if top == 2 else "vocab", False,
+                ratios = [ (sum(slot.size_range_m[k]) / 2) / dims[i]
+                           for i, k in enumerate("xyz") if k in slot.size_range_m and dims[i] > 1e-6 ]
+                if ratios:
+                    u = sum(ratios) / len(ratios)   # UNIFORM scale: no per-axis stretch
+                    scale = (u, u, u)
+            b = Binding(slot.slot_id, "asset",
+                        "exact_class" if a.get("semantic_class") == slot.semantic_class else "vocab", False,
                         f"profile={self.profile};license={a.get('license')};conf={a.get('confidence')}",
                         asset_id=a["asset_id"], scale=scale)
         elif self.policy["allow_proxy"]:
@@ -99,6 +113,26 @@ class Binder:
             raise BinderError(f"slot {slot.slot_id}: no asset and proxy disabled")
         self.decisions.append(b)
         return b
+
+    def bind_ref(self, slot: SemanticSlot, rng: random.Random):
+        """Binding + real AssetRef (fallback bbox included) for IR insertion."""
+        from ..ir.core import AssetRef, PrimitiveGeom
+        b = self.bind(slot, rng)
+        if b.kind != "asset":
+            size = b.proxy_size or (1.0, 1.0, 1.0)
+            ref = AssetRef(asset_id=f"proxy_{slot.slot_id}",
+                           fallback=PrimitiveGeom(shape="box", size=size))
+            return b, ref
+        a = next(x for x in self.catalog["assets"] if x["asset_id"] == b.asset_id)
+        dims = a.get("dimensions_m") or [1.0, 1.0, 1.0]
+        u = b.scale[0] if b.scale else 1.0
+        size = tuple(d * u for d in dims)
+        mesh_sha = next((f["sha256"] for f in a.get("files", [])
+                         if f["path"] == a.get("mesh_rel_path")), None)
+        ref = AssetRef(asset_id=a["asset_id"], root_var=a.get("root_var"), rel_path=a.get("rel_path"),
+                       content_hash=mesh_sha, mesh_rel_path=a.get("mesh_rel_path"),
+                       dimensions_m=tuple(dims), fallback=PrimitiveGeom(shape="box", size=size))
+        return b, ref
 
     def provenance(self) -> list[dict]:
         return [vars(b) for b in self.decisions]

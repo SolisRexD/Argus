@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from ..ir.core import WorldSpec
-from ..ir.geometry import lane_boundaries, node_footprint, node_z_range
+from ..ir.geometry import effective_geometry, lane_boundaries, node_footprint, node_z_range
 from ..utils import atomic_write
 
 STATIC = Path(__file__).parent / "static"
@@ -37,8 +37,9 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
             fp = node_footprint(world, n)
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])
             continue
-        if g.kind != "primitive":
-            raise ValueError(f"preview: geometry {g.kind} not supported in M1")
+        g = effective_geometry(world, n)
+        if g is None or g.kind != "primitive":
+            raise ValueError(f"preview: geometry {g.kind if g else None} not supported")
         geom = {"shape": g.shape}
         if g.shape == "box":
             geom["size"] = list(g.size)
@@ -48,7 +49,7 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
             geom.update(polygon=[list(p) for p in g.polygon],
                         holes=[[list(p) for p in h] for h in g.holes], height=g.height)
         nodes.append({"id": n.id, "cls": n.semantic.cls if n.semantic else "prop",
-                      "t": t.tolist(), "q": q.tolist(), "geom": geom})
+                      "t": t.tolist(), "q": q.tolist(), "s": list(n.transform.s), "geom": geom})
         fp = node_footprint(world, n)
         if fp is not None:
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])

@@ -12,6 +12,66 @@ from pathlib import Path
 from ..utils import atomic_write, sha256_file
 
 
+_SEM_RULES = (
+    ("table", ("table", "desk")), ("chair", ("chair", "stool", "seat")),
+    ("sofa", ("sofa", "couch")), ("bed", ("bed",)), ("lamp", ("lamp", "light", "lantern")),
+    ("cabinet", ("cabinet", "wardrobe", "dresser", "cupboard")), ("shelf", ("shelf", "bookcase", "bookshelf")),
+    ("rug", ("rug", "carpet")), ("appliance", ("appliance", "fridge", "oven", "washing", "clock")),
+    ("door", ("door",)), ("window", ("window",)), ("bush", ("plant", "flower", "bush")),
+    ("tree", ("tree",)), ("vehicle", ("vehicle", "car", "aircraft")), ("building", ("building", "architecture")),
+    ("furniture", ("furniture",)),
+)
+
+
+def map_semantic(concept_id: str, category: str, asset_id: str, tags: list[str]):
+    """Deterministic concept/category/name -> ontology class + open vocab."""
+    hay = " ".join([concept_id or "", category or "", asset_id or ""]).lower()
+    cls = "prop"
+    for name, keys in _SEM_RULES:
+        if any(k in hay for k in keys):
+            cls = name
+            break
+    vocab = [cls] + [w for w in asset_id.replace("-", "_").split("_") if len(w) > 2]
+    leaf = (concept_id or "").split(".")[-1]
+    if leaf and leaf not in vocab:
+        vocab.append(leaf)
+    vocab += [t.lower() for t in (tags or [])[:8]]
+    seen, out = set(), []
+    for v in vocab:
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+    return cls, out
+
+
+def gltf_dimensions(gltf_path: Path):
+    """Pure-python POSITION accessor min/max union; glTF Y-up -> Argus Z-up (dx, dz, dy)."""
+    try:
+        doc = json.loads(gltf_path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    acc = doc.get("accessors", [])
+    pos_idx = set()
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            i = prim.get("attributes", {}).get("POSITION")
+            if i is not None:
+                pos_idx.add(i)
+    if not pos_idx:
+        return None, None
+    lo = [float("inf")] * 3
+    hi = [float("-inf")] * 3
+    for i in pos_idx:
+        a = acc[i]
+        if "min" not in a or "max" not in a:
+            return None, None
+        for k in range(3):
+            lo[k] = min(lo[k], a["min"][k])
+            hi[k] = max(hi[k], a["max"][k])
+    dx, dy, dz = (hi[k] - lo[k] for k in range(3))
+    return (dx, dz, dy), gltf_path.name
+
+
 def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", limit: int | None = None) -> dict:
     root = Path(root)
     if not root.is_dir():
@@ -23,6 +83,18 @@ def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", lim
     for src in sources:
         adir = src.parent
         meta = json.loads(src.read_text("utf-8"))
+        cls_meta = {}
+        cp = adir / "CLASSIFICATION.json"
+        if cp.is_file():
+            cls_meta = json.loads(cp.read_text("utf-8"))
+        gltfs = sorted(adir.glob("*.gltf")) or sorted(adir.glob("*.glb"))
+        dims, mesh_name = (None, None)
+        if gltfs and gltfs[0].suffix == ".gltf":
+            dims, mesh_name = gltf_dimensions(gltfs[0])
+        mesh_rel = (gltfs[0].relative_to(root).as_posix() if gltfs else None)
+        tags = meta.get("publisher_tags", [])
+        cls, vocab = map_semantic(cls_meta.get("concept_id", ""), meta.get("publisher_category", ""),
+                                  meta.get("asset_id", adir.name), tags)
         files = []
         for f in sorted(adir.rglob("*")):
             if f.is_file() and f.suffix != ".part":
@@ -33,8 +105,15 @@ def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", lim
                         "rel_path": adir.relative_to(root).as_posix(),
                         "license": meta.get("license"),
                         "semantic_hint": meta.get("publisher_category"),
+                        "semantic_class": cls,
+                        "open_vocab": vocab,
+                        "tags": tags,
+                        "confidence": cls_meta.get("confidence", "low"),
+                        "verified_by_human": cls_meta.get("verified_by_human", False),
+                        "dimensions_m": list(dims) if dims else None,
+                        "mesh_rel_path": mesh_rel,
                         "files": files})
-    catalog = {"schema_version": "asset_catalog/1.0", "roots": {root_var: root.as_posix()}, "assets": entries}
+    catalog = {"schema_version": "asset_catalog/1.1", "roots": {root_var: root.as_posix()}, "assets": entries}
     atomic_write(catalog_path, json.dumps(catalog, indent=2, ensure_ascii=False))
     return catalog
 

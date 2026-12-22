@@ -144,6 +144,59 @@ def add_camera(sensor, nodes_by_id):
     bpy.context.scene.render.resolution_y = intr["height"]
 
 
+def add_asset(node, onto):
+    """Real glTF import when bundled/local mesh exists; recursive pass_index;
+    bottom-center normalization; fallback bbox primitive otherwise."""
+    import glob
+    aid = node["geometry"]["asset_id"]
+    ref = next((a for a in SPEC.get("assets", []) if a["asset_id"] == aid), None)
+    candidates = []
+    for base in (ROOT / "assets" / aid, ROOT / "assets"):
+        if base.is_dir():
+            candidates += sorted(glob.glob(str(base / "**" / "*.gltf"), recursive=True))
+            candidates += sorted(glob.glob(str(base / "**" / "*.glb"), recursive=True))
+    if ref and ref.get("mesh_rel_path"):
+        local = ROOT / "assets" / aid / Path(ref["mesh_rel_path"]).name
+        if local.is_file():
+            candidates.insert(0, str(local))
+    if not candidates:
+        fb = (ref or {}).get("fallback") or {"kind": "primitive", "shape": "box", "size": [1, 1, 1]}
+        node = dict(node, geometry=fb)
+        return {"box": add_box, "cylinder": add_cylinder, "prism": add_prism}[fb["shape"]](node, onto)
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=candidates[0])
+    imported = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in imported if o.type == "MESH"]
+    if not meshes:
+        raise ValueError(f"glTF import produced no meshes: {candidates[0]}")
+    import mathutils
+    lo = mathutils.Vector((1e9, 1e9, 1e9))
+    hi = mathutils.Vector((-1e9, -1e9, -1e9))
+    for o in meshes:
+        for c in o.bound_box:
+            w = o.matrix_world @ mathutils.Vector(c)
+            lo = mathutils.Vector((min(lo[i], w[i]) for i in range(3)))
+            hi = mathutils.Vector((max(hi[i], w[i]) for i in range(3)))
+    center = mathutils.Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]))
+    empty = bpy.data.objects.new(node["id"], None)
+    bpy.context.collection.objects.link(empty)
+    empty.location = node["transform"]["t"]
+    empty.rotation_euler = quat_to_euler(node["transform"]["r_quat"])
+    empty.scale = node["transform"].get("s", [1, 1, 1])
+    for o in imported:
+        o.location = o.location - center
+        o.parent = empty
+        o.matrix_parent_inverse = empty.matrix_world.inverted()
+        if o.type == "MESH":
+            o.pass_index = node["semantic"]["instance_id"]
+            o["semantic_class"] = node["semantic"]["class"]
+            o["instance_id"] = node["semantic"]["instance_id"]
+            if not o.data.materials:
+                o.data.materials.append(get_material(node["semantic"]["class"],
+                                                     onto[node["semantic"]["class"]]["color"]))
+    return empty
+
+
 def build_scene():
     onto = {c["id"]: c for c in SPEC["ontology"]["classes"]}
     nodes_by_id = {n["id"]: n for n in SPEC["nodes"]}
@@ -155,15 +208,32 @@ def build_scene():
             {"box": add_box, "cylinder": add_cylinder, "prism": add_prism}[g["shape"]](node, onto)
         elif g["kind"] == "heightfield":
             add_heightfield(node, onto)
+        elif g["kind"] == "asset":
+            add_asset(node, onto)
         else:
-            raise ValueError(f"unsupported geometry kind {g['kind']} in M1 blender kit")
+            raise ValueError(f"unsupported geometry kind {g['kind']} in blender kit")
     for sensor in SPEC.get("sensors", []):
         add_camera(sensor, nodes_by_id)
-    sun = bpy.data.lights.new("sun", "SUN")
-    sun.energy = 4.0
-    sun_obj = bpy.data.objects.new("sun", sun)
-    bpy.context.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (math.radians(50), 0, math.radians(140))
+    env = SPEC.get("environment") or {}
+    lights = env.get("lights") or []
+    if lights:
+        for li in lights:
+            kind = {"directional": "SUN", "point": "POINT", "area": "AREA"}[li["kind"]]
+            ld = bpy.data.lights.new(li["id"], kind)
+            ld.energy = li["energy"]
+            ld.color = li["color"]
+            if li.get("size"):
+                ld.size = li["size"]
+            lo = bpy.data.objects.new(li["id"], ld)
+            bpy.context.collection.objects.link(lo)
+            lo.location = li["t"]
+            lo.rotation_euler = quat_to_euler(li["r_quat"])
+    else:
+        sun = bpy.data.lights.new("sun", "SUN")
+        sun.energy = 4.0
+        sun_obj = bpy.data.objects.new("sun", sun)
+        bpy.context.collection.objects.link(sun_obj)
+        sun_obj.rotation_euler = (math.radians(50), 0, math.radians(140))
     return nodes_by_id
 
 

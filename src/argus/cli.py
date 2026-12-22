@@ -93,10 +93,15 @@ def preview(world_dir: Path, port: int = 8020, no_browser: bool = False,
 
 
 @app.command("compile")
-def compile_cmd(world_dir: Path, engine: str, out: Path = typer.Option(Path("build"))):
+def compile_cmd(world_dir: Path, engine: str, out: Path = typer.Option(Path("build")),
+                bundle_assets: bool = typer.Option(False, "--bundle-assets")):
     """Compile IR to a native engine project / build kit (pure Python)."""
     w = load_world(world_dir)
-    _echo(get_adapter(engine).compile(w, world_dir, out))
+    ad = get_adapter(engine)
+    if engine == "blender":
+        _echo(ad.compile(w, world_dir, out, bundle_assets=bundle_assets))
+    else:
+        _echo(ad.compile(w, world_dir, out))
 
 
 @app.command("export")
@@ -127,11 +132,12 @@ def sample(world_dir: Path, kind: str = "streetview", n: int = 6,
 
 
 @app.command("capture-kit")
-def capture_kit(world_dir: Path, plan: Path, out: Path = typer.Option(Path("build"))):
+def capture_kit(world_dir: Path, plan: Path, out: Path = typer.Option(Path("build")),
+                bundle_assets: bool = typer.Option(False, "--bundle-assets")):
     """Emit Blender multi-frame capture kit from a sampled plan."""
     w = load_world(world_dir)
     from .adapters.blender import BlenderAdapter
-    _echo(BlenderAdapter().compile_capture(w, world_dir, out, json.loads(plan.read_text("utf-8"))))
+    _echo(BlenderAdapter().compile_capture(w, world_dir, out, json.loads(plan.read_text("utf-8")), bundle_assets=bundle_assets))
 
 
 @app.command()

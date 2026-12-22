@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..ir.geometry import heightfield_grid
+from ..ir.geometry import effective_geometry, heightfield_grid
 from ..utils import atomic_write
 from .base import Capabilities, EngineAdapter, negotiate
 
@@ -26,39 +26,46 @@ class MuJoCoAdapter(EngineAdapter):
         out = Path(out_dir) / "mujoco"
         out.mkdir(parents=True, exist_ok=True)
         notes = negotiate(world, self.capabilities())
-        hf = next(n for n in world.nodes if n.geometry is not None and n.geometry.kind == "heightfield")
-        h, xmin, ymin, dx, dy = heightfield_grid(world, hf, world_dir)
-        ny, nx = h.shape
-        hmin, hmax = float(h.min()), float(h.max())
-        hmin_pad = min(hmin, -0.01)          # surface z = geom_pos_z + content*elev
-        rng = max(hmax - hmin_pad, 1e-6)
-        content = ((h - hmin_pad) / rng).ravel()  # rows=y (nrow=ny); mj_ray probe-locked
-        # MuJoCo >=3.2/4.x raw hfield file: int32 (nrow, ncol) header + float32 data
-        with (out / "terrain.hfield.bin").open("wb") as f:
-            np.array([ny, nx], dtype=np.int32).tofile(f)
-            content.astype(np.float32).tofile(f)
+        hf = next((n for n in world.nodes if n.geometry is not None and n.geometry.kind == "heightfield"), None)
         mats = {"ground": 0.8, "rock": 0.8, "gravel": 0.45, "smooth": 0.18}
         tf = world.extensions.get("terrain_field", {})
         for z in tf.get("friction_zones", []):
             mats[z["label"]] = z["mu"]
-        asset = [f'<hfield name="terrain" size="{hf.geometry.size[0]/2} {hf.geometry.size[1]/2} '
-                 f'{rng} 0.01" content_type="raw" file="terrain.hfield.bin"/>']
+        asset = []
+        geoms = []
+        sem = {}
+        if hf is not None:
+            h, xmin, ymin, dx, dy = heightfield_grid(world, hf, world_dir)
+            ny, nx = h.shape
+            hmin, hmax = float(h.min()), float(h.max())
+            hmin_pad = min(hmin, -0.01)      # surface z = geom_pos_z + content*elev
+            rng = max(hmax - hmin_pad, 1e-6)
+            content = ((h - hmin_pad) / rng).ravel()  # rows=y (nrow=ny); mj_ray probe-locked
+            # MuJoCo >=3.2/4.x raw hfield file: int32 (nrow, ncol) header + float32 data
+            with (out / "terrain.hfield.bin").open("wb") as f:
+                np.array([ny, nx], dtype=np.int32).tofile(f)
+                content.astype(np.float32).tofile(f)
+            asset.append(f'<hfield name="terrain" size="{hf.geometry.size[0]/2} {hf.geometry.size[1]/2} '
+                         f'{rng} 0.01" content_type="raw" file="terrain.hfield.bin"/>')
+            geoms.append(f'<geom name="terrain" type="hfield" hfield="terrain" material="m_ground" pos="0 0 {hmin_pad}"/>')
+            sem["terrain"] = {"class": "terrain", "instance_id": hf.semantic.instance_id}
+        if hf is None:
+            hmax = 0.0
         for name, mu in mats.items():
             asset.append(f'<material name="m_{name}" rgba="0.6 0.6 0.6 1"/>')
-        geoms = [f'<geom name="terrain" type="hfield" hfield="terrain" material="m_ground" pos="0 0 {hmin_pad}"/>']
-        sem = {"terrain": {"class": "terrain", "instance_id": hf.semantic.instance_id}}
         for n in world.nodes:
-            g = n.geometry
-            if g is None or g.kind != "primitive" or n.id == hf.id:
+            g = effective_geometry(world, n)
+            if g is None or g.kind != "primitive" or (hf is not None and n.id == hf.id):
                 continue
             t, q = world.world_pose(n)
+            sc = n.transform.s
             mat = n.material or "rock"
             mu = mats.get(mat, 0.8)
             if g.shape == "box":
-                geoms.append(f'<geom name="{n.id}" type="box" size="{g.size[0]/2} {g.size[1]/2} {g.size[2]/2}" '
+                geoms.append(f'<geom name="{n.id}" type="box" size="{g.size[0]/2*sc[0]} {g.size[1]/2*sc[1]} {g.size[2]/2*sc[2]}" '
                              f'pos="{t[0]} {t[1]} {t[2]}" quat="{q[0]} {q[1]} {q[2]} {q[3]}" material="m_{mat}" friction="{mu} 0.005 0.0001"/>')
             elif g.shape == "cylinder":
-                geoms.append(f'<geom name="{n.id}" type="cylinder" size="{g.radius} {g.height/2}" '
+                geoms.append(f'<geom name="{n.id}" type="cylinder" size="{g.radius*max(sc[0],sc[1])} {g.height/2*sc[2]}" '
                              f'pos="{t[0]} {t[1]} {t[2]}" quat="{q[0]} {q[1]} {q[2]} {q[3]}" material="m_{mat}" friction="{mu} 0.005 0.0001"/>')
             elif g.shape == "prism":
                 # zone overlays: thin box covering polygon bbox at surface height

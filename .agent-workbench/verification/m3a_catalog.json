@@ -1,0 +1,23 @@
+{
+  "total": 176,
+  "class_counts": {
+    "tree": 1,
+    "building": 4,
+    "door": 4,
+    "prop": 71,
+    "vehicle": 11,
+    "furniture": 4,
+    "lamp": 60,
+    "chair": 5,
+    "table": 6,
+    "window": 3,
+    "appliance": 2,
+    "bed": 2,
+    "bush": 3
+  },
+  "indoor_hits": 86,
+  "with_dimensions": 124,
+  "with_mesh": 124,
+  "validate_problems": 0,
+  "tests": "88 passed"
+}

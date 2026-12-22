@@ -12,7 +12,7 @@ import numpy as np
 from shapely.geometry import Point, Polygon
 
 from ..ir.core import WorldSpec
-from ..ir.geometry import node_footprint, node_z_range
+from ..ir.geometry import effective_geometry, node_footprint, node_z_range
 from ..utils import quat_to_matrix
 
 
@@ -101,11 +101,14 @@ class AnalyticBackend:
         return tmin
 
     def _primitive(self, node, o, d) -> Hit | None:
-        g = node.geometry
+        g = effective_geometry(self.world, node)
+        if g is None or g.kind != "primitive":
+            return None
         t, q = self.world.world_pose(node)
+        s = np.array(node.transform.s, float)
         R = quat_to_matrix(q)
-        ol = R.T @ (o - t)
-        dl = R.T @ d
+        ol = (R.T @ (o - t)) / s
+        dl = (R.T @ d) / s
         if g.kind == "primitive" and g.shape == "box":
             hs = np.array(g.size) / 2
             tt = self._slab(ol, dl, -hs, hs)
@@ -194,7 +197,7 @@ class BVHRaycastOracle:
 
     def pixel_fraction(self, node, cam_t, cam_quat, intrinsics) -> float:
         """Projected AABB area / image area (prefilter estimate; QA re-checks renders)."""
-        from ..ir.geometry import node_footprint, node_z_range
+        from ..ir.geometry import effective_geometry, node_footprint, node_z_range
         fp = node_footprint(self.world, node)
         zr = node_z_range(self.world, node)
         if fp is None or zr is None:
@@ -203,10 +206,21 @@ class BVHRaycastOracle:
         R = quat_to_matrix(cam_quat)
         corners = np.array([[x, y, z] for x in (minx, maxx) for y in (miny, maxy) for z in zr])
         local = (corners - np.asarray(cam_t, float)) @ R  # camera looks +X, up +Z, left +Y
+        near = 0.05
+        # clip the 12 AABB edges against the near plane so partially-behind objects
+        # still project their in-front portion (M3a fix)
+        keep = [p for p in local if p[0] > near]
+        edges = [(i, j) for i in range(8) for j in range(i + 1, 8)
+                 if np.count_nonzero(np.abs(corners[i] - corners[j]) > 1e-12) == 1]
+        for i, j in edges:
+            a, b = local[i], local[j]
+            if (a[0] > near) != (b[0] > near):
+                t = (near - a[0]) / (b[0] - a[0])
+                keep.append(a + t * (b - a))
+        if not keep:
+            return 0.0
         pts = []
-        for p in local:
-            if p[0] <= 0.05:
-                return 0.0
+        for p in keep:
             u = intrinsics.cx - intrinsics.fx * p[1] / p[0]
             v = intrinsics.cy - intrinsics.fy * p[2] / p[0]
             pts.append((u, v))

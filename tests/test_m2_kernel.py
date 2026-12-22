@@ -50,7 +50,8 @@ def test_binder_profiles_and_proxy():
     import random
     b = Binder(cat, "dev").bind(slot, random.Random(1))
     assert b.kind == "asset" and b.asset_id == "a1" and b.hit_level == "exact_class"
-    assert b.scale is not None and abs(b.scale[2] - 4.5 / 4) < 1e-9
+    assert b.scale is not None and b.scale[0] == b.scale[1] == b.scale[2]
+    assert abs(b.scale[0] - (1.4 + 1.4 + 4.5 / 4) / 3) < 1e-9  # uniform mean ratio
     b2 = Binder({"assets": [cat["assets"][1]]}, "dev").bind(slot, random.Random(1))
     assert b2.proxy and b2.hit_level == "proxy" and b2.proxy_size == (1.4, 1.4, 4.5)
     rel = Binder(cat, "release")

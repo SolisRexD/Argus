@@ -17,9 +17,11 @@ class BlenderAdapter(EngineAdapter):
         return Capabilities("blender", ".blend (bpy build kit)", True, True, False,
                             "object.pass_index = instance_id + Cycles object-index AOV")
 
-    def compile(self, world, world_dir, out_dir) -> dict:
+    def compile(self, world, world_dir, out_dir, bundle_assets: bool = False) -> dict:
         out = Path(out_dir) / "blender"
         out.mkdir(parents=True, exist_ok=True)
+        if bundle_assets:
+            self._bundle(world, out)
         notes = negotiate(world, self.capabilities())
         atomic_write(out / "world_spec.json",
                      json.dumps(world.model_dump(mode="json", by_alias=True), ensure_ascii=False, indent=2))
@@ -38,12 +40,14 @@ class BlenderAdapter(EngineAdapter):
         return {"engine": "blender", "files": [str(out / "build_blender.py"), str(out / "world_spec.json")],
                 "notes": notes, "run": "blender --background --python build_blender.py"}
 
-    def compile_capture(self, world, world_dir, out_dir, plan: dict) -> dict:
+    def compile_capture(self, world, world_dir, out_dir, plan: dict, bundle_assets: bool = False) -> dict:
         """Emit a multi-frame capture kit consuming an ObserverSampler plan."""
         import json
         import shutil
         out = Path(out_dir) / "blender_capture"
         out.mkdir(parents=True, exist_ok=True)
+        if bundle_assets:
+            self._bundle(world, out)
         atomic_write(out / "world_spec.json",
                      json.dumps(world.model_dump(mode="json", by_alias=True), ensure_ascii=False, indent=2))
         for n in world.nodes:
@@ -74,3 +78,26 @@ class BlenderAdapter(EngineAdapter):
         return {"engine": "blender", "files": [str(out / "capture.py"), str(out / "plan.json")],
                 "notes": ["capture kit: blender --background --python capture.py"],
                 "run": "blender --background --python capture.py"}
+
+    def _bundle(self, world, out: Path):
+        """Copy ONLY asset dirs referenced by this world (never the source library)."""
+        import json
+        import os
+        import shutil
+        roots = {}
+        cat = Path("catalog/catalog.json")
+        if cat.is_file():
+            roots = json.loads(cat.read_text("utf-8")).get("roots", {})
+        for n in world.nodes:
+            if n.geometry is None or n.geometry.kind != "asset":
+                continue
+            ref = next((a for a in world.assets if a.asset_id == n.geometry.asset_id), None)
+            if ref is None or not ref.rel_path:
+                continue
+            root = os.environ.get(ref.root_var or "") or roots.get(ref.root_var or "")
+            if not root:
+                raise ValueError(f"cannot resolve root for {ref.root_var}; set env or catalog roots")
+            src = Path(root) / ref.rel_path
+            dst = out / "assets" / ref.asset_id
+            if src.is_dir() and not dst.exists():
+                shutil.copytree(src, dst)

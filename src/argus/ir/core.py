@@ -131,6 +131,8 @@ Geometry = Annotated[
 class Semantic(StrictModel):
     cls: str = Field(alias="class")
     instance_id: int = Field(ge=1)
+    open_vocab: list[str] = []
+    attributes: dict = {}
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
@@ -141,6 +143,30 @@ class Physics(StrictModel):
     restitution: float = Field(default=0.0, ge=0)
 
 
+class Socket(StrictModel):
+    name: str
+    t: Vec3 = (0.0, 0.0, 0.0)
+    r_quat: Quat = (1.0, 0.0, 0.0, 0.0)
+    kind: Literal["attach", "support", "grasp", "portal"] = "attach"
+    polygon: list[Vec2] | None = None
+
+
+class Light(StrictModel):
+    id: str
+    kind: Literal["directional", "point", "area"] = "directional"
+    t: Vec3 = (0.0, 0.0, 10.0)
+    r_quat: Quat = (1.0, 0.0, 0.0, 0.0)
+    color: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    energy: float = 4.0
+    size: float | None = None
+
+
+class Environment(StrictModel):
+    sky: tuple[float, float, float] | None = (0.5, 0.7, 0.9)
+    ambient: float = 0.6
+    lights: list[Light] = []
+
+
 class Node(StrictModel):
     id: str
     parent: str = "root"
@@ -149,6 +175,9 @@ class Node(StrictModel):
     semantic: Semantic | None = None
     physics: Physics | None = None
     material: str | None = None
+    tags: list[str] = []
+    sockets: list[Socket] = []
+    affordances: dict = {}
 
 
 class AssetRef(StrictModel):
@@ -157,6 +186,10 @@ class AssetRef(StrictModel):
     rel_path: str | None = None
     content_hash: str | None = None
     fallback: Geometry | None = None
+    mesh_rel_path: str | None = None
+    dimensions_m: Vec3 | None = None
+    pivot_offset: Vec3 = (0.0, 0.0, 0.0)
+    front_axis: str = "+X"
 
 
 class Material(StrictModel):
@@ -201,7 +234,7 @@ class Trajectory(StrictModel):
 
 
 class WorldSpec(StrictModel):
-    schema_version: Literal["worldspec/1.0"] = "worldspec/1.0"
+    schema_version: Literal["worldspec/1.0", "worldspec/1.1"] = "worldspec/1.1"
     meta: Meta
     georef: Georef | None = None
     ontology: Ontology
@@ -211,6 +244,7 @@ class WorldSpec(StrictModel):
     sensors: list[Sensor] = []
     trajectories: list[Trajectory] = []
     extensions: dict[str, Any] = {}
+    environment: Environment | None = None
 
     @model_validator(mode="after")
     def _consistency(self):

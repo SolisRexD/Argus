@@ -1,4 +1,4 @@
-﻿# DECISIONS
+# DECISIONS
 
 ## 2026-12-22 · M1 落地决策（RFC-0001 评审通过后）
 1. **Autoware 地图系一致性**（核实 lanelet2 UTM.cpp / autoware_core README / sdformat spherical_coordinates.sdf 源码）：
@@ -91,3 +91,12 @@
 7. 地形生成器布局按 k=min(size)/40 缩放，支持任意尺寸世界；任务起终点经 GridNavMesh
    （机器人半径膨胀）A* 采样，路径长度区间约束。
 8. 全量 76 项测试绿（含 WSL lanelet2/NavSat 集成 + MuJoCo 真探针 + USD 结构 + Episode 篡改负例）。
+
+## 2026-12-22 · M3a 决策
+1. WorldSpec 1.1 全部新增字段可选带默认；schema_version 双接受 1.0/1.1（新产出 1.1）；content_hash 含 schema_version，旧包历史哈希不受影响；78 旧测试零回归。
+2. TF 帧为刚体约定（scale 不参与）；光学系 z前/x右/y下；socket 帧 "<node>/<socket>"。
+3. glTF Y-up 尺寸映射 Argus Z-up = (dx, dz, dy)；语义映射 concept_id/category/asset_id 关键词确定性规则；室内词表扩充 stencil 27-41（纯词汇）。
+4. Binder 等比 uniform scale（禁 XYZ 拉伸）；hit_level 按命中条目类别判定（非分数阈值）；bind_ref 返回真实 AssetRef+fallback。
+5. LayoutSolver 解析提议（沿边 1D、法向朝内、避禁区）+ 分层落位 + 有限步回溯；footprint 两两零穿模；不硬编码室内名词。
+6. BVH pixel_fraction 对 AABB 12 边做近平面 x=0.05 裁剪后投影；AssetGeom 统一经 effective_geometry 回退 fallback；mujoco/isaac 容忍无 heightfield 世界。
+7. Blender 真 glTF 导入递归 pass_index、底面中心归一化、Empty 父级承载 node 位姿；Environment.lights 驱动光源；--bundle-assets 仅打包被引用资产目录。

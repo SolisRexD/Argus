@@ -1,4 +1,4 @@
-﻿# PROJECT_MAP (M1, 2026-12-22)
+# PROJECT_MAP (M1, 2026-12-22)
 
 ```
 E:\Argus
@@ -47,3 +47,14 @@ E:\Argus
 - src/argus/qa/episode.py：Episode 完整性 + 可见性交叉复核 + 0 废帧
 - CLI 新增：sample / capture-kit / qa --episode
 - 交付：worlds/terrain_demo、build/terrain_demo/{mujoco,isaacsim}、datasets/road_demo_episode（10帧真渲染）
+
+## M3a 新增（2026-12-22）
+- ir/core.py 1.1：Socket/Light/Environment/Semantic.open_vocab+attributes/Node.tags+sockets+affordances/AssetRef.mesh_rel_path+dimensions_m+pivot_offset+front_axis
+- ir/tf.py：TFTree.lookup_transform/transform_points（node/socket/sensor/optical 帧）
+- ir/query.py：select 路径选择器（> 子级 / 空格后代 / class= tag= open_vocab~= socket=）
+- ir/geometry.py：effective_geometry（AssetGeom→fallback）+ footprint/zrange 尊重 scale
+- assets：gltf_dimensions/map_semantic/全量索引 1.1；catalog/binder：uniform scale + bind_ref
+- pcg/prefab.py：Prefab/SubSlot/instantiate/socket_world_pose；pcg/layout.py：SupportSurface/LayoutSolver
+- oracles/bvh：近平面裁剪 + AssetGeom + scale；preview/app.js：fallback + node.s
+- adapters/blender：add_asset 真 glTF、Environment 光、_bundle；mujoco/isaac：AssetGeom+scale+无 hf 容忍
+- CLI：compile/capture-kit --bundle-assets

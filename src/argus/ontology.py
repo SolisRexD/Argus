@@ -31,6 +31,21 @@ CLASSES = [
     ("obstacle", 23, (255, 80, 0), "object"),
     ("road_marking", 24, (255, 255, 255), "surface"),
     ("crosswalk", 25, (230, 230, 230), "surface"),
+    ("furniture", 27, (160, 120, 90), "object"),
+    ("table", 28, (139, 105, 70), "object"),
+    ("chair", 29, (188, 143, 100), "object"),
+    ("lamp", 30, (255, 235, 150), "object"),
+    ("sofa", 31, (150, 90, 90), "object"),
+    ("bed", 32, (200, 160, 180), "object"),
+    ("cabinet", 33, (120, 90, 60), "object"),
+    ("shelf", 34, (140, 110, 80), "object"),
+    ("rug", 35, (180, 140, 160), "object"),
+    ("appliance", 36, (200, 200, 210), "object"),
+    ("door", 37, (110, 80, 50), "structure"),
+    ("window", 38, (170, 210, 230), "structure"),
+    ("wall", 39, (210, 205, 195), "structure"),
+    ("floor", 40, (190, 185, 175), "surface"),
+    ("ceiling", 41, (230, 230, 225), "structure"),
 ]
 
 BACKGROUND_STENCIL = 0

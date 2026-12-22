@@ -23,3 +23,5 @@
 
 
 - 2026-12-22（追加5）：**M2.1 收口完成**：5 项 P0 修复（depth/instance 翻转+对齐硬检、_grad X/Y、灯光+16-bit instance、MuJoCo quat+Isaac 物理绑定、git 卫生）+ GridNavMesh 小修；78 测试绿；lab-09 重跑 10 帧 Episode QA PASS（对齐 1.0、亮度 153）；Isaac usd_validate 2 绑定生效；MuJoCo 探针 0 err。可进入 M3。
+
+- 2026-12-22（追加6）：**M3a 完成**：RFC-0003 落盘；WorldSpec 1.1（Socket/Light/Environment/open_vocab/tags/sockets/affordances/AssetRef 扩展，1.0 兼容）；TFTree（含 socket/光学系）；3D-DOM select；ArtLibrary 全量 176 项引用索引（室内命中 86、124 带 glTF 尺寸）validate 0 问题；Binder 等比缩放+bind_ref；通用 Prefab/LayoutSolver（贴边/朝向/附着/禁区/回溯/确定性）；BVH 近平面裁剪；AssetGeom 全栈（preview/blender 真 glTF 导入+mujoco/isaac fallback）；--bundle-assets；88 测试绿（78 旧零回归）。等评审后启动 M3b。

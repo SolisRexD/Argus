@@ -7,9 +7,21 @@ from shapely.geometry import LineString, Point, Polygon
 from .core import Node, WorldSpec
 
 
+def effective_geometry(world: WorldSpec, node: Node):
+    """AssetGeom resolves to its AssetRef.fallback bbox primitive (M3a)."""
+    g = node.geometry
+    if g is not None and g.kind == "asset":
+        ref = next((a for a in world.assets if a.asset_id == g.asset_id), None)
+        if ref is not None and ref.fallback is not None:
+            return ref.fallback
+        from .core import PrimitiveGeom
+        return PrimitiveGeom(shape="box", size=(1.0, 1.0, 1.0))
+    return g
+
+
 def node_footprint(world: WorldSpec, node: Node) -> Polygon | None:
     """World-XY footprint polygon of a node's geometry (None for heightfield)."""
-    g = node.geometry
+    g = effective_geometry(world, node)
     if g is None:
         return None
     t, q = world.world_pose(node)
@@ -23,7 +35,7 @@ def node_footprint(world: WorldSpec, node: Node) -> Polygon | None:
 
     if g.kind == "primitive":
         if g.shape == "box":
-            hx, hy = g.size[0] / 2, g.size[1] / 2
+            hx, hy = g.size[0] / 2 * s[0], g.size[1] / 2 * s[1]
             local = [(-hx, -hy, 0), (hx, -hy, 0), (hx, hy, 0), (-hx, hy, 0)]
             return Polygon(to_world(local))
         if g.shape == "cylinder":
@@ -39,7 +51,7 @@ def node_footprint(world: WorldSpec, node: Node) -> Polygon | None:
 
 
 def node_z_range(world: WorldSpec, node: Node) -> tuple[float, float] | None:
-    g = node.geometry
+    g = effective_geometry(world, node)
     if g is None:
         return None
     t, _ = world.world_pose(node)
