@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-22",
+  "scope": "M4a.2 Direction A (UE5 M4b build/capture readiness) + Direction B (Composable Terrain Patch DAG); pure local CPU, 0 local GPU, 0 remote server CPU",
+  "direction_a_ue5": {
+    "world": "worlds/urban_demo",
+    "manifest_schema": "ue5_build_manifest/1.1",
+    "actors": 394,
+    "baked_procedural_objs": 12,
+    "deferred_procedural_geometry": 0,
+    "materials": 8,
+    "hdri_asset_id": "polyhaven_abandoned_parking",
+    "truth_materials": ["M_ArgusSemantic", "M_ArgusInstance", "M_ArgusDepth"],
+    "verified_legacy_ue5_apis": [
+      "unreal.get_editor_subsystem(unreal.EditorActorSubsystem)",
+      "unreal.CustomMaterialOutputType",
+      "unreal.MaterialEditingLibrary.connect_material_property",
+      "unreal.MaterialDomain.MD_POST_PROCESS + BlendableLocation",
+      "unreal.RenderingLibrary.export_render_target + double capture_scene()",
+      "flip_green_channel=True on OpenGL normal maps"
+    ]
+  },
+  "direction_b_terrain_dag": {
+    "layouts": ["grid", "track", "legacy"],
+    "terrain_demo_grid": {
+      "nodes": 30,
+      "patches": 7,
+      "tasks_3d": 4,
+      "mujoco_steps": 200,
+      "hfield_probes": 10,
+      "max_err_m": 0.0
+    },
+    "terrain_track_demo": {
+      "nodes": 27,
+      "patches": 7,
+      "tasks_3d": 4,
+      "curriculum_monotonic": true,
+      "mujoco_steps": 200,
+      "hfield_probes": 8,
+      "max_err_m": 0.0
+    },
+    "p1_fixes": [
+      "TerrainTask start/goal/path points lifted to true height_at(x, y)",
+      "Discrete terrain obstacles tagged semantic class 'obstacle' for ClearanceOracle"
+    ]
+  }
+}

@@ -29,15 +29,10 @@
 - 2026-12-22（追加7）：**M3b 完成**：indoor_layout/1.0 单/双层生成器（真实 CC0 glTF 装填+Proxy 留痕）、MultiFloorGridNavMesh（跨层 A*+脏区刷新）、OVON 采样+CLI、室内 QA 门禁、preview 室内叠加；lab-09 Blender 6 帧真 glTF 渲染 Episode QA PASS（0 废帧、可见性存在性 6/6）；Isaac 双世界 pxr 校验 PASS；97 测试绿。M3a.1=78b9903。
 
 
-- 2026-12-22?????**M4a ? CPU ????**?ArtLibrary CATALOG_INDEX ?? 448 ????????
-  ?363 CC0/85 GPL ????validate 0?urban_block/1.0 ????? + ???????/Lanelet2/???/QA PASS?
-  24 ?? glTF ???PBR/HDRI ???UE5 ?? manifest/build/capture ?? EXR ????? py_compile ???
-  lab-09 Blender 4.2.23 Cycles CPU 2 ? Episode QA PASS?0 ????? 1.0???? 2/2??? Mask 5/5??
-  ?? 107 ?????? 0?M4a ????? UE/Blender?????? GPU/CUDA?M4b ? UE ??? GPU ???
+- 2026-12-22（追加8）：**M4a 纯 CPU 离线闭环**：ArtLibrary CATALOG_INDEX 接入 448 项全品类（363 CC0 / 85 GPL 硬隔离，validate 0）；urban_block/1.0 多街区城市 + 四门禁/Lanelet2/三栅格/QA PASS，24 真 glTF 节点；PBR/HDRI 接入；UE5 离线 manifest/build/capture 模板与 EXR 协议全部 py_compile 通过；lab-09 Blender 4.2.23 Cycles CPU 2 帧 Episode QA PASS（0 废帧、对齐 1.0、可见性 2/2、资产 Mask 5/5）；全量 107 测试绿，0 本机 GPU。
 
+- 2026-12-22（追加9）：**M4a.1 收口完成**（`f58a922`）：`.gitignore` 根锚定（`/worlds/`、`/datasets/`、`/build/`），完整补交 `src/argus/datasets/`（含 exporters/exr/orthophoto）；修复 UE5 `EditorActorSubsystem`、`Actor.tags`、`MD_POST_PROCESS` 与 semantic PP 挂载；同步 ArtLibrary Wave 2（474 项，validate 0）并修复室内二次绑定穿墙回归；107 测试全绿。
 
-- 2026-12-22?????**M4a.1 ????**?`.gitignore` ???????? `src/argus/datasets/`
-  ?? exporters/exr/orthophoto??UE5 EditorActorSubsystem?Actor.tags???????? semantic PP
-  ??????????? py_compile?ArtLibrary Wave 2 ?? 474 ??validate 0?
-  Wave 2 ????? probe/???????????????? Binding+AssetRef???? 107 ?????
-  ? CPU?????? GPU?
+- 2026-12-22（追加10）：**M4a.2 方向 A+B 完成（纯 CPU）**：
+  - 方向 A（UE5 M4b 前置完备化）：新增 `adapters/ue5/mesh_export.py` 将 heightfield 与 prism 离线烘焙为 UE5 左手厘米 `.obj`（零延迟几何）；完善 `build_ue_scene.py`（PBR 材质+OpenGL→DirectX 绿通道翻转、HDRI SkyLight/光源、语义/实例/深度三套后处理/自定义材质，全部对齐旧 Argus 实测 UE 5.4/5.8 API）与 `capture_ue_episode.py`（精确 FOV、双 `capture_scene`、`export_render_target`、RGB24→uint16 实例、EXR R32F 深度 NaN 归一、原子发布 `meta.json`）；
+  - 方向 B（可组合机器狗地形 Patch DAG）：`terrain.py` 升级为 `grid`（随机瓦片拼接）/ `track`（单调递增 Curriculum 赛道）/ `legacy` 三模式，补齐 `TerrainTask` 真实 3D 贴地高程与 `ClearanceOracle` 离散障碍物避让，本地 MuJoCo `mj_ray` 探针双模式 0 误差通过。

@@ -129,6 +129,8 @@ class TerrainTask(ExtModel):
 class TerrainField(ExtModel):
     schema_version: Literal["terrain_field/1.0"] = "terrain_field/1.0"
     base: dict
+    layout: str = "grid"
+    patch_dag: list[dict] = []
     features: list[TerrainFeature] = []
     friction_zones: list[FrictionZone] = []
     difficulty: dict = {}

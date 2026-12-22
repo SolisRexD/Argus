@@ -109,19 +109,20 @@ class ObserverSampler:
         bounds = (hf.xmin, hf.ymin, hf.xmin + hf.h.shape[1] * hf.dx, hf.ymin + hf.h.shape[0] * hf.dy)
         nav = GridNavMesh(bounds, 0.5, lambda x, y: (
             hf.slope_deg(x, y) <= spec.slope_max_deg()
-            and self.oracles.clearance.distance_to(x, y, 0.5) >= spec.robot_radius_m),
+            and self.oracles.clearance.distance_to(x, y, hf.height_at(x, y) + 0.5) >= spec.robot_radius_m),
             inflation=spec.robot_radius_m)
         while True:
             a = nav.sample_free(rng)
             b = nav.sample_free(rng)
-            path = nav.path(a, b)
-            if path is None:
+            raw_path = nav.path(a, b)
+            if raw_path is None:
                 continue
+            path = [(float(p[0]), float(p[1]), hf.height_at(p[0], p[1])) for p in raw_path]
             L = float(sum(np.linalg.norm(np.array(path[i + 1]) - np.array(path[i])) for i in range(len(path) - 1)))
             if not spec.min_path_m <= L <= spec.max_path_m:
                 continue
-            yield ObserverPose(t=a, r_quat=(1, 0, 0, 0), sensor_id=spec.sensor_id,
-                               meta={"goal": list(b), "path_len_m": round(L, 2), "level": spec.level,
+            yield ObserverPose(t=path[0], r_quat=(1, 0, 0, 0), sensor_id=spec.sensor_id,
+                               meta={"goal": list(path[-1]), "path_len_m": round(L, 2), "level": spec.level,
                                      "path": [list(p) for p in path]})
 
     def sample(self, spec, stream: SeedStream, n: int, max_tries: int = 6000) -> SampleResult:
