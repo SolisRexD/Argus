@@ -106,3 +106,28 @@ def test_episode_writer_protocol(tmp_path):
     w2.add_frame({"frame_idx": 0, "t": (0, 0, 2), "r_quat": (1, 0, 0, 0), "sensor_id": "cam", "files": {}})
     w2.close()
     assert validate_episode(tmp_path / "ep2") == []
+
+
+def test_heightfield_normal_direction(tmp_path):
+    """Asymmetric one-way ramps lock normal_at sign/components (M2.1 P0 #2)."""
+    import numpy as np
+    from argus.ir.core import (GeneratorInfo, HeightfieldGeom, Meta, Node, Semantic, WorldSpec)
+    from argus.ir.io import save_world
+    from argus.ontology import default_ontology
+    from argus.oracles.heightfield import HeightFieldOracle
+    n = 21
+    xs = np.linspace(-5, 5, n)
+    X, Y = np.meshgrid(xs, xs)
+    for axis, expect in (("x", np.array([-0.3, 0.0, 1.0])), ("y", np.array([0.0, -0.3, 1.0]))):
+        h = (0.3 * X if axis == "x" else 0.3 * Y).astype(np.float32)
+        w = WorldSpec(meta=Meta(id="ramp", name="ramp", generator=GeneratorInfo(
+            name="t", version="0", seed=1, params_hash="x")), ontology=default_ontology(),
+            nodes=[Node(id="terrain", geometry=HeightfieldGeom(
+                file="attachments/terrain.f32.npy", size=(10.0, 10.0), rows=n, cols=n),
+                semantic=Semantic(cls="terrain", instance_id=1))])
+        d = tmp_path / axis
+        save_world(w, d, {"attachments/terrain.f32.npy": h}, {})
+        o = HeightFieldOracle(w, d)
+        expect = expect / np.linalg.norm(expect)
+        assert np.allclose(o.normal_at(0, 0), expect, atol=1e-3), (axis, o.normal_at(0, 0))
+        assert abs(o.slope_deg(0, 0) - np.degrees(np.arctan(0.3))) < 0.5

@@ -1,4 +1,4 @@
-﻿# STATE
+# STATE
 
 - 2026-12-22：RFC-0001 评审通过（5 决策 + 3 硬约束锁定）。
 - 2026-12-22：**Milestone 1 完成**。61 项单测全绿；road_demo(cross,seed42) 与
@@ -21,3 +21,5 @@
 
 - 2026-12-22（追加4）：**M2 双闭环完成**。通用内核（seeds/binder/oracles/observers+episode）落地；闭环A：10帧 Blender 真渲染 Episode QA PASS（0废帧、6可见性交叉复核全过）；闭环B：terrain_field+MuJoCo mj_ray 探针 err 0.00000 m + Isaac usda 真 pxr 校验 PASS。76 测试绿。等待下一步指示。
 
+
+- 2026-12-22（追加5）：**M2.1 收口完成**：5 项 P0 修复（depth/instance 翻转+对齐硬检、_grad X/Y、灯光+16-bit instance、MuJoCo quat+Isaac 物理绑定、git 卫生）+ GridNavMesh 小修；78 测试绿；lab-09 重跑 10 帧 Episode QA PASS（对齐 1.0、亮度 153）；Isaac usd_validate 2 绑定生效；MuJoCo 探针 0 err。可进入 M3。

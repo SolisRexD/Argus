@@ -29,4 +29,13 @@ mats = [p for p in stage.Traverse() if p.HasAPI("PhysicsMaterialAPI")]
 assert mats, "physics materials missing"
 for m in mats:
     assert m.GetAttribute("physics:staticFriction").Get() > 0
-print(f"USD VALIDATE PASS: {len(pts)} terrain pts, {sem} semantic prims, {phys} collision prims, {len(mats)} physics materials")
+bound = 0
+for prim in stage.Traverse():
+    rel = prim.GetRelationship("material:binding:physics")
+    if rel and rel.GetTargets():
+        tgt = stage.GetPrimAtPath(rel.GetTargets()[0])
+        assert tgt and tgt.HasAPI("PhysicsMaterialAPI"), f"binding target invalid on {prim.GetName()}"
+        assert tgt.GetAttribute("physics:staticFriction").Get() > 0
+        bound += 1
+assert bound >= 2, f"physics material bindings not effective ({bound})"
+print(f"USD VALIDATE PASS: {len(pts)} terrain pts, {sem} semantic prims, {phys} collision prims, {len(mats)} physics materials, {bound} physics bindings")

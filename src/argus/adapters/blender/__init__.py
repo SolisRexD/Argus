@@ -5,6 +5,7 @@ import json
 import shutil
 from pathlib import Path
 
+from ...ir.io import content_hash
 from ...utils import atomic_write
 from ..base import Capabilities, EngineAdapter, negotiate
 
@@ -59,7 +60,7 @@ class BlenderAdapter(EngineAdapter):
         full.setdefault("samples", 16)
         full["episode_meta"] = {
             "schema_version": "argus_episode/1.0",
-            "world_hash": world.meta.generator.params_hash,
+            "world_hash": content_hash(world),
             "world_id": world.meta.id,
             "seed": world.meta.generator.seed,
             "spec": plan.get("spec", {}),

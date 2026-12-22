@@ -23,10 +23,10 @@ class HeightFieldOracle:
         fy = np.clip((y - self.ymin) / self.dy, 0, self.h.shape[0] - 1 - 1e-9)
         x0, y0 = int(fx), int(fy)
         tx, ty = fx - x0, fy - y0
-        gx = (self._gy[y0, x0] * (1 - tx) + self._gy[y0, x0 + 1] * tx) * (1 - ty) + \
-             (self._gy[y0 + 1, x0] * (1 - tx) + self._gy[y0 + 1, x0 + 1] * tx) * ty
-        gy = (self._gx[y0, x0] * (1 - tx) + self._gx[y0, x0 + 1] * tx) * (1 - ty) + \
+        gx = (self._gx[y0, x0] * (1 - tx) + self._gx[y0, x0 + 1] * tx) * (1 - ty) + \
              (self._gx[y0 + 1, x0] * (1 - tx) + self._gx[y0 + 1, x0 + 1] * tx) * ty
+        gy = (self._gy[y0, x0] * (1 - tx) + self._gy[y0, x0 + 1] * tx) * (1 - ty) + \
+             (self._gy[y0 + 1, x0] * (1 - tx) + self._gy[y0 + 1, x0 + 1] * tx) * ty
         return float(gx), float(gy)
 
     def normal_at(self, x, y):

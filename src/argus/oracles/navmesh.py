@@ -71,7 +71,13 @@ class GridNavMesh(NavMeshOracle):
         return []
 
     def walkable(self, x, y, floor_id=None, z=None):
-        return bool(self.walkable_fn(x, y))
+        if self.grid is None:
+            self._build()
+        i = int(round((x - self.minx) / self.res))
+        j = int(round((y - self.miny) / self.res))
+        if not (0 <= i < self.nx and 0 <= j < self.ny):
+            return False
+        return bool(self.grid[j, i])
 
     def path(self, a, b, floor_id=None):
         import heapq
@@ -103,8 +109,9 @@ class GridNavMesh(NavMeshOracle):
                 if ng < gscore.get(nxt, 1e18):
                     gscore[nxt] = ng
                     came[nxt] = cur
-                    h = abs(nxt[0] - goal[0]) + abs(nxt[1] - goal[1])
-                    heapq.heappush(open_h, (ng + h * self.res, nxt))
+                    dx, dy = abs(nxt[0] - goal[0]), abs(nxt[1] - goal[1])
+                    h = (max(dx, dy) + 0.41421356 * min(dx, dy)) * self.res  # octile
+                    heapq.heappush(open_h, (ng + h, nxt))
         return None
 
     def sample_free(self, rng, region=None, floor_id=None):

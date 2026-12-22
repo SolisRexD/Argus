@@ -10,7 +10,7 @@ from PIL import Image
 
 from ..ir.io import load_world
 from ..oracles import Oracles
-from ..observers.episode import validate_episode
+from ..observers.episode import DEPTH_SEMANTICS, validate_episode
 from ..utils import atomic_write
 
 
@@ -29,7 +29,7 @@ def qa_episode(world_dir, episode_dir) -> dict:
     add("episode.integrity", not problems, f"episode integrity: {len(problems)} problem(s) " + "; ".join(problems[:3]))
     meta = json.loads((ep / "meta.json").read_text("utf-8")) if (ep / "meta.json").is_file() else {}
     frames = [json.loads(l) for l in (ep / "frames.jsonl").read_text("utf-8").splitlines() if l.strip()] if (ep / "frames.jsonl").is_file() else []
-    add("episode.depth_semantics", meta.get("depth", {}).get("semantics") == "z_buffer_meters",
+    add("episode.depth_semantics", meta.get("depth", {}).get("semantics") in DEPTH_SEMANTICS,
         f"depth semantics declared: {meta.get('depth', {}).get('semantics')}")
     bad_frames = 0
     vis_checks = 0
@@ -47,7 +47,7 @@ def qa_episode(world_dir, episode_dir) -> dict:
             add("episode.penetration", False, f"frame {fr['frame_idx']}: camera at/below terrain")
             continue
         sem = np.array(Image.open(ep / fr["files"]["semantic"]))
-        inst = np.array(Image.open(ep / fr["files"]["instance"]))
+        inst = np.array(Image.open(ep / fr["files"]["instance"])).astype(np.int64)
         depth = np.load(ep / fr["files"]["depth"])
         valid_ids = {c.stencil for c in world.ontology.classes}
         add_ok = set(np.unique(sem)) <= valid_ids | {0}
@@ -57,6 +57,9 @@ def qa_episode(world_dir, episode_dir) -> dict:
         unknown = set(int(v) for v in np.unique(inst)) - {0} - known
         if unknown:
             add("episode.instance_ids", False, f"frame {fr['frame_idx']}: unknown instance ids {sorted(unknown)[:5]}")
+        align = float((np.isnan(depth) == (sem == 0)).mean())
+        add("episode.depth_alignment", align >= 0.99,
+            f"frame {fr['frame_idx']}: depth-NaN vs semantic-background agreement {align:.4f} (>=0.99)")
         nan_ratio = float(np.isnan(depth).mean())
         if nan_ratio > 0.6:
             add("episode.depth_nan", False, f"frame {fr['frame_idx']}: NaN ratio {nan_ratio:.2f}")

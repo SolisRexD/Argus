@@ -8,6 +8,8 @@ Run: blender --background --python capture.py
 """
 import json
 import os
+import struct
+import zlib
 from pathlib import Path
 
 import bpy
@@ -17,6 +19,24 @@ import numpy as np
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_blender as bb
+
+def write_png_gray(path, arr, bits):
+    """Lossless single-channel PNG (8 or 16 bit), top-left origin, no color management."""
+    a = np.asarray(arr)
+    h, w = a.shape
+    if bits == 16:
+        a = a.astype(np.uint16).astype(">u2")
+    else:
+        a = a.astype(np.uint8)
+    raw = b"".join(b"\x00" + a[y].tobytes() for y in range(h))
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff))
+
+    ihdr = struct.pack(">IIBBBBB", w, h, bits, 0, 0, 0, 0)
+    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                           + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 ROOT = Path(__file__).resolve().parent
 PLAN = json.loads((ROOT / "plan.json").read_text("utf-8"))
@@ -68,24 +88,17 @@ for i, pose in enumerate(PLAN["poses"]):
     bpy.ops.render.render(write_still=True)
     fno = scene.frame_current
     dimg = bpy.data.images.load(str(ROOT / "exr" / f"depth_{fno:04d}.exr"))
-    depth = np.array(dimg.pixels[:], dtype=np.float32).reshape(H, W, 4)[..., 0].copy()
+    # Blender image.pixels origin is bottom-left; flip to top-left to match RGB PNG
+    depth = np.array(dimg.pixels[:], dtype=np.float32).reshape(H, W, 4)[::-1, :, 0].copy()
     depth[(depth <= 0) | (depth > 1e6)] = np.nan
     np.save(ROOT / "depth" / f"frame_{i:04d}.npy", depth)
     iimg = bpy.data.images.load(str(ROOT / "exr" / f"index_{fno:04d}.exr"))
-    inst = np.rint(np.array(iimg.pixels[:], dtype=np.float32).reshape(H, W, 4)[..., 0]).astype(np.int32)
+    inst = np.rint(np.array(iimg.pixels[:], dtype=np.float32).reshape(H, W, 4)[::-1, :, 0]).astype(np.int32)
     sem = np.zeros((H, W), np.uint8)
     for iid, st in inst2sem.items():
         sem[inst == iid] = st
-    for name, arr in (("instance", inst), ("semantic", sem)):
-        img = bpy.data.images.new(f"{name}_{i}", W, H, alpha=False, float_buffer=False)
-        img.colorspace_settings.name = "Non-Color"
-        v = (arr.astype(np.float32) / 255.0)
-        rgba = np.stack([v, v, v, np.ones_like(v)], axis=-1).ravel()
-        img.pixels = rgba.tolist()
-        img.filepath_raw = str(ROOT / name / f"frame_{i:04d}.png")
-        img.file_format = "PNG"
-        img.save()
-        bpy.data.images.remove(img)
+    write_png_gray(ROOT / "instance" / f"frame_{i:04d}.png", inst, 16)
+    write_png_gray(ROOT / "semantic" / f"frame_{i:04d}.png", sem, 8)
     bpy.data.images.remove(dimg)
     bpy.data.images.remove(iimg)
     frames.append({"frame_idx": i, "t": pose["t"], "r_quat": pose["r_quat"],

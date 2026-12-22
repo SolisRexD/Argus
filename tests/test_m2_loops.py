@@ -99,11 +99,11 @@ def test_episode_qa_visibility_crosscheck_tamper(world_pkg, tmp_path):
     onto = w.ontology.by_id()
     H, W = 90, 160
     sem = np.zeros((H, W), np.uint8)
-    sem[:, :20] = onto["building"].stencil   # 12.5% building pixels
+    sem[:, :100] = onto["building"].stencil   # 12.5% building pixels
     inst = np.zeros((H, W), np.uint8)
-    inst[:, :20] = 1
+    inst[:, :100] = 1
     depth = np.full((H, W), 10.0, np.float32)
-    depth[:10] = np.nan
+    depth[:, 100:] = np.nan  # sky exactly where semantic background
     Image.fromarray(sem).save(ep / "semantic" / "f0.png")
     Image.fromarray(inst).save(ep / "instance" / "f0.png")
     np.save(ep / "depth" / "f0.npy", depth)
@@ -123,3 +123,45 @@ def test_episode_qa_visibility_crosscheck_tamper(world_pkg, tmp_path):
     rep2 = qa_episode(wd, ep)
     assert not rep2["passed"]
     assert any(f["code"] == "episode.visibility_crosscheck" and f["severity"] == "error" for f in rep2["findings"])
+
+
+def test_episode_depth_alignment_flip_must_fail(world_pkg, tmp_path):
+    """M2.1 P0 #1: vertically flipped depth must FAIL the pixel-alignment hard check."""
+    import json
+    import numpy as np
+    from PIL import Image
+    from argus.qa.episode import qa_episode
+    w, wd = world_pkg
+    ep = tmp_path / "ep"
+    for sub in ("rgb", "depth", "semantic", "instance"):
+        (ep / sub).mkdir(parents=True)
+    onto = w.ontology.by_id()
+    H, W = 90, 160
+    sem = np.zeros((H, W), np.uint8)
+    sem[30:, :100] = onto["building"].stencil   # sky = top rows + right cols (flip-detectable)
+    bid = next(n.semantic.instance_id for n in w.nodes
+               if n.semantic is not None and n.semantic.cls == "building")
+    inst = np.zeros((H, W), np.uint16)
+    inst[30:, :100] = bid
+    depth = np.full((H, W), 10.0, np.float32)
+    depth[:30, :] = np.nan
+    depth[30:, 100:] = np.nan  # sky exactly where semantic background
+    Image.fromarray(sem).save(ep / "semantic" / "f0.png")
+    Image.fromarray(inst).save(ep / "instance" / "f0.png")
+    np.save(ep / "depth" / "f0.npy", depth)
+    Image.fromarray(np.zeros((H, W, 3), np.uint8)).save(ep / "rgb" / "f0.png")
+    frame = {"frame_idx": 0, "t": (20.0, -1.75, 2.0), "r_quat": (1, 0, 0, 0), "sensor_id": "cam_front",
+             "meta": {"visibility": {"building": 0.05}},
+             "files": {"rgb": "rgb/f0.png", "depth": "depth/f0.npy",
+                       "semantic": "semantic/f0.png", "instance": "instance/f0.png"}}
+    (ep / "frames.jsonl").write_text(json.dumps(frame) + "\n", "utf-8")
+    (ep / "meta.json").write_text(json.dumps({
+        "schema_version": "argus_episode/1.0", "frame_count": 1,
+        "depth": {"format": "npy_float32", "semantics": "z_buffer_meters", "invalid": "nan", "sky": "nan"}}), "utf-8")
+    assert Image.open(ep / "instance" / "f0.png").mode in ("I;16", "I")  # lossless 16-bit path
+    rep = qa_episode(wd, ep)
+    assert rep["passed"], rep["findings"]
+    np.save(ep / "depth" / "f0.npy", depth[::-1].copy())  # vertical flip tamper
+    rep2 = qa_episode(wd, ep)
+    assert not rep2["passed"]
+    assert any(f["code"] == "episode.depth_alignment" and f["severity"] == "error" for f in rep2["findings"])

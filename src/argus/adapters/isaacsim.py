@@ -74,6 +74,8 @@ class IsaacSimAdapter(EngineAdapter):
             prim = "Cube" if g.shape in ("box", "prism") else "Cylinder"
             lines.append(f'    def {prim} "{n.id}" (')
             schemas = ["SemanticsAPI", "PhysicsCollisionAPI", "SemanticsLabelsAPI:argus"]
+            if n.material in mats:
+                schemas.append("MaterialBindingAPI")
             lines.append(f'        prepend apiSchemas = [{", ".join(chr(34) + s + chr(34) for s in schemas)}]')
             lines.append('    ) {')
             if g.shape == "box":
@@ -90,14 +92,17 @@ class IsaacSimAdapter(EngineAdapter):
                 lines.append(f'        double height = {g.height:.4f}')
             lines.append(f'        double3 xformOp:translate = ({t[0]:.4f}, {t[1]:.4f}, {t[2]:.4f})')
             lines.append(f'        quatd xformOp:orient = ({q[0]:.6f}, {q[1]:.6f}, {q[2]:.6f}, {q[3]:.6f})')
-            lines.append('        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]')
+            if g.shape == "cylinder":
+                lines.append('        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]')
+            else:
+                lines.append('        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]')
             lines.append(f'        string semantics:semanticType = "class"')
             lines.append(f'        string semantics:semanticData = "{n.semantic.cls}"')
             lines.append(f'        custom int argus:instance_id = {n.semantic.instance_id}')
             lines.append(f'        token[] semantics:labels:argus = ["class:{n.semantic.cls}", "instance:{n.semantic.instance_id}"]')
             mat = n.material if n.material in mats else None
             if mat:
-                lines.append(f'        rel material:bind = </World/m_{mat}>')
+                lines.append(f'        rel material:binding:physics = </World/m_{mat}>')
             lines.append('    }')
         spawns = tf.get("spawn_zones", [])
         if spawns:

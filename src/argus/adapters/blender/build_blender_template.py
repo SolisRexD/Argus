@@ -159,17 +159,17 @@ def build_scene():
             raise ValueError(f"unsupported geometry kind {g['kind']} in M1 blender kit")
     for sensor in SPEC.get("sensors", []):
         add_camera(sensor, nodes_by_id)
+    sun = bpy.data.lights.new("sun", "SUN")
+    sun.energy = 4.0
+    sun_obj = bpy.data.objects.new("sun", sun)
+    bpy.context.collection.objects.link(sun_obj)
+    sun_obj.rotation_euler = (math.radians(50), 0, math.radians(140))
     return nodes_by_id
 
 
 def main():
     clear_scene()
     build_scene()
-    sun = bpy.data.lights.new("sun", "SUN")
-    sun.energy = 4.0
-    sun_obj = bpy.data.objects.new("sun", sun)
-    bpy.context.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (math.radians(50), 0, math.radians(140))
     bpy.context.scene.render.engine = "CYCLES"
     bpy.context.scene.cycles.samples = 64
     bpy.context.scene.view_layers[0].use_pass_object_index = True

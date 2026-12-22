@@ -51,21 +51,21 @@ class MuJoCoAdapter(EngineAdapter):
             g = n.geometry
             if g is None or g.kind != "primitive" or n.id == hf.id:
                 continue
-            t, _ = world.world_pose(n)
+            t, q = world.world_pose(n)
             mat = n.material or "rock"
             mu = mats.get(mat, 0.8)
             if g.shape == "box":
                 geoms.append(f'<geom name="{n.id}" type="box" size="{g.size[0]/2} {g.size[1]/2} {g.size[2]/2}" '
-                             f'pos="{t[0]} {t[1]} {t[2]}" material="m_{mat}" friction="{mu} 0.005 0.0001"/>')
+                             f'pos="{t[0]} {t[1]} {t[2]}" quat="{q[0]} {q[1]} {q[2]} {q[3]}" material="m_{mat}" friction="{mu} 0.005 0.0001"/>')
             elif g.shape == "cylinder":
                 geoms.append(f'<geom name="{n.id}" type="cylinder" size="{g.radius} {g.height/2}" '
-                             f'pos="{t[0]} {t[1]} {t[2]}" material="m_{mat}" friction="{mu} 0.005 0.0001"/>')
+                             f'pos="{t[0]} {t[1]} {t[2]}" quat="{q[0]} {q[1]} {q[2]} {q[3]}" material="m_{mat}" friction="{mu} 0.005 0.0001"/>')
             elif g.shape == "prism":
                 # zone overlays: thin box covering polygon bbox at surface height
                 minx = min(p[0] for p in g.polygon); maxx = max(p[0] for p in g.polygon)
                 miny = min(p[1] for p in g.polygon); maxy = max(p[1] for p in g.polygon)
                 geoms.append(f'<geom name="{n.id}" type="box" size="{(maxx-minx)/2} {(maxy-miny)/2} {g.height/2}" '
-                             f'pos="{(minx+maxx)/2} {(miny+maxy)/2} {t[2]+g.height/2}" material="m_{mat}" '
+                             f'pos="{(minx+maxx)/2} {(miny+maxy)/2} {t[2]+g.height/2}" quat="{q[0]} {q[1]} {q[2]} {q[3]}" material="m_{mat}" '
                              f'friction="{mu} 0.005 0.0001"/>')
             if n.semantic is not None:
                 sem[n.id] = {"class": n.semantic.cls, "instance_id": n.semantic.instance_id}

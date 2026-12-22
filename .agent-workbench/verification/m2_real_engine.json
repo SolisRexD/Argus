@@ -1,13 +1,55 @@
-﻿{
+{
   "date": "2026-12-22",
-  "mujoco": {"version": "4.2.0", "steps": 200, "hfield_probes": 8, "max_err_m": 0.0,
-             "layout_locked": "raw file int32 header (nrow=ny, ncol=nx) + float32 h.ravel(); surface z = geom_pos_z(hmin_pad) + content*elev; mj_ray needs geomgroup=ones(6), flg_static=1"},
-  "isaac_usd": {"validator": "lab-09 isaac container /isaac-sim/python.sh (real pxr)",
-                "terrain_pts": 40401, "semantic_prims": 37, "collision_prims": 37, "physics_materials": 2,
-                "semantics_encoding": "SemanticsAPI attrs + SemanticsLabelsAPI:argus labels + argus:instance_id (this USD build lacks legacy SemanticsAPI registry)"},
-  "blender_capture": {"host": "lab-09-dyy", "blender": "4.2.23 LTS", "frames": 10,
-                      "streams": ["rgb", "semantic", "instance", "depth"],
-                      "bad_frames": 0, "visibility_checks": 6, "visibility_failures": 0,
-                      "median_rendered_over_claimed": 1.113,
-                      "episode": "datasets/road_demo_episode"}
+  "mujoco": {
+    "version": "4.2.0",
+    "steps": 200,
+    "hfield_probes": 8,
+    "max_err_m": 0.0,
+    "layout_locked": "raw file int32 header (nrow=ny, ncol=nx) + float32 h.ravel(); surface z = geom_pos_z(hmin_pad) + content*elev; mj_ray needs geomgroup=ones(6), flg_static=1"
+  },
+  "isaac_usd": {
+    "validator": "lab-09 isaac container /isaac-sim/python.sh (real pxr)",
+    "terrain_pts": 40401,
+    "semantic_prims": 37,
+    "collision_prims": 37,
+    "physics_materials": 2,
+    "semantics_encoding": "SemanticsAPI attrs + SemanticsLabelsAPI:argus labels + argus:instance_id (this USD build lacks legacy SemanticsAPI registry)"
+  },
+  "blender_capture": {
+    "host": "lab-09-dyy",
+    "blender": "4.2.23 LTS",
+    "frames": 10,
+    "streams": [
+      "rgb",
+      "semantic",
+      "instance",
+      "depth"
+    ],
+    "bad_frames": 0,
+    "visibility_checks": 6,
+    "visibility_failures": 0,
+    "median_rendered_over_claimed": 1.113,
+    "episode": "datasets/road_demo_episode"
+  },
+  "m2_1_closeout": {
+    "date": "2026-12-22",
+    "depth_flip_fix": "capture_template EXR reads flipped [::-1,:,0] for depth AND instance (same bottom-left root cause); QA hard check isnan(depth)==(sem==0) agreement >=0.99; flip negative unit test FAILs as required",
+    "depth_alignment_agreement_frame6": 1.0,
+    "instance_png": "lossless single-channel uint16 (mode I;16), semantic uint8; pure-python PNG writer (no color management)",
+    "rgb_mean_brightness": 153.1,
+    "sun": "moved into build_scene() so capture kits are lit",
+    "world_hash": "content_hash(world) in episode meta",
+    "heightfield_grad": "X/Y interpolation swap fixed; asymmetric ramp normal_at unit tests lock sign/components",
+    "mujoco_quat": "primitive geoms carry world_pose quat; mj_ray probe still 0.00000 m",
+    "isaac_bindings": "MaterialBindingAPI + material:binding:physics; usd_validate asserts 2 effective bindings; cylinder xformOpOrder without undefined scale",
+    "gridnavmesh": "walkable() queries inflated grid; A* octile heuristic",
+    "episode_qa": {
+      "frames": 10,
+      "bad_frames": 0,
+      "visibility_checks": 6,
+      "visibility_failures": 0
+    },
+    "tests": "78 passed",
+    "git_hygiene": "12 one-off fix_*/probe_* scripts git rm'd; tools/ keeps reusable tools only"
+  }
 }
