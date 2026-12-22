@@ -6,7 +6,7 @@ import unreal
 ROOT = Path(__file__).resolve().parent
 M = json.loads((ROOT / "ue_manifest.json").read_text("utf-8"))
 P = json.loads((ROOT / "capture_plan.json").read_text("utf-8"))
-EAA = unreal.EditorActorSubsystem
+EAA = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
 
 def make_rt(name, fmt, srgb):
@@ -36,7 +36,9 @@ def main():
                "semantic": make_rt("RT_ArgusSemantic", unreal.TextureRenderTargetFormat.RTF_RGBA8, False),
                "instance": make_rt("RT_ArgusInstance", unreal.TextureRenderTargetFormat.RTF_RGBA8, False),
                "depth": make_rt("RT_ArgusDepth", unreal.TextureRenderTargetFormat.RTF_R32F, False)}
-    streams = {k: capture_stream(k, v) for k, v in targets.items()}
+    sem_pp = unreal.EditorAssetLibrary.load_asset("/Game/Argus/Materials/M_ArgusSemantic")
+    streams = {k: capture_stream(k, v, pp=sem_pp if k == "semantic" else None)
+               for k, v in targets.items()}
     frames = []
     for i, pose in enumerate(P["poses"]):
         t = pose["t"]; q = pose["r_quat"]

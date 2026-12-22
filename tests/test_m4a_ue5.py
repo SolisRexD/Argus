@@ -23,6 +23,14 @@ def test_ue5_offline_compile_coordinates_and_templates(world_pkg, tmp_path):
     assert m["strategy"]["semantic"]["unknown"] == 250
     assert m["strategy"]["instance"]["encoding"] == "primitive_data_rgb24"
     assert m["strategy"]["depth"]["format"] == "exr_float32"
+    build_src = (kit / "build_ue_scene.py").read_text("utf8")
+    capture_src = (kit / "capture_ue_episode.py").read_text("utf8")
+    assert "unreal.get_editor_subsystem(unreal.EditorActorSubsystem)" in build_src
+    assert "unreal.get_editor_subsystem(unreal.EditorActorSubsystem)" in capture_src
+    assert 'comp.set_editor_property("argus_' not in build_src
+    assert 'mesh_actor.tags = tags' in build_src
+    assert 'unreal.MaterialDomain.MD_POST_PROCESS' in build_src
+    assert 'pp=sem_pp if k == "semantic"' in capture_src
 
 
 def test_ue5_capture_plan_uses_locked_transforms(world_pkg, tmp_path):

@@ -8,20 +8,20 @@
     "new_count": 10
   },
   "catalog": {
-    "total": 448,
+    "total": 474,
     "by_category": {
       "texture_pbr": 101,
-      "model_3d": 209,
+      "model_3d": 233,
       "hdri": 44,
-      "vegetation_3d": 32,
+      "vegetation_3d": 34,
       "decal": 62
     },
     "by_license_tier": {
-      "cc0": 363,
+      "cc0": 389,
       "gpl_isolated": 85
     },
     "validate_problems": 0,
-    "note": "Source CATALOG_INDEX contains 448 assets, superseding the task text count 415."
+    "note": "ArtLibrary Wave 2 CATALOG_INDEX: 474 assets (389 CC0, 85 GPL isolated)."
   },
   "urban_demo": {
     "passed": true,
@@ -112,5 +112,28 @@
     "build/urban_demo/ue5",
     "build/urban_demo/blender",
     "build/urban_demo/blender_capture"
-  ]
+  ],
+  "m4a1_closeout": {
+    "gitignore_root_anchored": true,
+    "tracked_dataset_modules": [
+      "src/argus/datasets/__init__.py",
+      "src/argus/datasets/exporters/__init__.py",
+      "src/argus/datasets/exporters/geotiff.py",
+      "src/argus/datasets/exporters/lanelet2.py",
+      "src/argus/datasets/exporters/occupancy.py",
+      "src/argus/datasets/exr.py",
+      "src/argus/datasets/orthophoto.py"
+    ],
+    "ue_api_fixes": [
+      "EditorActorSubsystem via get_editor_subsystem",
+      "instance/class metadata on Actor.tags",
+      "semantic material MD_POST_PROCESS",
+      "semantic capture loads M_ArgusSemantic"
+    ],
+    "generated_py_compile": true,
+    "indoor_binding_reuse": true,
+    "full_pytest_exit_code": 0,
+    "tests_collected": 107,
+    "local_gpu_used": false
+  }
 }

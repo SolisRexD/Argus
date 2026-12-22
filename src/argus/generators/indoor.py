@@ -178,11 +178,13 @@ class _IndoorBuilder:
                                      energy=80.0, color=(1.0, 0.95, 0.85)))
         self.fill_furniture(storey_id, z0)
 
-    def _bind_node(self, slot_cls, parent, t, yaw, prefix, open_vocab=(), host_scale=(1, 1, 1)):
-        slot = SemanticSlot(slot_id=f"{prefix}_{slot_cls}", semantic_class=slot_cls,
-                            open_vocab=list(open_vocab) or [slot_cls],
-                            size_range_m=SLOT_SIZES.get(slot_cls, {}))
-        b, ref = self.binder.bind_ref(slot, self.rng)
+    def _bind_node(self, slot_cls, parent, t, yaw, prefix, open_vocab=(), host_scale=(1, 1, 1), binding=None):
+        if binding is None:
+            slot = SemanticSlot(slot_id=f"{prefix}_{slot_cls}", semantic_class=slot_cls,
+                                open_vocab=list(open_vocab) or [slot_cls],
+                                size_range_m=SLOT_SIZES.get(slot_cls, {}))
+            binding = self.binder.bind_ref(slot, self.rng)
+        b, ref = binding
         self.refs.append(ref)
         dims = ref.dimensions_m or (tuple(ref.fallback.size) if ref.fallback else (1.0, 1.0, 1.0))
         s = tuple((b.scale or (1.0, 1.0, 1.0))[i] / host_scale[i] for i in range(3))
@@ -225,11 +227,14 @@ class _IndoorBuilder:
             for cls, mode in slots:
                 if mode.startswith("on:"):
                     continue
+                binding = None
                 if cls == "workstation":
                     fp = (1.3, 1.7)
                 else:
-                    slot = SemanticSlot(slot_id="probe", semantic_class=cls, size_range_m=SLOT_SIZES.get(cls, {}))
-                    b, ref = self.binder.bind_ref(slot, self.rng)
+                    slot = SemanticSlot(slot_id=f"{r.room_id}_{cls}_{cls}", semantic_class=cls,
+                                        size_range_m=SLOT_SIZES.get(cls, {}))
+                    binding = self.binder.bind_ref(slot, self.rng)
+                    b, ref = binding
                     if b.kind == "proxy":
                         fp = tuple(b.proxy_size[:2])
                     else:
@@ -239,7 +244,7 @@ class _IndoorBuilder:
                 cons = ([{"kind": "against_edge", "parallel": True}] if mode == "edge_parallel"
                         else [{"kind": "against_edge"}] if mode == "edge" else [])
                 reqs.append(PlaceRequest(f"{r.room_id}_{cls}", fp, cons))
-                meta.append((cls, mode))
+                meta.append((cls, mode, binding))
             if not reqs:
                 continue
             try:
@@ -247,7 +252,7 @@ class _IndoorBuilder:
             except RuntimeError:
                 sol = []
             placed = {}
-            for pl, (cls, mode) in zip(sol, meta):
+            for pl, (cls, mode, binding) in zip(sol, meta):
                 if cls == "workstation":
                     nodes, att = instantiate(WORKSTATION, pl.req_id, parent=r.room_id,
                                              t=(pl.x, pl.y, z0), yaw=pl.yaw, instance_base=self.iid)
@@ -260,7 +265,8 @@ class _IndoorBuilder:
                                                     self._socket_local(a["attach_node"], a["socket"], a["offset"]),
                                                     0.0, a["slot_id"], a["open_vocab"], host_scale=hs)
                     continue
-                nid, d, s = self._bind_node(cls, r.room_id, (pl.x, pl.y, z0), pl.yaw, pl.req_id)
+                nid, d, s = self._bind_node(cls, r.room_id, (pl.x, pl.y, z0), pl.yaw, pl.req_id,
+                                            binding=binding)
                 placed[cls] = nid
             for cls, mode in slots:
                 if not mode.startswith("on:"):

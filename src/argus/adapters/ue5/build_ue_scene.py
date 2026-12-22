@@ -5,7 +5,7 @@ import unreal
 ROOT = Path(__file__).resolve().parent
 M = json.loads((ROOT / "ue_manifest.json").read_text("utf-8"))
 EAL = unreal.EditorAssetLibrary
-EAA = unreal.EditorActorSubsystem
+EAA = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
 
 def vec(a): return unreal.Vector(float(a[0]), float(a[1]), float(a[2]))
@@ -46,8 +46,10 @@ def apply_truth(actor, mesh_actor, components=None):
         comp.set_custom_primitive_data_float(0, float(actor["instance_id"] & 255) / 255)
         comp.set_custom_primitive_data_float(1, float((actor["instance_id"] >> 8) & 255) / 255)
         comp.set_custom_primitive_data_float(2, float((actor["instance_id"] >> 16) & 255) / 255)
-        comp.set_editor_property("argus_instance_id", actor["instance_id"])
-        comp.set_editor_property("argus_semantic_class", actor["semantic_class"])
+    tags = [str(t) for t in mesh_actor.tags
+            if not str(t).startswith(("argus_instance_id:", "argus_semantic_class:"))]
+    mesh_actor.tags = tags + [f"argus_instance_id:{actor['instance_id']}",
+                              f"argus_semantic_class:{actor['semantic_class']}"]
 
 
 def spawn_actor(rec):
@@ -76,6 +78,7 @@ def custom_stencil_material():
     path = "/Game/Argus/Materials/M_ArgusSemantic"
     if EAL.does_asset_exist(path): return EAL.load_asset(path)
     asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_ArgusSemantic", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew())
+    asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
     scene = unreal.MaterialEditingLibrary.create_material_expression(asset, unreal.MaterialExpressionSceneTexture)
     scene.set_editor_property("scene_texture_id", unreal.SceneTextureId.PPI_CUSTOM_STENCIL)
     custom = unreal.MaterialEditingLibrary.create_material_expression(asset, unreal.MaterialExpressionCustom)

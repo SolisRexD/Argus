@@ -41,7 +41,10 @@ def test_multifloor_path_and_dirty_refresh(indoor_pkg):
 
 
 def test_indoor_gates_pass_and_negative(indoor_pkg, tmp_path):
+    import json
     w, wd = indoor_pkg
+    prov = json.loads((wd / "provenance.json").read_text("utf8"))
+    assert not [b for b in prov["bindings"] if b["slot_id"] == "probe"]  # layout reuses final binding
     assert not [f for f in qa_indoor(wd) if f["severity"] == "error"]
     w2 = w.model_copy(deep=True)
     furn = next(n for n in w2.nodes if n.semantic and n.semantic.cls == "sofa")
