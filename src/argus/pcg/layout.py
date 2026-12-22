@@ -82,12 +82,14 @@ class LayoutSolver:
                     mid = (a + b) / 2
                     if not poly.covers(Point(*(mid + n * 0.05))):
                         n = -n                              # inward
-                    yaw = math.atan2(n[1], n[0]) - math.pi / 2   # footprint +Y faces inward
-                    depth = dy / 2 + req.margin
+                    yaw = math.atan2(n[1], n[0])            # Argus +X forward = inward normal
+                    depth = dx / 2 + req.margin + 1e-9   # fp epsilon inside support
                     n_samples = max(2, int(L / max(dx, 0.2)))
-                    for t in np.linspace(0.1, 0.9, n_samples):
+                    t_lo = min(0.5, (dx / 2 + req.margin) / L)
+                    for t in np.linspace(t_lo, 1 - t_lo, n_samples):
                         p = a + e * t + n * depth
                         yield float(p[0]), float(p[1]), yaw
+                return  # explicit edge request: never silently fall back to interior
             elif kind == "facing":
                 tx, ty = cons["target"]
                 for _ in range(24):
@@ -99,8 +101,8 @@ class LayoutSolver:
                     yield float(p.x), float(p.y), yaw
         # interior fallback grid (shuffled deterministically)
         minx, miny, maxx, maxy = free.bounds
-        pts = [(x, y) for y in np.arange(miny + dy / 2, maxy - dy / 2 + 1e-9, max(dy, 0.25))
-               for x in np.arange(minx + dx / 2, maxx - dx / 2 + 1e-9, max(dx, 0.25))]
+        pts = [(x, y) for y in np.arange(miny + dy / 2 + req.margin + 1e-9, maxy - dy / 2 - req.margin + 1e-9, max(dy, 0.25))
+               for x in np.arange(minx + dx / 2 + req.margin + 1e-9, maxx - dx / 2 - req.margin + 1e-9, max(dx, 0.25))]
         self.rng.shuffle(pts)
         for x, y in pts:
             if free.covers(Point(x, y)):
@@ -142,7 +144,7 @@ class LayoutSolver:
                 idx -= 1
                 prev = order[idx]
                 self.placed = [p for p in self.placed if p[0].req_id != prev.req_id]
-                gens.pop(prev.req_id, None)
+                gens.pop(req.req_id, None)   # drop exhausted generator; prev keeps advancing
                 continue
             x, y, yaw, fp = got
             self.placed.append((req, Placement(req.req_id, x, y, yaw), fp))

@@ -35,7 +35,7 @@ def node_footprint(world: WorldSpec, node: Node) -> Polygon | None:
 
     if g.kind == "primitive":
         if g.shape == "box":
-            hx, hy = g.size[0] / 2 * s[0], g.size[1] / 2 * s[1]
+            hx, hy = g.size[0] / 2, g.size[1] / 2   # to_world applies scale once
             local = [(-hx, -hy, 0), (hx, -hy, 0), (hx, hy, 0), (-hx, hy, 0)]
             return Polygon(to_world(local))
         if g.shape == "cylinder":

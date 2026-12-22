@@ -76,14 +76,15 @@ def test_prefab_hierarchy_invariance():
     t1, q1 = socket_world_pose(w, "a_desk", "top")
     # move/rotate the whole prefab root: relative pose desk->mug must stay identical
     rel_before = w.world_pose(w.node("a_mug"))[0] - w.world_pose(w.node("a_desk"))[0]
+    from argus.utils import quat_mul, quat_to_matrix
+    dq = (0.7071, 0, 0, 0.7071)
     for n in w.nodes:
         if n.id == "a_desk":
-            n.transform.t = (9, 2, 0)
-            n.transform.r_quat = (0.7071, 0, 0, 0.7071)
+            n.transform.t = tuple(np.array(n.transform.t) + np.array([4, -3, 0]))
+            n.transform.r_quat = tuple(quat_mul(dq, n.transform.r_quat))
     w2 = w.model_copy(deep=True)
     rel_after = w2.world_pose(w2.node("a_mug"))[0] - w2.world_pose(w2.node("a_desk"))[0]
-    from argus.utils import quat_to_matrix
-    R = quat_to_matrix((0.7071, 0, 0, 0.7071))
+    R = quat_to_matrix(dq)
     assert np.allclose(rel_after, R @ rel_before, atol=1e-9)
     assert att[0]["attach_node"] == "a_desk" and att[0]["socket"] == "top"
 
@@ -101,8 +102,8 @@ def test_layout_edge_facing_and_collision():
     assert [(p.req_id, round(p.x, 6), round(p.y, 6), round(p.yaw, 6)) for p in s1] == \
            [(p.req_id, round(p.x, 6), round(p.y, 6), round(p.yaw, 6)) for p in s2]
     cab = next(p for p in s1 if p.req_id == "cab")
-    assert abs(cab.y - 0.27) < 0.1           # against south edge, inward (+Y)
-    assert abs(cab.yaw - 0.0) < 1e-6          # footprint +Y inward => yaw 0
+    assert abs(cab.y - 0.52) < 1e-6          # depth = dx/2 + margin along inward normal
+    assert abs(cab.yaw - 1.5707963267948966) < 1e-6   # +X forward = inward (+Y)
     assert not (2.6 < cab.x < 3.4)            # door forbidden zone avoided
     fps = []
     for p, r in zip(s1, reqs):

@@ -7,6 +7,7 @@ Semantic ground truth: object.pass_index = instance_id; material name = class.
 """
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -54,22 +55,46 @@ def finish(obj, node, onto):
     obj["instance_id"] = node["semantic"]["instance_id"]
 
 
+_NODES = {}
+
+
+def world_pose(node):
+    """Recursive parent-chain composition (t, q, scale chain), M3a.1."""
+    tr = node["transform"]
+    t = mathutils.Vector(tr["t"])
+    q = mathutils.Quaternion(tr["r_quat"])
+    s = mathutils.Vector(tr.get("s", [1, 1, 1]))
+    pid = node.get("parent", "root")
+    while pid and pid != "root":
+        p = _NODES[pid]
+        ptr = p["transform"]
+        pt = mathutils.Vector(ptr["t"])
+        pq = mathutils.Quaternion(ptr["r_quat"])
+        ps = mathutils.Vector(ptr.get("s", [1, 1, 1]))
+        t = pt + pq @ mathutils.Vector((t.x * ps.x, t.y * ps.y, t.z * ps.z))
+        q = pq @ q
+        s = mathutils.Vector((s.x * ps.x, s.y * ps.y, s.z * ps.z))
+        pid = p.get("parent", "root")
+    return t, q, s
+
+
 def add_box(node, onto):
     g = node["geometry"]
-    t = node["transform"]["t"]
+    t, q, s = world_pose(node)
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=t)
     obj = bpy.context.object
-    obj.scale = g["size"]
-    obj.rotation_euler = quat_to_euler(node["transform"]["r_quat"])
+    obj.scale = (g["size"][0] * s.x, g["size"][1] * s.y, g["size"][2] * s.z)
+    obj.rotation_euler = q.to_euler()
     finish(obj, node, onto)
 
 
 def add_cylinder(node, onto):
     g = node["geometry"]
-    t = node["transform"]["t"]
-    bpy.ops.mesh.primitive_cylinder_add(radius=g["radius"], depth=g["height"], location=t, vertices=32)
+    t, q, s = world_pose(node)
+    bpy.ops.mesh.primitive_cylinder_add(radius=g["radius"] * max(s.x, s.y),
+                                        depth=g["height"] * s.z, location=t, vertices=32)
     obj = bpy.context.object
-    obj.rotation_euler = quat_to_euler(node["transform"]["r_quat"])
+    obj.rotation_euler = q.to_euler()
     finish(obj, node, onto)
 
 
@@ -97,8 +122,10 @@ def add_prism(node, onto):
     mesh.update()
     obj = bpy.data.objects.new(node["id"], mesh)
     bpy.context.collection.objects.link(obj)
+    t, q, s = world_pose(node)
     obj.location = t
-    obj.rotation_euler = quat_to_euler(node["transform"]["r_quat"])
+    obj.rotation_euler = q.to_euler()
+    obj.scale = s
     finish(obj, node, onto)
 
 
@@ -119,7 +146,10 @@ def add_heightfield(node, onto):
     mesh.update()
     obj = bpy.data.objects.new(node["id"], mesh)
     bpy.context.collection.objects.link(obj)
-    obj.location = node["transform"]["t"]
+    t, q, s = world_pose(node)
+    obj.location = t
+    obj.rotation_euler = q.to_euler()
+    obj.scale = s
     finish(obj, node, onto)
 
 
@@ -151,14 +181,15 @@ def add_asset(node, onto):
     aid = node["geometry"]["asset_id"]
     ref = next((a for a in SPEC.get("assets", []) if a["asset_id"] == aid), None)
     candidates = []
-    for base in (ROOT / "assets" / aid, ROOT / "assets"):
-        if base.is_dir():
-            candidates += sorted(glob.glob(str(base / "**" / "*.gltf"), recursive=True))
-            candidates += sorted(glob.glob(str(base / "**" / "*.glb"), recursive=True))
-    if ref and ref.get("mesh_rel_path"):
-        local = ROOT / "assets" / aid / Path(ref["mesh_rel_path"]).name
-        if local.is_file():
-            candidates.insert(0, str(local))
+    base = ROOT / "assets" / aid          # ONLY this asset's bundled dir
+    if base.is_dir():
+        candidates += sorted(glob.glob(str(base / "*.gltf")) + glob.glob(str(base / "*.glb")))
+    if ref and ref.get("root_var") and ref.get("mesh_rel_path"):
+        env_root = os.environ.get(ref["root_var"])
+        if env_root:
+            p = Path(env_root) / ref["mesh_rel_path"]
+            if p.is_file():
+                candidates.insert(0, str(p))
     if not candidates:
         fb = (ref or {}).get("fallback") or {"kind": "primitive", "shape": "box", "size": [1, 1, 1]}
         node = dict(node, geometry=fb)
@@ -177,29 +208,32 @@ def add_asset(node, onto):
             w = o.matrix_world @ mathutils.Vector(c)
             lo = mathutils.Vector((min(lo[i], w[i]) for i in range(3)))
             hi = mathutils.Vector((max(hi[i], w[i]) for i in range(3)))
-    center = mathutils.Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]))
+    center = (lo + hi) / 2   # geometric center: aligns with centered box fallback
+    t, q, s = world_pose(node)
     empty = bpy.data.objects.new(node["id"], None)
     bpy.context.collection.objects.link(empty)
-    empty.location = node["transform"]["t"]
-    empty.rotation_euler = quat_to_euler(node["transform"]["r_quat"])
-    empty.scale = node["transform"].get("s", [1, 1, 1])
+    empty.location = t
+    empty.rotation_euler = q.to_euler()
+    empty.scale = s
+    imported_set = set(imported)
     for o in imported:
-        o.location = o.location - center
-        o.parent = empty
-        o.matrix_parent_inverse = empty.matrix_world.inverted()
+        if o.parent not in imported_set:      # top-level only
+            o.location = o.location - center
+            o.parent = empty
+            o.matrix_parent_inverse = mathutils.Matrix.Identity(4)
         if o.type == "MESH":
             o.pass_index = node["semantic"]["instance_id"]
             o["semantic_class"] = node["semantic"]["class"]
             o["instance_id"] = node["semantic"]["instance_id"]
-            if not o.data.materials:
-                o.data.materials.append(get_material(node["semantic"]["class"],
-                                                     onto[node["semantic"]["class"]]["color"]))
+            # keep original glTF materials untouched
     return empty
 
 
 def build_scene():
     onto = {c["id"]: c for c in SPEC["ontology"]["classes"]}
     nodes_by_id = {n["id"]: n for n in SPEC["nodes"]}
+    _NODES.clear()
+    _NODES.update(nodes_by_id)
     for node in SPEC["nodes"]:
         g = node.get("geometry")
         if not g:

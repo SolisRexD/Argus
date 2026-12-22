@@ -125,8 +125,7 @@ class Binder:
             return b, ref
         a = next(x for x in self.catalog["assets"] if x["asset_id"] == b.asset_id)
         dims = a.get("dimensions_m") or [1.0, 1.0, 1.0]
-        u = b.scale[0] if b.scale else 1.0
-        size = tuple(d * u for d in dims)
+        size = tuple(dims)   # UNSCALED centered box; caller writes Node.transform.s = b.scale
         mesh_sha = next((f["sha256"] for f in a.get("files", [])
                          if f["path"] == a.get("mesh_rel_path")), None)
         ref = AssetRef(asset_id=a["asset_id"], root_var=a.get("root_var"), rel_path=a.get("rel_path"),

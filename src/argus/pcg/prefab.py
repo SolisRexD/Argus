@@ -5,6 +5,7 @@ Sub-slots attach to a parent local frame or a named socket; the Binder resolves 
 """
 from __future__ import annotations
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ir.core import Node, PrimitiveGeom, Semantic, Socket, Transform
@@ -48,13 +49,21 @@ def instantiate(prefab: Prefab, prefix: str, parent: str = "root",
     parent translation/rotation by construction (real parent chain)."""
     nodes = []
     iid = instance_base
+    q_ext = quat_from_yaw(yaw)
+    R_ext = quat_to_matrix(q_ext)
+    t_ext = np.asarray(t, float)
     for pn in prefab.nodes:
         iid += 1
         geom = PrimitiveGeom(**pn.geometry)
+        if pn.parent is None:
+            wt = t_ext + R_ext @ np.asarray(pn.t, float)
+            wq = quat_mul(q_ext, quat_from_yaw(pn.yaw))
+        else:
+            wt, wq = pn.t, quat_from_yaw(pn.yaw)
         nodes.append(Node(
             id=f"{prefix}_{pn.local_id}",
             parent=parent if pn.parent is None else f"{prefix}_{pn.parent}",
-            transform=Transform(t=pn.t, r_quat=tuple(quat_from_yaw(pn.yaw))),
+            transform=Transform(t=tuple(wt), r_quat=tuple(wq)),
             geometry=geom,
             semantic=Semantic(cls=pn.cls, instance_id=iid, open_vocab=pn.open_vocab),
             sockets=[Socket(**s) for s in pn.sockets],
