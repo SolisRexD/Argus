@@ -122,6 +122,17 @@ def sample(world_dir: Path, kind: str = "streetview", n: int = 6,
     from .oracles import Oracles
     from .pcg.seeds import SeedTree
     w = load_world(world_dir)
+    if kind == "ovon":
+        from .observers.ovon import OVONEpisodeSpec, sample_ovon
+        spec = OVONEpisodeSpec(n_episodes=n)
+        episodes, poses, stats = sample_ovon(w, Oracles(w, world_dir), spec,
+                                             SeedTree(w.meta.generator.seed).stream("observer").derive(kind), n)
+        plan = {"spec": spec.model_dump(), "poses": [p.model_dump() for p in poses], "stats": stats}
+        out.write_text(json.dumps(plan, ensure_ascii=False, indent=2), "utf-8")
+        ep_path = out.parent / "ovon_episodes.json"
+        ep_path.write_text(json.dumps(episodes, ensure_ascii=False, indent=2), "utf-8")
+        _echo({"out": str(out), "episodes": str(ep_path), "poses": len(poses), "stats": stats})
+        return
     spec = {"streetview": StreetViewSpec(), "aerial": AerialSpec(preset=preset, gsd_m=gsd),
             "robot_task": RobotTaskSpec(level=level)}[kind]
     sampler = ObserverSampler(w, Oracles(w, world_dir))
@@ -144,6 +155,17 @@ def capture_kit(world_dir: Path, plan: Path, out: Path = typer.Option(Path("buil
 def qa(world_dir: Path, dataset_dir: Path, episode: Path = typer.Option(None)):
     """QA exported dataset against IR truth; writes JSON + HTML report."""
     report = run_qa(world_dir, dataset_dir)
+    w = load_world(world_dir)
+    if "indoor_layout" in w.extensions:
+        from .qa.indoor import qa_indoor
+        ep_file = world_dir / "ovon_episodes.json"
+        eps = json.loads(ep_file.read_text("utf-8")) if ep_file.is_file() else None
+        ind = qa_indoor(world_dir, eps)
+        report["findings"].extend(ind)
+        report["passed"] = report["passed"] and not any(f["severity"] == "error" for f in ind)
+        for f in ind:
+            if f["severity"] == "error":
+                typer.echo(f"  [ERROR] {f['code']}: {f['message']}")
     typer.echo(("QA PASS" if report["passed"] else "QA FAIL") + f" -> {dataset_dir / 'qa_report.html'}")
     if episode is not None:
         er = qa_episode(world_dir, episode)

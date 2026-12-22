@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
+import numpy as np
+
 from shapely.geometry import Point
 
 
@@ -127,3 +129,174 @@ class GridNavMesh(NavMeshOracle):
             if region is None or region.contains(Point(x, y)):
                 return x, y, 0.0
         raise ValueError("sample_free exhausted")
+
+class MultiFloorGridNavMesh(NavMeshOracle):
+    """2.5D fine-grid navmesh: per-floor grids + portal graph edges (stairs/doors),
+    octile A*, local dirty-region refresh (tile-inspired). M3b."""
+
+    def __init__(self, floors: dict, portals: list, res: float = 0.12, inflation: float = 0.30):
+        self.res = res
+        self.inflation = inflation
+        self._portals = list(portals)
+        self._floors = {}
+        for fid, f in floors.items():
+            minx, miny, maxx, maxy = f["bounds"]
+            nx = int((maxx - minx) / res) + 1
+            ny = int((maxy - miny) / res) + 1
+            raw = np.zeros((ny, nx), bool)
+            for j in range(ny):
+                for i in range(nx):
+                    raw[j, i] = bool(f["walkable_fn"](minx + i * res, miny + j * res))
+            self._floors[fid] = {"bounds": f["bounds"], "z": f["z"], "nx": nx, "ny": ny,
+                                "raw": raw, "grid": self._erode(raw)}
+        self._portal_cells = []
+        for p in self._portals:
+            ca = self._cell(p["from_floor"], p["x"], p["y"])
+            cb = self._cell(p["to_floor"], p["x"], p["y"])
+            # stair landings are connection points: force walkable at both ends
+            rad = int(np.ceil(0.35 / self.res))
+            for fid, c in ((p["from_floor"], ca), (p["to_floor"], cb)):
+                f = self._floors[fid]
+                i, j = c
+                for dj in range(-rad, rad + 1):
+                    for di in range(-rad, rad + 1):
+                        if di * di + dj * dj > rad * rad:
+                            continue
+                        ii, jj = i + di, j + dj
+                        if 0 <= ii < f["nx"] and 0 <= jj < f["ny"]:
+                            f["raw"][jj, ii] = True
+                            f["grid"][jj, ii] = True
+            self._portal_cells.append((p, ca, cb))
+
+    def _erode(self, raw, region=None):
+        r = int(np.ceil(self.inflation / self.res))
+        ny, nx = raw.shape
+        out = raw.copy()
+        js = range(ny) if region is None else range(max(0, region[1]), min(ny, region[3] + 1))
+        is_ = range(nx) if region is None else range(max(0, region[0]), min(nx, region[2] + 1))
+        for j in js:
+            for i in is_:
+                ok = True
+                for dj in range(-r, r + 1):
+                    for di in range(-r, r + 1):
+                        if di * di + dj * dj > r * r:
+                            continue
+                        jj, ii = j + dj, i + di
+                        if not (0 <= jj < ny and 0 <= ii < nx) or not raw[jj, ii]:
+                            ok = False
+                            break
+                    if not ok:
+                        break
+                out[j, i] = ok
+        return out
+
+    def _cell(self, fid, x, y):
+        f = self._floors[fid]
+        minx, miny, _, _ = f["bounds"]
+        return (int(round((x - minx) / self.res)), int(round((y - miny) / self.res)))
+
+    def _xy(self, fid, cell):
+        f = self._floors[fid]
+        minx, miny, _, _ = f["bounds"]
+        return (minx + cell[0] * self.res, miny + cell[1] * self.res)
+
+    def floors(self):
+        return list(self._floors)
+
+    def portals(self):
+        return [dict(p) for p in self._portals]
+
+    def walkable(self, x, y, floor_id=None, z=None):
+        fid = floor_id or next(iter(self._floors))
+        if z is not None and floor_id is None:
+            fid = min(self._floors, key=lambda k: abs(self._floors[k]["z"] - z))
+        f = self._floors[fid]
+        i, j = self._cell(fid, x, y)
+        if not (0 <= i < f["nx"] and 0 <= j < f["ny"]):
+            return False
+        return bool(f["grid"][j, i])
+
+    def sample_free(self, rng, region=None, floor_id=None):
+        fid = floor_id or rng.choice(self._floors())
+        f = self._floors[fid]
+        ys, xs = np.nonzero(f["grid"])
+        if len(xs) == 0:
+            raise ValueError(f"no walkable cell on {fid}")
+        for _ in range(300):
+            k = rng.randrange(len(xs))
+            x, y = self._xy(fid, (xs[k], ys[k]))
+            if region is None or region.contains(Point(x, y)):
+                return (x, y, f["z"])
+        raise ValueError("sample_free exhausted")
+
+    def invalidate_region(self, floor_id, bbox, walkable_fn=None):
+        """Local dirty-region refresh: recompute raw cells in bbox (+inflation halo)
+        and re-erode only the affected window."""
+        f = self._floors[floor_id]
+        minx, miny, _, _ = f["bounds"]
+        r = int(np.ceil(self.inflation / self.res))
+        i0 = int((bbox[0] - minx) / self.res) - r
+        j0 = int((bbox[1] - miny) / self.res) - r
+        i1 = int((bbox[2] - minx) / self.res) + r
+        j1 = int((bbox[3] - miny) / self.res) + r
+        i0, j0 = max(0, i0), max(0, j0)
+        i1, j1 = min(f["nx"] - 1, i1), min(f["ny"] - 1, j1)
+        fn = walkable_fn or f.get("walkable_fn")
+        for j in range(j0, j1 + 1):
+            for i in range(i0, i1 + 1):
+                x, y = self._xy(floor_id, (i, j))
+                f["raw"][j, i] = bool(fn(x, y)) if fn else f["raw"][j, i]
+        f["grid"] = self._erode(f["raw"], region=(i0 + r, j0 + r, i1 - r, j1 - r))
+
+    def path(self, a, b, floor_id=None):
+        import heapq
+        fa = floor_id or min(self._floors, key=lambda k: abs(self._floors[k]["z"] - (a[2] if len(a) > 2 else 0)))
+        fb = floor_id or min(self._floors, key=lambda k: abs(self._floors[k]["z"] - (b[2] if len(b) > 2 else 0)))
+        start = (fa, *self._cell(fa, a[0], a[1]))
+        goal = (fb, *self._cell(fb, b[0], b[1]))
+        for nd in (start, goal):
+            f = self._floors[nd[0]]
+            if not (0 <= nd[1] < f["nx"] and 0 <= nd[2] < f["ny"]) or not f["grid"][nd[2], nd[1]]:
+                return None
+        portal_adj = {}
+        for p, ca, cb in self._portal_cells:
+            portal_adj.setdefault((p["from_floor"], *ca), []).append((p["to_floor"], *cb))
+            portal_adj.setdefault((p["to_floor"], *cb), []).append((p["from_floor"], *ca))
+        open_h = [(0.0, start)]
+        g = {start: 0.0}
+        came = {}
+        while open_h:
+            _, cur = heapq.heappop(open_h)
+            if cur == goal:
+                out = []
+                while cur in came:
+                    fid, i, j = cur
+                    x, y = self._xy(fid, (i, j))
+                    out.append((x, y, self._floors[fid]["z"]))
+                    cur = came[cur]
+                fid, i, j = start
+                x, y = self._xy(fid, (i, j))
+                out.append((x, y, self._floors[fid]["z"]))
+                return out[::-1]
+            fid, i, j = cur
+            f = self._floors[fid]
+            neigh = []
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                ni, nj = i + di, j + dj
+                if 0 <= ni < f["nx"] and 0 <= nj < f["ny"] and f["grid"][nj, ni]:
+                    neigh.append(((fid, ni, nj), self.res * (1.41421356 if di and dj else 1.0)))
+            for nxt in portal_adj.get(cur, []):
+                nf = self._floors[nxt[0]]
+                if 0 <= nxt[1] < nf["nx"] and 0 <= nxt[2] < nf["ny"] and nf["grid"][nxt[2], nxt[1]]:
+                    neigh.append((nxt, abs(nf["z"] - f["z"]) + 0.5))
+            for nxt, cost in neigh:
+                ng = g[cur] + cost
+                if ng < g.get(nxt, 1e18):
+                    g[nxt] = ng
+                    came[nxt] = cur
+                    nf = self._floors[nxt[0]]
+                    dx = abs(nxt[1] - goal[1]) * self.res
+                    dy = abs(nxt[2] - goal[2]) * self.res
+                    h = max(dx, dy) + 0.41421356 * min(dx, dy) + abs(nf["z"] - self._floors[goal[0]]["z"])
+                    heapq.heappush(open_h, (ng + h, nxt))
+        return None

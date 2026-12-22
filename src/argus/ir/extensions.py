@@ -134,3 +134,45 @@ class TerrainField(ExtModel):
     difficulty: dict = {}
     spawn_zones: list[list[Vec2]] = []
     tasks: list[TerrainTask] = []
+
+class Storey(ExtModel):
+    storey_id: str
+    z_floor: float
+    z_ceil: float
+    rooms: list[str] = []
+
+
+class Room(ExtModel):
+    room_id: str
+    kind: str
+    floor_id: str
+    polygon: list[Vec2]
+    z_floor: float
+    z_ceil: float
+
+
+class Opening(ExtModel):
+    kind: Literal["door", "window"] = "door"
+    wall_id: str
+    center: Vec2
+    width_m: float
+    height_m: float
+    swing_poly: list[Vec2] = []
+
+
+class Portal(ExtModel):
+    from_floor: str
+    to_floor: str
+    x: float
+    y: float
+    z: float
+    kind: Literal["stairs", "door", "ramp"] = "stairs"
+
+
+class IndoorLayout(ExtModel):
+    schema_version: Literal["indoor_layout/1.0"] = "indoor_layout/1.0"
+    storeys: list[Storey]
+    rooms: list[Room]
+    openings: list[Opening] = []
+    portals: list[Portal] = []
+    wall_lines: list[dict] = []

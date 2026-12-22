@@ -32,8 +32,8 @@ def _hausdorff(a, b):
 def run_qa(world_dir, dataset_dir) -> dict:
     world_dir, dataset_dir = Path(world_dir), Path(dataset_dir)
     world = load_world(world_dir)
-    rn = world.road_network()
-    gr = GeoRef(world.georef)
+    rn = world.road_network() if "road_network" in world.extensions else None
+    gr = GeoRef(world.georef) if world.georef is not None else None
     findings: list[Finding] = []
     metrics: dict = {}
 
@@ -49,7 +49,7 @@ def run_qa(world_dir, dataset_dir) -> dict:
     # 1. raster trio alignment
     paths = {k: dataset_dir / f for k, f in
              (("ortho", "ortho.tif"), ("semantic", "semantic_ortho.tif"), ("dsm", "dsm.tif"))}
-    if all(p.is_file() for p in paths.values()):
+    if rn is not None and all(p.is_file() for p in paths.values()):
         ds = {k: rasterio.open(p) for k, p in paths.items()}
         ref = ds["ortho"]
         aligned = all(d.shape == ref.shape and d.transform == ref.transform and d.crs == ref.crs
@@ -110,13 +110,15 @@ def run_qa(world_dir, dataset_dir) -> dict:
         metrics["gsd_m"] = tf.a
         for d in ds.values():
             d.close()
-    else:
+    elif rn is not None:
         add("qa.raster.files", False, "missing GeoTIFF trio")
+        ortho = sem = dsm = None
+    else:
         ortho = sem = dsm = None
 
     # 2. lanelet2 vs IR
     osm_path = dataset_dir / "lanelet2_map.osm"
-    if osm_path.is_file():
+    if rn is not None and osm_path.is_file():
         root = ET.parse(osm_path).getroot()
         nodes = {}
         for el in root.findall("node"):
@@ -170,24 +172,24 @@ def run_qa(world_dir, dataset_dir) -> dict:
         side = np.array([(rp[0][2] - lp[0][2]), (rp[0][3] - lp[0][3])])
         add("qa.lanelet.leftright", float(d[0] * side[1] - d[1] * side[0]) < 0,
             "right boundary lies to the right of travel (left/right role order)")
-    else:
+    elif rn is not None:
         add("qa.lanelet.file", False, "missing lanelet2_map.osm")
 
     # 3. projector info
     pi_path = dataset_dir / "map_projector_info.yaml"
-    if pi_path.is_file():
+    if rn is not None and pi_path.is_file():
         pi = yaml.safe_load(pi_path.read_text("utf-8"))
         ok = (pi["projector_type"] == world.georef.projector
               and abs(pi["map_origin"]["latitude"] - gr.lat) < 1e-12
               and abs(pi["map_origin"]["longitude"] - gr.lon) < 1e-12)
         add("qa.projector", ok, f"map_projector_info.yaml matches georef ({pi['projector_type']})")
-    else:
+    elif rn is not None:
         add("qa.projector", False, "missing map_projector_info.yaml")
 
     # 4. occupancy: every lane centerline sample must be free
     occ_png = dataset_dir / "occupancy_grid.png"
     occ_yaml = dataset_dir / "occupancy_grid.yaml"
-    if occ_png.is_file() and occ_yaml.is_file():
+    if rn is not None and occ_png.is_file() and occ_yaml.is_file():
         meta = yaml.safe_load(occ_yaml.read_text("utf-8"))
         img = np.array(Image.open(occ_png))
         res = meta["resolution"]; ox, oy, _ = meta["origin"]
@@ -202,7 +204,7 @@ def run_qa(world_dir, dataset_dir) -> dict:
                     bad_pts += 1
         add("qa.occupancy.paths", bad_pts == 0, f"centerline samples on free pixels: {total - bad_pts}/{total}")
         metrics["occupancy_bad_samples"] = bad_pts
-    else:
+    elif rn is not None:
         add("qa.occupancy", False, "missing occupancy grid")
 
     # 5. report

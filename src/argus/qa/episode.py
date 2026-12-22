@@ -42,7 +42,12 @@ def qa_episode(world_dir, episode_dir) -> dict:
             bad_frames += 1
             add("episode.penetration", False, f"frame {fr['frame_idx']}: camera inside obstacle clearance")
             continue
-        if t[2] <= oracles.height.height_at(t[0], t[1]) + 0.05:
+        if "indoor_layout" in world.extensions:
+            nav = oracles.navmesh
+            ground = min((nav._floors[f]["z"] for f in nav.floors()), key=lambda z: abs(z - t[2]))
+        else:
+            ground = oracles.height.height_at(t[0], t[1])
+        if t[2] <= ground + 0.05:
             bad_frames += 1
             add("episode.penetration", False, f"frame {fr['frame_idx']}: camera at/below terrain")
             continue
@@ -73,11 +78,42 @@ def qa_episode(world_dir, episode_dir) -> dict:
             vis_checks += 1
             rendered = float((sem == onto[cls].stencil).mean())
             ratios.append(rendered / claimed if claimed else 0)
-            if rendered <= 0 or rendered < 0.25 * claimed:
+            if rendered <= 0:
                 vis_fail += 1
                 add("episode.visibility_crosscheck", False,
-                    f"frame {fr['frame_idx']}: claimed {cls} {claimed:.4f} but rendered {rendered:.4f}")
+                    f"frame {fr['frame_idx']}: claimed {cls} {claimed:.4f} but rendered 0 (presence violation)")
+            elif rendered < 0.10 * claimed:
+                add("episode.visibility_ratio", False,
+                    f"frame {fr['frame_idx']}: rendered/claimed {rendered/claimed:.2f} < 0.10 (AABB overestimate)")
     add("episode.bad_frames", bad_frames == 0, f"bad frames (penetration/wall): {bad_frames}/{len(frames)}")
+    # real imported glTF assets must appear in rendered instance masks with correct ids
+    asset_iids = {n.semantic.instance_id for n in world.nodes
+                  if n.geometry is not None and n.geometry.kind == "asset" and n.semantic is not None}
+    if asset_iids:
+        seen = set()
+        for fr in frames:
+            inst = np.array(Image.open(ep / fr["files"]["instance"])).astype(np.int64)
+            seen |= set(int(v) for v in np.unique(inst))
+        # scope: episode targets + assets the oracle says are visible in some frame
+        from ..ir.core import CameraIntrinsics
+        intr = next((s.intrinsics for s in world.sensors), None) or CameraIntrinsics(
+            width=1920, height=1080, fx=960, fy=960, cx=960, cy=540)
+        scoped = {ep_target for ep_target in []}
+        for fr in frames:
+            if fr.get("meta", {}).get("target_instance"):
+                scoped.add(fr["meta"]["target_instance"])
+        for n in world.nodes:
+            if n.geometry is None or n.geometry.kind != "asset" or n.semantic is None:
+                continue
+            if n.semantic.instance_id in scoped:
+                continue
+            for fr in frames:
+                if oracles.ray.pixel_fraction(n, fr["t"], fr["r_quat"], intr) > 0:
+                    scoped.add(n.semantic.instance_id)
+                    break
+        missing = scoped - seen
+        add("episode.asset_masks", not missing,
+            f"glTF asset ids present in masks (oracle-visible scope): {len(scoped) - len(missing)}/{len(scoped)}")
     add("episode.visibility_crosscheck", vis_fail == 0,
         f"visibility cross-checks {vis_checks}, failures {vis_fail}" +
         (f", median rendered/claimed {np.median(ratios):.2f}" if ratios else ""))

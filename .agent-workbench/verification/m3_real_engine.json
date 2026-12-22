@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-22",
+  "commits": {
+    "m3a1": "78b9903",
+    "m3b": "tag:m3b"
+  },
+  "blender_real_render": {
+    "host": "lab-09-dyy",
+    "blender": "4.2.23 LTS",
+    "world": "indoor_demo",
+    "frames": 6,
+    "bad_frames": 0,
+    "visibility_checks": 6,
+    "visibility_failures": 0,
+    "median_rendered_over_claimed": 0.19615459304915442,
+    "asset_masks": "glTF asset ids present in masks (oracle-visible scope): 4/4",
+    "visibility": "visibility cross-checks 6, failures 0, median rendered/claimed 0.20",
+    "streams": [
+      "rgb",
+      "semantic_uint8",
+      "instance_uint16",
+      "depth_float32_npy"
+    ],
+    "bundle_assets": true,
+    "gltf_assets_bundled": [
+      "Chandelier_01",
+      "alarm_clock_01",
+      "sofa_02",
+      "street_lamp_02",
+      "vintage_day_bed",
+      "wooden_table_02"
+    ]
+  },
+  "isaac_pxr": {
+    "host": "isaacsim (Isaac Sim 6, USD 25.11)",
+    "indoor_demo": "34 semantic prims, 34 collision prims, 34 physics bindings",
+    "duplex_demo": "75 semantic prims, 75 collision prims, 75 physics bindings"
+  },
+  "indoor_qa": {
+    "indoor_demo": "PASS",
+    "duplex_demo": "PASS"
+  },
+  "catalog": {
+    "total": 176,
+    "validate_problems": 0
+  },
+  "tests": "97 passed",
+  "fixes_during_m3b": [
+    "glTF dimensions must traverse node hierarchy (Chandelier node scale) else double-shrink",
+    "socket local coords unscaled; attached child scale/height divided by host scale",
+    "node_footprint/node_z_range compose parent-chain scale",
+    "hallway door approach corridors forbidden for furniture",
+    "long furniture parallel-to-edge placement preserves circulation",
+    "USD prim names sanitized (no dots); default physics material + binding for indoor",
+    "episode QA ground = storey z for indoor; crosscheck presence-hard + ratio metric; asset masks scoped to oracle-visible"
+  ]
+}

@@ -30,21 +30,21 @@ def test_footprint_scale_applied_once():
 
 
 def test_layout_backtrack_required():
-    surf = SupportSurface(polygon=[(0, 0), (5, 0), (5, 3), (0, 3)],
-                          forbidden=[[(2.4, 1.8), (5, 1.8), (5, 2.3), (2.4, 2.3)]])
-    reqs = [PlaceRequest("a", (1.5, 0.8), [{"kind": "against_edge", "edges": [0]}], margin=0.1),
-            PlaceRequest("b", (2.0, 0.8), [{"kind": "against_edge", "edges": [0]}], margin=0.1)]
+    surf = SupportSurface(polygon=[(0, 0), (6, 0), (6, 3), (0, 3)],
+                          forbidden=[[(3.6, 0), (6, 0), (6, 2.3), (3.6, 2.3)]])
+    reqs = [PlaceRequest("a", (1.6, 0.8), [{"kind": "against_edge", "edges": [0]}], margin=0.02),
+            PlaceRequest("b", (1.6, 2.2), [{"kind": "against_edge", "edges": [0]}], margin=0.02)]
     solver = LayoutSolver(surf, random.Random(3))
     sol = solver.solve(reqs)
     assert solver.stats["backtracks"] >= 1
     pa = next(p for p in sol if p.req_id == "a")
     pb = next(p for p in sol if p.req_id == "b")
-    assert abs(pa.x - 2.5) < 1e-6 and abs(pb.x - 1.1) < 1e-6
+    assert abs(pa.x - 3.0) < 1e-6 and abs(pb.x - 1.12) < 1e-6
     # +X forward = inward normal (south edge -> +Y): yaw = pi/2, depth = dx/2+margin
     assert abs(pa.yaw - math.pi / 2) < 1e-9
-    assert abs(pa.y - (1.5 / 2 + 0.1)) < 1e-9
-    fa = _rect_fp(pa.x, pa.y, pa.yaw, *reqs[0].footprint, 0.1)
-    fb = _rect_fp(pb.x, pb.y, pb.yaw, *reqs[1].footprint, 0.1)
+    assert abs(pa.y - (1.6 / 2 + 0.02)) < 1e-6
+    fa = _rect_fp(pa.x, pa.y, pa.yaw, *reqs[0].footprint, 0.02)
+    fb = _rect_fp(pb.x, pb.y, pb.yaw, *reqs[1].footprint, 0.02)
     assert not fa.intersects(fb)
 
 

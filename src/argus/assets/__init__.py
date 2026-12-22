@@ -44,30 +44,86 @@ def map_semantic(concept_id: str, category: str, asset_id: str, tags: list[str])
     return cls, out
 
 
+def _node_matrix(node):
+    import math
+    if "matrix" in node:
+        m = node["matrix"]
+        return [[m[0], m[4], m[8], m[12]], [m[1], m[5], m[9], m[13]],
+                [m[2], m[6], m[10], m[14]], [0, 0, 0, 1]]
+    t = node.get("translation", [0, 0, 0])
+    r = node.get("rotation", [0, 0, 0, 1])
+    s = node.get("scale", [1, 1, 1])
+    x, y, z, w = r
+    R = [[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+         [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+         [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]]
+    return [[R[i][0] * s[0], R[i][1] * s[1], R[i][2] * s[2], t[i]] for i in range(3)] + [[0, 0, 0, 1]]
+
+
+def _mat_mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
 def gltf_dimensions(gltf_path: Path):
-    """Pure-python POSITION accessor min/max union; glTF Y-up -> Argus Z-up (dx, dz, dy)."""
+    """World-space bbox over node hierarchy (accessor min/max corners transformed);
+    glTF Y-up -> Argus Z-up (dx, dz, dy). Node scales/rotations respected."""
     try:
         doc = json.loads(gltf_path.read_text("utf-8"))
     except (OSError, ValueError):
         return None, None
     acc = doc.get("accessors", [])
-    pos_idx = set()
-    for mesh in doc.get("meshes", []):
+    nodes = doc.get("nodes", [])
+    mesh_boxes = {}
+    for mi, mesh in enumerate(doc.get("meshes", [])):
+        lo = [float("inf")] * 3
+        hi = [float("-inf")] * 3
+        ok = False
         for prim in mesh.get("primitives", []):
             i = prim.get("attributes", {}).get("POSITION")
-            if i is not None:
-                pos_idx.add(i)
-    if not pos_idx:
+            if i is None:
+                continue
+            a = acc[i]
+            if "min" not in a or "max" not in a:
+                continue
+            ok = True
+            for k in range(3):
+                lo[k] = min(lo[k], a["min"][k])
+                hi[k] = max(hi[k], a["max"][k])
+        if ok:
+            mesh_boxes[mi] = (lo, hi)
+    if not mesh_boxes:
         return None, None
     lo = [float("inf")] * 3
     hi = [float("-inf")] * 3
-    for i in pos_idx:
-        a = acc[i]
-        if "min" not in a or "max" not in a:
-            return None, None
-        for k in range(3):
-            lo[k] = min(lo[k], a["min"][k])
-            hi[k] = max(hi[k], a["max"][k])
+
+    def walk(ni, parent):
+        node = nodes[ni]
+        M = _mat_mul(parent, _node_matrix(node))
+        if node.get("mesh") in mesh_boxes:
+            blo, bhi = mesh_boxes[node["mesh"]]
+            for cx in (blo[0], bhi[0]):
+                for cy in (blo[1], bhi[1]):
+                    for cz in (blo[2], bhi[2]):
+                        w = [sum(M[i][k] * v for k, v in enumerate((cx, cy, cz, 1))) for i in range(3)]
+                        for k in range(3):
+                            lo[k] = min(lo[k], w[k])
+                            hi[k] = max(hi[k], w[k])
+        for ch in node.get("children", []):
+            walk(ch, M)
+
+    ident = [[1 if i == j else 0 for j in range(4)] for i in range(4)]
+    if not nodes:
+        for blo, bhi in mesh_boxes.values():
+            for k in range(3):
+                lo[k] = min(lo[k], blo[k])
+                hi[k] = max(hi[k], bhi[k])
+    else:
+        scenes = doc.get("scenes", [{"nodes": list(range(len(nodes)))}])
+        for sc in scenes:
+            for ni in sc.get("nodes", []):
+                walk(ni, ident)
+    if lo[0] == float("inf"):
+        return None, None
     dx, dy, dz = (hi[k] - lo[k] for k in range(3))
     return (dx, dz, dy), gltf_path.name
 

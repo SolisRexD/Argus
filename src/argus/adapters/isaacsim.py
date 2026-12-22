@@ -57,7 +57,7 @@ class IsaacSimAdapter(EngineAdapter):
                          f'({pts[:,0].max():.4f}, {pts[:,1].max():.4f}, {pts[:,2].max():.4f})]')
             lines.append('    }')
         tf = world.extensions.get("terrain_field", {})
-        mats = {}
+        mats = {"default": 0.6}
         for z in tf.get("friction_zones", []):
             mats[z["label"]] = z["mu"]
         for name, mu in mats.items():
@@ -74,7 +74,8 @@ class IsaacSimAdapter(EngineAdapter):
             t, q = world.world_pose(n)
             sc = n.transform.s
             prim = "Cube" if g.shape in ("box", "prism") else "Cylinder"
-            lines.append(f'    def {prim} "{n.id}" (')
+            pname = "".join(c if (c.isalnum() or c == "_") else "_" for c in n.id)
+            lines.append(f'    def {prim} "{pname}" (')
             schemas = ["SemanticsAPI", "PhysicsCollisionAPI", "SemanticsLabelsAPI:argus"]
             if n.material in mats:
                 schemas.append("MaterialBindingAPI")
@@ -102,9 +103,8 @@ class IsaacSimAdapter(EngineAdapter):
             lines.append(f'        string semantics:semanticData = "{n.semantic.cls}"')
             lines.append(f'        custom int argus:instance_id = {n.semantic.instance_id}')
             lines.append(f'        token[] semantics:labels:argus = ["class:{n.semantic.cls}", "instance:{n.semantic.instance_id}"]')
-            mat = n.material if n.material in mats else None
-            if mat:
-                lines.append(f'        rel material:binding:physics = </World/m_{mat}>')
+            mat = n.material if n.material in mats else "default"
+            lines.append(f'        rel material:binding:physics = </World/m_{mat}>')
             lines.append('    }')
         hmax = float(h.max()) if hf is not None else 0.0
         spawns = tf.get("spawn_zones", [])

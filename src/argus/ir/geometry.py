@@ -19,6 +19,15 @@ def effective_geometry(world: WorldSpec, node: Node):
     return g
 
 
+def chain_scale(world: WorldSpec, node: Node) -> np.ndarray:
+    s = np.array(node.transform.s, float)
+    cur = node
+    while cur.parent != "root":
+        cur = world.node(cur.parent)
+        s = s * np.array(cur.transform.s, float)
+    return s
+
+
 def node_footprint(world: WorldSpec, node: Node) -> Polygon | None:
     """World-XY footprint polygon of a node's geometry (None for heightfield)."""
     g = effective_geometry(world, node)
@@ -27,7 +36,7 @@ def node_footprint(world: WorldSpec, node: Node) -> Polygon | None:
     t, q = world.world_pose(node)
     from ..utils import quat_to_matrix
     rot = quat_to_matrix(q)
-    s = np.array(node.transform.s, float)
+    s = chain_scale(world, node)
 
     def to_world(pts):
         pts = np.asarray(pts, float)
@@ -55,7 +64,7 @@ def node_z_range(world: WorldSpec, node: Node) -> tuple[float, float] | None:
     if g is None:
         return None
     t, _ = world.world_pose(node)
-    s = np.array(node.transform.s, float)
+    s = chain_scale(world, node)
     if g.kind == "primitive":
         if g.shape == "box":
             hz = g.size[2] / 2 * s[2]

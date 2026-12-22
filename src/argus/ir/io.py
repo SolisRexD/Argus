@@ -32,7 +32,8 @@ def save_world(world: WorldSpec, world_dir, attachments: dict[str, np.ndarray] |
             "saved_at": datetime.now(timezone.utc).isoformat(), **(provenance or {})}
     atomic_write(world_dir / "provenance.json", json.dumps(prov, ensure_ascii=False, indent=2))
     files = sorted(p for p in world_dir.rglob("*") if p.is_file()
-                   and p.name not in ("manifest.json", ".pipeline_cache.json") and "preview" not in p.parts)
+                   and p.name not in ("manifest.json", ".pipeline_cache.json", "ovon_episodes.json")
+                   and not p.name.startswith("plan_") and "preview" not in p.parts)
     manifest = {"files": {p.relative_to(world_dir).as_posix(): sha256_file(p) for p in files}}
     atomic_write(world_dir / "manifest.json", json.dumps(manifest, indent=2))
     return world_dir

@@ -58,3 +58,12 @@ E:\Argus
 - oracles/bvh：近平面裁剪 + AssetGeom + scale；preview/app.js：fallback + node.s
 - adapters/blender：add_asset 真 glTF、Environment 光、_bundle；mujoco/isaac：AssetGeom+scale+无 hf 容忍
 - CLI：compile/capture-kit --bundle-assets
+
+## M3b 新增（2026-12-22）
+- ir/extensions：Storey/Room/Opening/Portal/IndoorLayout
+- generators/indoor：单/双层户型生成（墙分段+门洞+swing+灯光+家具装填）
+- oracles/navmesh：MultiFloorGridNavMesh（2.5D+portal+invalidate_region）；Oracles.navmesh 懒加载
+- observers/ovon：OVONEpisodeSpec+sample_ovon；CLI sample --kind ovon
+- qa/indoor：室内硬门禁；qa/episode：资产 mask/存在性交叉复核
+- preview：indoor 叠加（房间轮廓/portal/OVON 路径/天花板开关）
+- adapters/isaacsim：prim sanitise+默认物理材质绑定；assets：节点感知 glTF 尺寸

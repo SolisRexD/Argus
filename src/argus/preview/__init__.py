@@ -67,7 +67,15 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
     traj = None
     if world.trajectories:
         traj = [list(w.t) for w in world.trajectories[0].waypoints]
-    payload = {"meta": {"name": world.meta.name, "seed": world.meta.generator.seed},
+    indoor = None
+    if "indoor_layout" in world.extensions:
+        il = world.extensions["indoor_layout"]
+        indoor = {"rooms": [{"id": r["room_id"], "polygon": r["polygon"], "z": r["z_floor"]} for r in il["rooms"]],
+                  "portals": il["portals"], "paths": []}
+        ep_file = Path(world_dir) / "ovon_episodes.json"
+        if ep_file.is_file():
+            indoor["paths"] = [e["path"] for e in json.loads(ep_file.read_text("utf-8"))]
+    payload = {"meta": {"name": world.meta.name, "seed": world.meta.generator.seed}, "indoor": indoor,
                "ontology": onto, "nodes": nodes, "heightfield": heightfield, "lanes": lanes,
                "obstacles": obstacles, "trajectory": traj,
                "bounds": [min(xs), min(ys), max(xs), max(ys)]}

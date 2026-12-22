@@ -125,6 +125,31 @@ function toggle(label, group, checked = true) {
 toggle('Lane boundaries (L yellow / R cyan)', groups.lanes);
 toggle('Centerline direction arrows', groups.arrows);
 toggle('Non-road obstacle envelopes', groups.obstacles);
+if (P.indoor) {
+  const roomMat = new THREE.LineBasicMaterial({ color: 0x66ccff });
+  for (const r of P.indoor.rooms) {
+    const v = r.polygon.map(p => new THREE.Vector3(p[0], p[1], r.z + 0.03));
+    v.push(v[0].clone());
+    groups.world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), roomMat));
+  }
+  const portalMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+  for (const po of P.indoor.portals) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.6, 8), portalMat);
+    m.position.set(po.x, po.y, po.z + 0.4);
+    groups.world.add(m);
+  }
+  const pathMat = new THREE.LineBasicMaterial({ color: 0x00ff88 });
+  for (const path of P.indoor.paths) {
+    const v = path.map(p => new THREE.Vector3(p[0], p[1], p[2] + 0.05));
+    groups.world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), pathMat));
+  }
+  const ceilGroup = new THREE.Group();
+  groups.world.add(ceilGroup);
+  groups.world.children.forEach(o => {
+    if (o.isMesh && o.userData.cls === 'ceiling') { ceilGroup.add(o); }
+  });
+  toggle('Ceilings', ceilGroup, false);
+}
 const semLabel = document.createElement('label');
 const semCb = document.createElement('input'); semCb.type = 'checkbox'; semCb.checked = true;
 semCb.onchange = () => {

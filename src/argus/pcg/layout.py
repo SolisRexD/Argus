@@ -82,10 +82,17 @@ class LayoutSolver:
                     mid = (a + b) / 2
                     if not poly.covers(Point(*(mid + n * 0.05))):
                         n = -n                              # inward
-                    yaw = math.atan2(n[1], n[0])            # Argus +X forward = inward normal
-                    depth = dx / 2 + req.margin + 1e-9   # fp epsilon inside support
-                    n_samples = max(2, int(L / max(dx, 0.2)))
-                    t_lo = min(0.5, (dx / 2 + req.margin) / L)
+                    parallel = cons.get("parallel", False)
+                    if parallel:
+                        yaw = math.atan2(n[1], n[0]) + math.pi / 2   # long axis along edge
+                        depth = dy / 2 + req.margin + 1e-9
+                        along = dx
+                    else:
+                        yaw = math.atan2(n[1], n[0])            # Argus +X forward = inward normal
+                        depth = dx / 2 + req.margin + 1e-9
+                        along = dy
+                    n_samples = max(2, int(L / max(along, 0.2)))
+                    t_lo = min(0.5, (along / 2 + req.margin) / L)
                     for t in np.linspace(t_lo, 1 - t_lo, n_samples):
                         p = a + e * t + n * depth
                         yield float(p[0]), float(p[1]), yaw

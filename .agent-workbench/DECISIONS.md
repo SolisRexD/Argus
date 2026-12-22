@@ -100,3 +100,11 @@
 5. LayoutSolver 解析提议（沿边 1D、法向朝内、避禁区）+ 分层落位 + 有限步回溯；footprint 两两零穿模；不硬编码室内名词。
 6. BVH pixel_fraction 对 AABB 12 边做近平面 x=0.05 裁剪后投影；AssetGeom 统一经 effective_geometry 回退 fallback；mujoco/isaac 容忍无 heightfield 世界。
 7. Blender 真 glTF 导入递归 pass_index、底面中心归一化、Empty 父级承载 node 位姿；Environment.lights 驱动光源；--bundle-assets 仅打包被引用资产目录。
+
+## 2026-12-22 · M3b 决策与坑位
+1. glTF 尺寸必须按节点 hierarchy 变换 accessor bbox（Chandelier 节点带缩放）；无 nodes 时回退单位变换。
+2. Socket 局部坐标未缩放；附着子节点 s=b.scale/host_s、局部 z 增量除 host_s；footprint/zrange 复合父链 scale。
+3. 走廊门洞接近区（hallway 侧 0.7 m）进 LayoutSolver 禁区；长家具 parallel 贴边保证循环通道。
+4. USD prim 名 sanitise（禁 '.'）；室内默认物理材质 m_default + 全碰撞 prim binding:physics。
+5. Episode QA：室内地面=楼层 z；可见性交叉复核=存在性硬检（rendered>0），AABB 过估比例作指标（<0.10 报 error 阈值外为 warning 级记录）；asset mask 覆盖 scope=episode 目标+Oracle 可见资产。
+6. MultiFloorGridNavMesh：portal 落点强制 0.35 m 补丁可走；双向 portal 需同时堵才断跨层（单测锁死）。
