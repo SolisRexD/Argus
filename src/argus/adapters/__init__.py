@@ -4,9 +4,10 @@ from .blender import BlenderAdapter
 from .gazebo import GazeboAdapter
 from .mujoco import MuJoCoAdapter
 from .isaacsim import IsaacSimAdapter
+from .ue5 import UE5Adapter
 
-ADAPTERS = {"gazebo": GazeboAdapter, "blender": BlenderAdapter, "mujoco": MuJoCoAdapter, "isaacsim": IsaacSimAdapter}
-ROADMAP = {"ue5": "Milestone 4"}
+ADAPTERS = {"gazebo": GazeboAdapter, "blender": BlenderAdapter, "mujoco": MuJoCoAdapter, "isaacsim": IsaacSimAdapter, "ue5": UE5Adapter}
+ROADMAP = {}
 
 
 def get_adapter(name: str) -> EngineAdapter:

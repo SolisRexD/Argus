@@ -60,9 +60,12 @@ class Binder:
         out = []
         for a in self.catalog.get("assets", []):
             lic = a.get("license") or ""
-            if slot.license == "cc0_or_registered" and lic not in self.policy["licenses"]:
-                continue
-            if slot.license == "any_registered" and not lic:
+            # Hard isolation boundary: the built-in dev/release profiles may never
+            # bind GPL-isolated assets, even when vocabulary/class matches exactly.
+            tier = a.get("license_tier")
+            if tier is None:  # legacy hand-written catalogs
+                tier = "cc0" if lic in CC0_LICENSES else "other"
+            if tier != "cc0":
                 continue
             conf = a.get("confidence", "low")
             if CONF_ORDER.get(conf, 0) < CONF_ORDER[self.policy["min_confidence"]]:
@@ -130,7 +133,8 @@ class Binder:
                          if f["path"] == a.get("mesh_rel_path")), None)
         ref = AssetRef(asset_id=a["asset_id"], root_var=a.get("root_var"), rel_path=a.get("rel_path"),
                        content_hash=mesh_sha, mesh_rel_path=a.get("mesh_rel_path"),
-                       dimensions_m=tuple(dims), fallback=PrimitiveGeom(shape="box", size=size))
+                       dimensions_m=tuple(dims), pivot_offset=tuple(a.get("pivot_offset") or (0, 0, 0)),
+                       fallback=PrimitiveGeom(shape="box", size=size))
         return b, ref
 
     def provenance(self) -> list[dict]:

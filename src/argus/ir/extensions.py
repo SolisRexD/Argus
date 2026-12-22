@@ -176,3 +176,40 @@ class IndoorLayout(ExtModel):
     openings: list[Opening] = []
     portals: list[Portal] = []
     wall_lines: list[dict] = []
+
+
+class UrbanParcel(ExtModel):
+    parcel_id: str
+    block_id: str
+    polygon: list[Vec2]
+    land_use: Literal["building", "green", "mixed"] = "mixed"
+
+
+class BuildingLot(ExtModel):
+    lot_id: str
+    parcel_id: str
+    polygon: list[Vec2]
+    podium_node: str
+    tower_node: str
+    height_m: float = Field(gt=0)
+
+
+class RoofSurface(ExtModel):
+    node_ref: str
+    socket: str = "top_surface"
+    polygon: list[Vec2]
+    z: float
+
+
+class CityBlock(ExtModel):
+    block_id: str
+    polygon: list[Vec2]
+    parcel_ids: list[str] = []
+
+
+class UrbanBlock(ExtModel):
+    schema_version: Literal["urban_block/1.0"] = "urban_block/1.0"
+    blocks: list[CityBlock]
+    parcels: list[UrbanParcel]
+    building_lots: list[BuildingLot] = []
+    roof_surfaces: list[RoofSurface] = []

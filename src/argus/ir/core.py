@@ -165,6 +165,9 @@ class Environment(StrictModel):
     sky: tuple[float, float, float] | None = (0.5, 0.7, 0.9)
     ambient: float = 0.6
     lights: list[Light] = []
+    hdri_asset_id: str | None = None
+    sun_azimuth_deg: float = 140.0
+    sun_elevation_deg: float = 45.0
 
 
 class Node(StrictModel):
@@ -197,6 +200,9 @@ class Material(StrictModel):
     base_color: tuple[float, float, float] = (0.5, 0.5, 0.5)
     roughness: float = 0.9
     textures: dict[str, str] = {}
+    metallic: float = Field(default=0.0, ge=0.0, le=1.0)
+    uv_scale_m: tuple[float, float] = (1.0, 1.0)
+    pbr_asset_id: str | None = None
 
 
 class CameraIntrinsics(StrictModel):

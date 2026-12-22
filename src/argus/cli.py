@@ -93,12 +93,16 @@ def preview(world_dir: Path, port: int = 8020, no_browser: bool = False,
 
 
 @app.command("compile")
-def compile_cmd(world_dir: Path, engine: str, out: Path = typer.Option(Path("build")),
+def compile_cmd(world_dir: Path, engine: str = typer.Argument(None),
+                engine_opt: str = typer.Option(None, "--engine"), out: Path = typer.Option(Path("build")),
                 bundle_assets: bool = typer.Option(False, "--bundle-assets")):
     """Compile IR to a native engine project / build kit (pure Python)."""
+    engine = engine_opt or engine
+    if not engine:
+        raise typer.BadParameter("engine is required (positional or --engine)")
     w = load_world(world_dir)
     ad = get_adapter(engine)
-    if engine == "blender":
+    if engine in ("blender", "ue5"):
         _echo(ad.compile(w, world_dir, out, bundle_assets=bundle_assets))
     else:
         _echo(ad.compile(w, world_dir, out))
@@ -144,11 +148,10 @@ def sample(world_dir: Path, kind: str = "streetview", n: int = 6,
 
 @app.command("capture-kit")
 def capture_kit(world_dir: Path, plan: Path, out: Path = typer.Option(Path("build")),
-                bundle_assets: bool = typer.Option(False, "--bundle-assets")):
-    """Emit Blender multi-frame capture kit from a sampled plan."""
+                bundle_assets: bool = typer.Option(False, "--bundle-assets"), engine: str = "blender"):
+    """Emit a multi-frame capture kit from a sampled plan."""
     w = load_world(world_dir)
-    from .adapters.blender import BlenderAdapter
-    _echo(BlenderAdapter().compile_capture(w, world_dir, out, json.loads(plan.read_text("utf-8")), bundle_assets=bundle_assets))
+    _echo(get_adapter(engine).compile_capture(w, world_dir, out, json.loads(plan.read_text("utf-8")), bundle_assets=bundle_assets))
 
 
 @app.command()

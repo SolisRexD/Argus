@@ -24,13 +24,15 @@ class OVONEpisodeSpec(ObserverSpec):
     view_height: tuple[float, float] = (1.4, 1.7)
     view_radius: tuple[float, float] = (1.2, 2.6)
     n_episodes: int = 4
+    cross_floor: bool = False
 
 
 def _path_len(path):
     return float(sum(math.dist(path[i], path[i + 1]) for i in range(len(path) - 1)))
 
 
-def sample_ovon(world, oracles, spec: OVONEpisodeSpec, stream: SeedStream, n: int | None = None):
+def sample_ovon(world, oracles, spec: OVONEpisodeSpec, stream: SeedStream, n: int | None = None,
+                cross_floor: bool = False):
     rng = stream.rng()
     nav = oracles.navmesh
     targets = []
@@ -52,7 +54,8 @@ def sample_ovon(world, oracles, spec: OVONEpisodeSpec, stream: SeedStream, n: in
         tpos, _ = world.world_pose(tgt)
         floor = min(nav.floors(), key=lambda f: abs(nav._floors[f]["z"] - tpos[2]))
         fz = nav._floors[floor]["z"]
-        start = nav.sample_free(rng, floor_id=floor)
+        start_floor = rng.choice(nav.floors()) if (cross_floor or spec.cross_floor) else floor
+        start = nav.sample_free(rng, floor_id=start_floor)
         ang = rng.uniform(0, 2 * math.pi)
         rad = rng.uniform(*spec.view_radius)
         vx, vy = tpos[0] + math.cos(ang) * rad, tpos[1] + math.sin(ang) * rad
@@ -89,7 +92,8 @@ def sample_ovon(world, oracles, spec: OVONEpisodeSpec, stream: SeedStream, n: in
                           "target_class": tgt.semantic.cls, "open_vocab": tgt.semantic.open_vocab})
         episodes.append({"task_id": f"ovon_{len(episodes)}", "target_instance": tgt.semantic.instance_id,
                          "target_class": tgt.semantic.cls, "open_vocab": tgt.semantic.open_vocab,
-                         "start": list(start), "goal_viewpoint": [vx, vy, vz],
+                         "start": list(start), "start_floor": start_floor, "goal_floor": floor,
+                         "goal_viewpoint": [vx, vy, vz],
                          "geodesic_m": round(geo, 3), "path": [list(q) for q in path]})
         poses.append(pose)
     stats["tries"] = tries

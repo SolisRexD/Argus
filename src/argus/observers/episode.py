@@ -14,6 +14,7 @@ import numpy as np
 from ..utils import atomic_write
 
 DEPTH_SEMANTICS = ("z_buffer_meters", "range_meters")
+DEPTH_FORMATS = ("npy_float32", "exr_float32")
 
 
 class EpisodeWriter:
@@ -26,6 +27,8 @@ class EpisodeWriter:
         self.meta.setdefault("schema_version", "argus_episode/1.0")
         self.meta.setdefault("depth", {"format": "npy_float32", "semantics": "z_buffer_meters",
                                        "invalid": "nan", "sky": "nan"})
+        if self.meta["depth"].get("format") not in DEPTH_FORMATS:
+            raise ValueError(f"depth format must be one of {DEPTH_FORMATS}")
         if self.meta["depth"]["semantics"] not in DEPTH_SEMANTICS:
             raise ValueError(f"depth semantics must be one of {DEPTH_SEMANTICS}")
         self.frames_path = self.dir / "frames.jsonl"
@@ -64,6 +67,8 @@ def validate_episode(episode_dir) -> list[str]:
     meta = json.loads(mp.read_text("utf-8"))
     if meta.get("depth", {}).get("semantics") not in DEPTH_SEMANTICS:
         problems.append("depth semantics not declared correctly")
+    if meta.get("depth", {}).get("format") not in DEPTH_FORMATS:
+        problems.append("depth format must be npy_float32 or exr_float32")
     frames = [json.loads(l) for l in (d / "frames.jsonl").read_text("utf-8").splitlines() if l.strip()]
     if len(frames) != meta.get("frame_count"):
         problems.append("frame_count mismatch")
@@ -76,11 +81,14 @@ def validate_episode(episode_dir) -> list[str]:
                 problems.append(f"frame {i}: missing {rel}")
                 continue
             if key == "depth":
-                a = np.load(p)
+                try:
+                    a = np.load(p) if meta["depth"]["format"] == "npy_float32" else __import__(
+                        "argus.datasets.exr", fromlist=["read_exr_float32"]).read_exr_float32(p)
+                except (ValueError, OSError) as exc:
+                    problems.append(f"frame {i}: invalid depth file: {exc}")
+                    continue
                 if a.dtype != np.float32:
                     problems.append(f"frame {i}: depth dtype {a.dtype} != float32")
-                if not np.isnan(a).any() and meta["depth"]["invalid"] == "nan":
-                    pass  # all-valid depth is acceptable
                 if np.isinf(a).any():
                     problems.append(f"frame {i}: depth contains Inf")
     return problems

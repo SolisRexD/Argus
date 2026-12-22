@@ -2,7 +2,7 @@
 swing-sector freedom, room connectivity (single & duplex), OVON re-verification."""
 from __future__ import annotations
 
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from ..ir.geometry import node_footprint, node_z_range
 from ..ir.io import load_world
@@ -55,7 +55,22 @@ def qa_indoor(world_dir, episodes=None) -> list[dict]:
     centers = {}
     for r in rooms:
         xs = [p[0] for p in r["polygon"]]; ys = [p[1] for p in r["polygon"]]
-        centers[r["room_id"]] = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, r["z_floor"])
+        poly = Polygon(r["polygon"])
+        cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        candidate = (cx, cy, r["z_floor"])
+        if not nav.walkable(candidate[0], candidate[1], z=candidate[2]):
+            # Furniture may legitimately cover a room centroid. Connectivity is a
+            # property of the room's free space, not of that single arithmetic point.
+            import numpy as np
+            step = nav.res
+            pts = [(x, y, r["z_floor"]) for x in np.arange(min(xs) + step, max(xs), step)
+                   for y in np.arange(min(ys) + step, max(ys), step)
+                   if poly.covers(Point(x, y)) and nav.walkable(x, y, z=r["z_floor"])]
+            if not pts:
+                centers[r["room_id"]] = candidate  # path() reports the hard failure
+                continue
+            candidate = min(pts, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2)
+        centers[r["room_id"]] = candidate
     unreachable = 0
     ids = list(centers)
     for i, a in enumerate(ids):

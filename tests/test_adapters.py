@@ -66,10 +66,10 @@ def test_blender_kit(builds):
     py_compile.compile(str(kit / "build_blender.py"), doraise=True)
 
 
-def test_unimplemented_adapters_explicit():
-    from argus.adapters.base import UnsupportedWorld
-    with pytest.raises(UnsupportedWorld, match="Milestone"):
-        get_adapter("ue5")
+def test_adapter_registry_explicit():
+    assert get_adapter("ue5").name == "ue5"
+    with pytest.raises(KeyError, match="unknown engine"):
+        get_adapter("not_an_engine")
 
 
 def test_terrain_obj_triangles_and_normals(builds):

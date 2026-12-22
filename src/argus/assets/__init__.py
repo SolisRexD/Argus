@@ -128,10 +128,62 @@ def gltf_dimensions(gltf_path: Path):
     return (dx, dz, dy), gltf_path.name
 
 
+def _import_catalog_index(root: Path, index_path: Path, root_var: str, limit: int | None) -> dict:
+    """Read ArtLibrary's derivative total index without rescanning source metadata.
+
+    Per-asset JSON remains authoritative upstream; this function only normalizes its
+    paths/fingerprints into Argus' portable reference-catalog contract.
+    """
+    doc = json.loads(index_path.read_text("utf-8"))
+    entries = []
+    for item in doc.get("assets", [])[:limit]:
+        rel = item["relative_path"]
+        adir = root / rel
+        primary = item.get("primary_file")
+        files = []
+        for f in item.get("files", []):
+            fp = adir / f["path"]
+            if not fp.is_file():
+                # Keep the reference: validate_catalog reports the precise problem.
+                digest = f.get("sha256")
+                size = f.get("size", 0)
+            else:
+                digest = f.get("sha256") or sha256_file(fp)
+                size = fp.stat().st_size
+            files.append({"path": (Path(rel) / f["path"]).as_posix(),
+                          "size": size, "sha256": digest})
+        mesh_rel = (Path(rel) / primary).as_posix() if primary and Path(primary).suffix in (".gltf", ".glb") else None
+        entries.append({
+            "asset_id": item["asset_id"], "root_var": root_var, "rel_path": rel,
+            "category": item.get("category"), "primary_file": primary,
+            "license": item.get("license"), "license_tier": item.get("license_tier"),
+            "redistribution": item.get("redistribution"),
+            "semantic_hint": item.get("concept_id"),
+            "semantic_class": item.get("semantic_class", "prop"),
+            "open_vocab": item.get("open_vocab", []), "tags": item.get("open_vocab", []),
+            "confidence": item.get("confidence", "low"),
+            "verified_by_human": item.get("verified_by_human", False),
+            "quality_status": item.get("quality_status"),
+            "dimensions_m": item.get("dimensions_m_xyz"),
+            "pivot_offset": item.get("pivot_offset_m_xyz"),
+            "support_surfaces": item.get("support_surfaces", []),
+            "sockets": item.get("sockets", []), "affordances": item.get("affordances", {}),
+            "tile_size_m_xy": item.get("tile_size_m_xy"),
+            "mesh_rel_path": mesh_rel, "files": files,
+        })
+    return {"schema_version": "asset_catalog/1.2", "source_index": "CATALOG_INDEX.json",
+            "roots": {root_var: root.as_posix()}, "assets": entries}
+
+
 def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", limit: int | None = None) -> dict:
     root = Path(root)
     if not root.is_dir():
         raise FileNotFoundError(root)
+    index_path = root / "_catalog" / "CATALOG_INDEX.json"
+    if index_path.is_file():
+        catalog = _import_catalog_index(root, index_path, root_var, limit)
+        atomic_write(catalog_path, json.dumps(catalog, indent=2, ensure_ascii=False))
+        return catalog
     entries = []
     sources = sorted(root.glob("models/**/SOURCE.json"))
     if limit:
@@ -160,6 +212,8 @@ def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", lim
                         "root_var": root_var,
                         "rel_path": adir.relative_to(root).as_posix(),
                         "license": meta.get("license"),
+                        "license_tier": "cc0" if (meta.get("license") in ("CC0 1.0 Universal", "CC0", "CC0-1.0", "CC0 1.0")) else "other",
+                        "category": "model_3d",
                         "semantic_hint": meta.get("publisher_category"),
                         "semantic_class": cls,
                         "open_vocab": vocab,

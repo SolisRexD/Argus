@@ -28,8 +28,30 @@ def clear_scene():
                 block.remove(item)
 
 
-def get_material(cls, color):
-    name = f"sem_{cls}"
+def _asset_dir(aid):
+    bundled = ROOT / "assets" / aid
+    if bundled.is_dir():
+        return bundled
+    ref = next((a for a in SPEC.get("assets", []) if a["asset_id"] == aid), None)
+    if ref and ref.get("root_var") and os.environ.get(ref["root_var"]):
+        return Path(os.environ[ref["root_var"]]) / ref["rel_path"]
+    return None
+
+
+def _pbr_file(aid, words):
+    adir = _asset_dir(aid)
+    if not adir:
+        return None
+    for p in sorted(adir.rglob("*")):
+        if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".exr"):
+            name = p.name.lower()
+            if any(w in name for w in words):
+                return p
+    return None
+
+
+def get_material(cls, color, material_id=None):
+    name = f"sem_{cls}" if material_id is None else f"sem_{cls}_{material_id}"
     mat = bpy.data.materials.get(name)
     if mat is None:
         mat = bpy.data.materials.new(name)
@@ -39,6 +61,39 @@ def get_material(cls, color):
         bsdf.inputs["Base Color"].default_value = rgba
         bsdf.inputs["Roughness"].default_value = 0.9
         mat.diffuse_color = rgba
+        spec = next((m for m in SPEC.get("materials", []) if m["id"] == material_id), None)
+        if spec:
+            bsdf.inputs["Base Color"].default_value = (*spec["base_color"], 1.0)
+            bsdf.inputs["Roughness"].default_value = spec["roughness"]
+            bsdf.inputs["Metallic"].default_value = spec.get("metallic", 0.0)
+            aid = spec.get("pbr_asset_id")
+            if aid:
+                nodes, links = mat.node_tree.nodes, mat.node_tree.links
+                texcoord = nodes.new("ShaderNodeTexCoord")
+                mapping = nodes.new("ShaderNodeMapping")
+                uv = spec.get("uv_scale_m", [1.0, 1.0])
+                mapping.inputs["Scale"].default_value = (1.0 / uv[0], 1.0 / uv[1], 1.0)
+                links.new(texcoord.outputs["Generated"], mapping.inputs["Vector"])
+                for socket, words, noncolor in (("Base Color", ("diffuse", "diff", "basecolor", "albedo"), False),
+                                                ("Roughness", ("roughness", "rough"), True)):
+                    fp = _pbr_file(aid, words)
+                    if fp:
+                        tex = nodes.new("ShaderNodeTexImage")
+                        tex.image = bpy.data.images.load(str(fp), check_existing=True)
+                        tex.projection = "BOX"
+                        if noncolor:
+                            tex.image.colorspace_settings.name = "Non-Color"
+                        links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
+                        links.new(tex.outputs["Color"], bsdf.inputs[socket])
+                fp = _pbr_file(aid, ("normal", "_nor_"))
+                if fp:
+                    tex = nodes.new("ShaderNodeTexImage")
+                    tex.image = bpy.data.images.load(str(fp), check_existing=True)
+                    tex.image.colorspace_settings.name = "Non-Color"
+                    normal = nodes.new("ShaderNodeNormalMap")
+                    links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
+                    links.new(tex.outputs["Color"], normal.inputs["Color"])
+                    links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
 
 
@@ -50,7 +105,7 @@ def finish(obj, node, onto):
     cls = node["semantic"]["class"]
     obj.name = node["id"]
     obj.pass_index = node["semantic"]["instance_id"]
-    obj.data.materials.append(get_material(cls, onto[cls]["color"]))
+    obj.data.materials.append(get_material(cls, onto[cls]["color"], node.get("material")))
     obj["semantic_class"] = cls
     obj["instance_id"] = node["semantic"]["instance_id"]
 
@@ -229,6 +284,25 @@ def add_asset(node, onto):
     return empty
 
 
+def setup_environment(env):
+    world = bpy.data.worlds.new("ArgusEnvironment") if not bpy.data.worlds else bpy.data.worlds[0]
+    bpy.context.scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    bg.inputs["Strength"].default_value = env.get("ambient", 0.6)
+    sky = env.get("sky") or [0.5, 0.7, 0.9]
+    bg.inputs["Color"].default_value = (*sky, 1.0)
+    aid = env.get("hdri_asset_id")
+    adir = _asset_dir(aid) if aid else None
+    hdri = None
+    if adir:
+        hdri = next((p for p in sorted(adir.rglob("*")) if p.suffix.lower() in (".hdr", ".exr")), None)
+    if hdri:
+        tex = world.node_tree.nodes.new("ShaderNodeTexEnvironment")
+        tex.image = bpy.data.images.load(str(hdri), check_existing=True)
+        world.node_tree.links.new(tex.outputs["Color"], bg.inputs["Color"])
+
+
 def build_scene():
     onto = {c["id"]: c for c in SPEC["ontology"]["classes"]}
     nodes_by_id = {n["id"]: n for n in SPEC["nodes"]}
@@ -249,6 +323,7 @@ def build_scene():
     for sensor in SPEC.get("sensors", []):
         add_camera(sensor, nodes_by_id)
     env = SPEC.get("environment") or {}
+    setup_environment(env)
     lights = env.get("lights") or []
     if lights:
         for li in lights:
@@ -267,7 +342,9 @@ def build_scene():
         sun.energy = 4.0
         sun_obj = bpy.data.objects.new("sun", sun)
         bpy.context.collection.objects.link(sun_obj)
-        sun_obj.rotation_euler = (math.radians(50), 0, math.radians(140))
+        elev = math.radians(env.get("sun_elevation_deg", 45.0))
+        azim = math.radians(env.get("sun_azimuth_deg", 140.0))
+        sun_obj.rotation_euler = (math.pi / 2 - elev, 0, azim)
     return nodes_by_id
 
 

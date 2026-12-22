@@ -1,0 +1,116 @@
+{
+  "date": "2026-12-22",
+  "scope": "M4a pure CPU offline; no local UE5/Blender/GPU/CUDA launched",
+  "tests": {
+    "collected": 107,
+    "full_pytest_exit_code": 0,
+    "legacy_count": 97,
+    "new_count": 10
+  },
+  "catalog": {
+    "total": 448,
+    "by_category": {
+      "texture_pbr": 101,
+      "model_3d": 209,
+      "hdri": 44,
+      "vegetation_3d": 32,
+      "decal": 62
+    },
+    "by_license_tier": {
+      "cc0": 363,
+      "gpl_isolated": 85
+    },
+    "validate_problems": 0,
+    "note": "Source CATALOG_INDEX contains 448 assets, superseding the task text count 415."
+  },
+  "urban_demo": {
+    "passed": true,
+    "nodes": 394,
+    "lanes": 68,
+    "junctions": 9,
+    "blocks": 4,
+    "parcels": 8,
+    "building_lots": 5,
+    "asset_nodes": 24,
+    "real_asset_bindings": 24,
+    "qa_metrics": {
+      "dsm_terrain_max_err_m": 7.170516224577761e-06,
+      "dsm_road_max_abs_m": 0.0,
+      "raster_shape": [
+        1319,
+        1319
+      ],
+      "gsd_m": 0.1,
+      "lanelet_hausdorff_max_m": 5.597134891733556e-05,
+      "lanelet_georef_max_err_m": 5.436870902775226e-05,
+      "occupancy_bad_samples": 0
+    },
+    "exports": [
+      "lanelet2_map.osm",
+      "map_projector_info.yaml",
+      "ortho.tif",
+      "semantic_ortho.tif",
+      "dsm.tif",
+      "occupancy_grid.png"
+    ],
+    "preview_offline": true,
+    "aerial_poses": 8,
+    "street_poses": 6,
+    "green_parcels": 3
+  },
+  "ue5_offline": {
+    "manifest_actors": 394,
+    "semantic": "CustomStencil 1..249, unknown=250, background=0",
+    "instance": "primitive_data_rgb24",
+    "depth": "exr_float32 z_buffer_meters NaN invalid/sky",
+    "capture_plan_poses": 8,
+    "bundle_assets": true,
+    "py_compile": [
+      "build_ue_scene.py",
+      "capture_ue_episode.py"
+    ],
+    "coordinate_source": "argus.ir.transforms.position/rotation",
+    "m4b_editor_run": "not claimed"
+  },
+  "lab09_blender_cpu": {
+    "host": "lab-09-dyy",
+    "blender": "4.2.23 LTS",
+    "device": "Cycles CPU",
+    "frames": 2,
+    "resolution": [
+      640,
+      360
+    ],
+    "samples": 8,
+    "episode_qa_passed": true,
+    "metrics": {
+      "frames": 2,
+      "bad_frames": 0,
+      "visibility_checks": 2,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": 1.338351497299098
+    },
+    "depth_semantic_agreement": [
+      1.0,
+      1.0
+    ],
+    "rgb_mean": [
+      113.42,
+      99.66
+    ],
+    "instance_format": "uint16 PNG (I;16)",
+    "semantic_format": "uint8 PNG",
+    "depth_format": "float32 NPY",
+    "pbr_hdri_vegetation_gltf": "rendered without errors",
+    "asset_masks": "5/5"
+  },
+  "artifacts": [
+    "docs/rfc/RFC-0004-urban-pcg-artlibrary-pbr-and-ue5.md",
+    "worlds/urban_demo",
+    "datasets/urban_demo",
+    "datasets/urban_demo_cpu_episode",
+    "build/urban_demo/ue5",
+    "build/urban_demo/blender",
+    "build/urban_demo/blender_capture"
+  ]
+}

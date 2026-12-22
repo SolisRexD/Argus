@@ -88,16 +88,24 @@ class BlenderAdapter(EngineAdapter):
         cat = Path("catalog/catalog.json")
         if cat.is_file():
             roots = json.loads(cat.read_text("utf-8")).get("roots", {})
-        for n in world.nodes:
-            if n.geometry is None or n.geometry.kind != "asset":
-                continue
-            ref = next((a for a in world.assets if a.asset_id == n.geometry.asset_id), None)
+        ids = {n.geometry.asset_id for n in world.nodes
+               if n.geometry is not None and n.geometry.kind == "asset"}
+        ids |= {m.pbr_asset_id for m in world.materials if m.pbr_asset_id}
+        if world.environment and world.environment.hdri_asset_id:
+            ids.add(world.environment.hdri_asset_id)
+        managed = out / "assets"
+        if managed.is_dir():
+            for old in managed.iterdir():
+                if old.is_dir() and old.name not in ids:
+                    shutil.rmtree(old)  # adapter-owned bundle only; never source library
+        for aid in sorted(ids):
+            ref = next((a for a in world.assets if a.asset_id == aid), None)
             if ref is None or not ref.rel_path:
-                continue
+                raise ValueError(f"missing portable AssetRef for bundled asset {aid}")
             root = os.environ.get(ref.root_var or "") or roots.get(ref.root_var or "")
             if not root:
                 raise ValueError(f"cannot resolve root for {ref.root_var}; set env or catalog roots")
             src = Path(root) / ref.rel_path
             dst = out / "assets" / ref.asset_id
-            if src.is_dir() and not dst.exists():
-                shutil.copytree(src, dst)
+            if src.is_dir():
+                shutil.copytree(src, dst, dirs_exist_ok=True)

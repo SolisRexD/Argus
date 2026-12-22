@@ -10,7 +10,7 @@ from PIL import Image
 
 from ..ir.io import load_world
 from ..oracles import Oracles
-from ..observers.episode import DEPTH_SEMANTICS, validate_episode
+from ..observers.episode import DEPTH_SEMANTICS, DEPTH_FORMATS, validate_episode
 from ..utils import atomic_write
 
 
@@ -29,8 +29,9 @@ def qa_episode(world_dir, episode_dir) -> dict:
     add("episode.integrity", not problems, f"episode integrity: {len(problems)} problem(s) " + "; ".join(problems[:3]))
     meta = json.loads((ep / "meta.json").read_text("utf-8")) if (ep / "meta.json").is_file() else {}
     frames = [json.loads(l) for l in (ep / "frames.jsonl").read_text("utf-8").splitlines() if l.strip()] if (ep / "frames.jsonl").is_file() else []
-    add("episode.depth_semantics", meta.get("depth", {}).get("semantics") in DEPTH_SEMANTICS,
-        f"depth semantics declared: {meta.get('depth', {}).get('semantics')}")
+    add("episode.depth_semantics", meta.get("depth", {}).get("semantics") in DEPTH_SEMANTICS
+        and meta.get("depth", {}).get("format") in DEPTH_FORMATS,
+        f"depth protocol: {meta.get('depth', {})}")
     bad_frames = 0
     vis_checks = 0
     vis_fail = 0
@@ -53,7 +54,9 @@ def qa_episode(world_dir, episode_dir) -> dict:
             continue
         sem = np.array(Image.open(ep / fr["files"]["semantic"]))
         inst = np.array(Image.open(ep / fr["files"]["instance"])).astype(np.int64)
-        depth = np.load(ep / fr["files"]["depth"])
+        depth = (np.load(ep / fr["files"]["depth"]) if meta["depth"]["format"] == "npy_float32"
+                 else __import__("argus.datasets.exr", fromlist=["read_exr_float32"]).read_exr_float32(
+                     ep / fr["files"]["depth"]))
         valid_ids = {c.stencil for c in world.ontology.classes}
         add_ok = set(np.unique(sem)) <= valid_ids | {0}
         if not add_ok:
@@ -108,9 +111,18 @@ def qa_episode(world_dir, episode_dir) -> dict:
             if n.semantic.instance_id in scoped:
                 continue
             for fr in frames:
-                if oracles.ray.pixel_fraction(n, fr["t"], fr["r_quat"], intr) > 0:
-                    scoped.add(n.semantic.instance_id)
-                    break
+                if oracles.ray.pixel_fraction(n, fr["t"], fr["r_quat"], intr) <= 0:
+                    continue
+                # Frustum overlap alone is not visibility: city vegetation behind a
+                # building must not be required in the rendered instance mask.
+                center, _ = world.world_pose(n)
+                delta = center - np.asarray(fr["t"], float)
+                distance = float(np.linalg.norm(delta))
+                hit = oracles.ray.raycast(fr["t"], delta / max(distance, 1e-9))
+                if hit is not None and hit.node_id != n.id and hit.distance < distance - 1e-3:
+                    continue
+                scoped.add(n.semantic.instance_id)
+                break
         missing = scoped - seen
         add("episode.asset_masks", not missing,
             f"glTF asset ids present in masks (oracle-visible scope): {len(scoped) - len(missing)}/{len(scoped)}")
