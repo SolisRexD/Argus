@@ -36,3 +36,9 @@
 - 2026-12-22（追加10）：**M4a.2 方向 A+B 完成（纯 CPU）**：
   - 方向 A（UE5 M4b 前置完备化）：新增 `adapters/ue5/mesh_export.py` 将 heightfield 与 prism 离线烘焙为 UE5 左手厘米 `.obj`（零延迟几何）；完善 `build_ue_scene.py`（PBR 材质+OpenGL→DirectX 绿通道翻转、HDRI SkyLight/光源、语义/实例/深度三套后处理/自定义材质，全部对齐旧 Argus 实测 UE 5.4/5.8 API）与 `capture_ue_episode.py`（精确 FOV、双 `capture_scene`、`export_render_target`、RGB24→uint16 实例、EXR R32F 深度 NaN 归一、原子发布 `meta.json`）；
   - 方向 B（可组合机器狗地形 Patch DAG）：`terrain.py` 升级为 `grid`（随机瓦片拼接）/ `track`（单调递增 Curriculum 赛道）/ `legacy` 三模式，补齐 `TerrainTask` 真实 3D 贴地高程与 `ClearanceOracle` 离散障碍物避让，本地 MuJoCo `mj_ray` 探针双模式 0 误差通过。
+
+- 2026-12-23（追加11）：**M4b 本机 UE 5.8.3 真引擎闭环完成**：
+  - 在本机 RTX 5070 + UE 5.8.3 (`UnrealEditor-Cmd.exe -RenderOffScreen`) 完整重建 `worlds/urban_demo`（394/394 Actor，含 370 烘焙程序化 OBJ、24 真实 PolyHaven glTF、PBR 材质、HDRI SkyLight、Movable Sun）并同步采集 4 帧（2 街景 + 2 航拍 48 m Nadir）：RGB + CustomStencil 语义 PNG + 线性 HDR RGB24 实例 EXR + `SCS_SCENE_DEPTH` EXR；
+  - 经 `adapters/ue5/finalize.py` 落地 FlowEpisode（`datasets/urban_demo_ue5_episode`），独立 `argus qa --episode` **100% PASS**：`bad_frames=0/4`、`depth_alignment=1.0000`（全部 4 帧）、`visibility_crosscheck=2/2`（`median=1.77`）、`asset_masks=17/17`、CustomStencil 与 HDR Instance 跨流像素一致率 `0.9996–1.0000`、明亮日光 RGB（`mean=161–170`）；
+  - 真实 UE 5.8 Nadir RGB 经 `publish_photographic_ortho()` 输出 5 cm/px `EPSG:32649` GeoTIFF（`datasets/urban_demo_ue5_ortho/ortho.tif`，`ARGUS_ORTHO_SOURCE=ue5_photographic`）；
+  - 实测捕获并根因修复 7 项 UE 5.8 底层坑位（见 `DECISIONS.md` 与 `verification/m4b_ue58.json`）。

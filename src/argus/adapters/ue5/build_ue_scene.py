@@ -1,9 +1,9 @@
-﻿"""Argus UE5 editor builder (M4b runtime; pure-Python compiled kit, zero GPU in M4a).
+﻿"""Argus UE5 editor builder (M4b runtime; pure stdlib + unreal, zero external Python deps).
 
-Imports glTF assets, baked LH-cm OBJ procedural meshes (heightfield & prism),
-PBR textures (with OpenGL->DirectX green-channel inversion), HDRI/lights, and
-creates the three linear post-process truth materials (semantic / instance / depth).
-Verified against legacy Argus UE 5.4/5.8 Python APIs.
+Creates /Game/Argus/Maps/ArgusWorld, imports glTF assets and baked LH-cm OBJ procedural
+meshes (heightfield & prism), builds PBR materials (with OpenGL->DirectX green-channel
+inversion), HDRI/lights, and creates the three truth materials (semantic / instance / depth).
+Verified on real UE 5.8.3.
 """
 import json
 import os
@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parent
 M = json.loads((ROOT / "ue_manifest.json").read_text("utf-8"))
 EAL = unreal.EditorAssetLibrary
 EAA = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+LES = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 MEL = unreal.MaterialEditingLibrary
+MAP_PATH = "/Game/Argus/Maps/ArgusWorld"
 
 
 def vec(a):
@@ -23,6 +25,28 @@ def vec(a):
 
 def rot(q):
     return unreal.Quat(x=float(q[1]), y=float(q[2]), z=float(q[3]), w=float(q[0])).rotator()
+
+
+def _connect_prop(node, out_name: str, prop) -> None:
+    if MEL.connect_material_property(node, out_name, prop):
+        return
+    if out_name and MEL.connect_material_property(node, "", prop):
+        return
+    raise RuntimeError(f"Argus: failed to connect {node.get_name()}.{out_name!r} -> {prop}")
+
+
+def _connect_expr(a, out_name: str, b, in_name: str) -> None:
+    if MEL.connect_material_expressions(a, out_name, b, in_name):
+        return
+    if out_name and MEL.connect_material_expressions(a, "", b, in_name):
+        return
+    raise RuntimeError(f"Argus: failed to connect {a.get_name()}.{out_name!r} -> {b.get_name()}.{in_name!r}")
+
+
+def _finish_compilation() -> None:
+    lib = getattr(unreal, "AutomationUtilsBlueprintLibrary", None)
+    if lib is not None and hasattr(lib, "finish_all_asset_compilation"):
+        lib.finish_all_asset_compilation()
 
 
 def _set_custom_output_type(custom_node, desired="float3"):
@@ -41,7 +65,7 @@ def _set_custom_output_type(custom_node, desired="float3"):
 def _set_post_process_domain(asset):
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-    for loc_name in ("BL_REPLACING_TONEMAPPER", "BL_BEFORE_TONEMAPPING"):
+    for loc_name in ("BL_SCENE_COLOR_AFTER_TONEMAPPING", "BL_REPLACING_TONEMAPPER"):
         if hasattr(unreal.BlendableLocation, loc_name):
             asset.set_editor_property("blendable_location", getattr(unreal.BlendableLocation, loc_name))
             break
@@ -59,20 +83,35 @@ def _import_file(source: Path, dest_dir: str, replace=True, extra_options=None):
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
 
 
-def _first_asset_of(dest_dir: str, cls):
-    for path in EAL.list_assets(dest_dir, recursive=True, include_folder=False):
+def _all_assets_of(dest_dir: str, cls):
+    if not EAL.does_directory_exist(dest_dir):
+        return []
+    out = []
+    for path in sorted(EAL.list_assets(dest_dir, recursive=True, include_folder=False)):
         asset = EAL.load_asset(path)
         if isinstance(asset, cls):
-            return asset
-    return None
+            out.append(asset)
+    return out
 
 
-def import_gltf_mesh(aid: str):
+def _first_asset_of(dest_dir: str, cls):
+    hits = _all_assets_of(dest_dir, cls)
+    return hits[0] if hits else None
+
+
+def import_gltf_meshes(aid: str, cache: dict):
+    if aid in cache:
+        return cache[aid]
     dest = f"/Game/Argus/Assets/{aid}"
+    existing = _all_assets_of(dest, unreal.StaticMesh)
+    if existing:
+        cache[aid] = existing
+        return existing
     strategy = next((a for a in M["strategy"]["assets"] if a["asset_id"] == aid), None)
     rel = (strategy or {}).get("mesh_rel_path")
     if not rel:
-        return None
+        cache[aid] = []
+        return []
     source = ROOT / "assets" / aid / Path(rel).name
     if not source.is_file():
         art_root = os.environ.get("ARTLIBRARY_ROOT")
@@ -84,7 +123,14 @@ def import_gltf_mesh(aid: str):
         _import_file(source, dest)
     else:
         unreal.log_warning(f"Argus: mesh source {source} missing; expecting preimported {dest}")
-    return _first_asset_of(dest, unreal.StaticMesh)
+    meshes = _all_assets_of(dest, unreal.StaticMesh)
+    cache[aid] = meshes
+    return meshes
+
+
+def import_gltf_mesh(aid: str, cache: dict):
+    meshes = import_gltf_meshes(aid, cache)
+    return meshes[0] if meshes else None
 
 
 def import_obj_mesh(actor_id: str, mesh_file: str):
@@ -93,21 +139,21 @@ def import_obj_mesh(actor_id: str, mesh_file: str):
         unreal.log_warning(f"Argus: procedural OBJ {source} missing")
         return None
     dest = f"/Game/Argus/Procedural/{Path(mesh_file).stem}"
-    opts = unreal.FbxImportUI()
-    opts.import_mesh = True
-    opts.import_textures = False
-    opts.import_materials = False
-    opts.static_mesh_import_data.convert_scene = False
-    opts.static_mesh_import_data.combine_meshes = True
-    _import_file(source, dest, extra_options=opts)
+    if not os.environ.get("ARGUS_REIMPORT_PROCEDURAL"):
+        existing = _first_asset_of(dest, unreal.StaticMesh)
+        if existing is not None:
+            return existing
+    _import_file(source, dest, replace=True)
     return _first_asset_of(dest, unreal.StaticMesh)
 
 
 def import_texture(source: Path, dest_dir: str, is_normal=False, flip_green=False):
     if not source.is_file():
         return None
-    _import_file(source, dest_dir)
-    tex = EAL.load_asset(f"{dest_dir}/{source.stem}") or _first_asset_of(dest_dir, unreal.Texture2D)
+    existing = EAL.load_asset(f"{dest_dir}/{source.stem}") if EAL.does_asset_exist(f"{dest_dir}/{source.stem}") else None
+    if existing is None:
+        _import_file(source, dest_dir)
+    tex = existing or (EAL.load_asset(f"{dest_dir}/{source.stem}") if EAL.does_asset_exist(f"{dest_dir}/{source.stem}") else _first_asset_of(dest_dir, unreal.Texture2D))
     if tex is None:
         return None
     if is_normal:
@@ -147,12 +193,12 @@ def build_pbr_materials():
             if tex:
                 node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, -180)
                 node.texture = tex
-                MEL.connect_material_property(node, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+                _connect_prop(node, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
         else:
             c = mat_rec.get("base_color", [0.5, 0.5, 0.5])
             node = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -380, -180)
             node.set_editor_property("constant", unreal.LinearColor(float(c[0]), float(c[1]), float(c[2]), 1.0))
-            MEL.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+            _connect_prop(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
         r_path = _find_tex(channels.get("roughness"))
         if r_path:
@@ -161,11 +207,11 @@ def build_pbr_materials():
                 tex.set_editor_property("srgb", False)
                 node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, 40)
                 node.texture = tex
-                MEL.connect_material_property(node, "R", unreal.MaterialProperty.MP_ROUGHNESS)
+                _connect_prop(node, "R", unreal.MaterialProperty.MP_ROUGHNESS)
         else:
             rnode = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -380, 40)
             rnode.set_editor_property("r", float(mat_rec.get("roughness", 0.9)))
-            MEL.connect_material_property(rnode, "", unreal.MaterialProperty.MP_ROUGHNESS)
+            _connect_prop(rnode, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
         n_path = _find_tex(channels.get("normal"))
         if n_path:
@@ -174,7 +220,7 @@ def build_pbr_materials():
                 node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, 260)
                 node.texture = tex
                 node.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-                MEL.connect_material_property(node, "RGB", unreal.MaterialProperty.MP_NORMAL)
+                _connect_prop(node, "RGB", unreal.MaterialProperty.MP_NORMAL)
 
         MEL.recompile_material(asset)
         EAL.save_loaded_asset(asset)
@@ -185,51 +231,95 @@ def build_pbr_materials():
 def apply_truth(actor, mesh_actor, material=None, components=None):
     mesh_actor.set_actor_label(f"Argus_{actor['id']}")
     comps = components or mesh_actor.get_components_by_class(unreal.StaticMeshComponent)
+    iid = int(actor["instance_id"])
+    rgb_vec = unreal.Vector(
+        float(iid & 255) / 255.0,
+        float((iid >> 8) & 255) / 255.0,
+        float((iid >> 16) & 255) / 255.0,
+    )
     for comp in comps:
         comp.set_render_custom_depth(True)
         comp.set_custom_depth_stencil_value(int(actor["stencil"]))
-        comp.set_custom_primitive_data_float(0, float(actor["instance_id"] & 255) / 255.0)
-        comp.set_custom_primitive_data_float(1, float((actor["instance_id"] >> 8) & 255) / 255.0)
-        comp.set_custom_primitive_data_float(2, float((actor["instance_id"] >> 16) & 255) / 255.0)
+        comp.set_default_custom_primitive_data_vector3(0, rgb_vec)
+        comp.set_custom_primitive_data_vector3(0, rgb_vec)
         if material is not None:
             for slot in range(max(1, comp.get_num_materials())):
                 comp.set_material(slot, material)
     tags = [str(t) for t in mesh_actor.tags
             if not str(t).startswith(("argus_instance_id:", "argus_semantic_class:"))]
     mesh_actor.tags = tags + [
-        f"argus_instance_id:{actor['instance_id']}",
+        f"argus_instance_id:{iid}",
         f"argus_semantic_class:{actor['semantic_class']}",
     ]
 
 
-def spawn_actor(rec, materials):
+def spawn_actor(rec, materials, mesh_cache):
     g = rec["geometry"]
-    mesh = None
+    meshes = []
     baked = bool(rec.get("mesh_baked_world"))
+    is_asset = rec["kind"] == "asset"
     if rec.get("mesh_file"):
-        mesh = import_obj_mesh(rec["id"], rec["mesh_file"])
-    elif rec["kind"] == "asset":
-        mesh = import_gltf_mesh(g["asset_id"])
+        m = import_obj_mesh(rec["id"], rec["mesh_file"])
+        if m:
+            meshes = [m]
+    elif is_asset:
+        meshes = import_gltf_meshes(g["asset_id"], mesh_cache)
+        if not meshes:
+            m = EAL.load_asset("/Engine/BasicShapes/Cube")
+            meshes = [m] if m else []
+            is_asset = False
     elif rec["kind"] == "primitive" and g["shape"] in ("box", "cylinder"):
-        mesh = EAL.load_asset("/Engine/BasicShapes/Cube" if g["shape"] == "box" else "/Engine/BasicShapes/Cylinder")
-    if not mesh:
+        m = EAL.load_asset("/Engine/BasicShapes/Cube" if g["shape"] == "box" else "/Engine/BasicShapes/Cylinder")
+        if m:
+            meshes = [m]
+    if not meshes:
         unreal.log_warning(f"Argus: could not load mesh for {rec['id']} ({rec['kind']})")
         return None
     loc = unreal.Vector(0.0, 0.0, 0.0) if baked else vec(rec["position_ue_cm"])
     orientation = unreal.Rotator(0.0, 0.0, 0.0) if baked else rot(rec["rotation_ue_wxyz"])
-    actor = EAA.spawn_actor_from_class(unreal.StaticMeshActor, loc, orientation)
-    actor.static_mesh_component.set_static_mesh(mesh)
+    scale_vec = unreal.Vector(1.0, 1.0, 1.0)
     if not baked:
         s = rec["scale_ir"]
         if rec["kind"] == "primitive":
             dims = g["size"] if g["shape"] == "box" else (2 * g["radius"], 2 * g["radius"], g["height"])
-            actor.set_actor_scale3d(unreal.Vector(dims[0] * s[0], dims[1] * s[1], dims[2] * s[2]))
+            scale_vec = unreal.Vector(dims[0] * s[0], dims[1] * s[1], dims[2] * s[2])
+        elif is_asset:
+            scale_vec = unreal.Vector(float(s[0]), float(s[1]), float(s[2]))
+            # Align combined imported glTF bounding-box center to IR centered node position.
+            try:
+                boxes = [m.get_bounding_box() for m in meshes]
+                min_x = min(b.min.x for b in boxes)
+                max_x = max(b.max.x for b in boxes)
+                min_y = min(b.min.y for b in boxes)
+                max_y = max(b.max.y for b in boxes)
+                min_z = min(b.min.z for b in boxes)
+                max_z = max(b.max.z for b in boxes)
+                bc = unreal.Vector(
+                    (min_x + max_x) * 0.5 * float(s[0]),
+                    (min_y + max_y) * 0.5 * float(s[1]),
+                    (min_z + max_z) * 0.5 * float(s[2]),
+                )
+                q = rec["rotation_ue_wxyz"]
+                uq = unreal.Quat(x=float(q[1]), y=float(q[2]), z=float(q[3]), w=float(q[0]))
+                loc = loc - uq.rotate_vector(bc)
+            except Exception:
+                pass
         else:
-            actor.set_actor_scale3d(unreal.Vector(float(s[0]), float(s[1]), float(s[2])))
-    # Keep original PBR materials on imported glTF assets; apply IR material to primitives/procedural meshes.
-    mat = None if rec["kind"] == "asset" else materials.get(rec.get("material"))
-    apply_truth(rec, actor, material=mat)
-    return actor
+            scale_vec = unreal.Vector(float(s[0]), float(s[1]), float(s[2]))
+
+    mat = None if is_asset else materials.get(rec.get("material"))
+    root_actor = None
+    for idx, mesh in enumerate(meshes):
+        actor = EAA.spawn_actor_from_class(unreal.StaticMeshActor, loc, orientation)
+        actor.static_mesh_component.set_static_mesh(mesh)
+        if not baked:
+            actor.set_actor_scale3d(scale_vec)
+        apply_truth(rec, actor, material=mat)
+        if idx == 0:
+            root_actor = actor
+        else:
+            actor.set_actor_label(f"Argus_{rec['id']}_part{idx}")
+    return root_actor
 
 
 def spawn_environment():
@@ -237,21 +327,51 @@ def spawn_environment():
     sky = env.get("sky") or {}
     hdri_id = sky.get("hdri_asset_id")
     hdri_file = sky.get("hdri_file")
+    if hasattr(unreal, "SkyAtmosphere"):
+        atmo = EAA.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0), unreal.Rotator())
+        atmo.set_actor_label("Argus_SkyAtmosphere")
     sky_actor = EAA.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500), unreal.Rotator())
     sky_actor.set_actor_label("Argus_SkyLight")
+    sky_comp = sky_actor.light_component
+    try:
+        sky_comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+        sky_comp.set_editor_property("real_time_capture", True)
+    except Exception:
+        pass
+    sky_comp.set_editor_property("intensity", 1.5)
     if hdri_id and hdri_file:
         hits = list((ROOT / "assets" / hdri_id).rglob(hdri_file)) if (ROOT / "assets" / hdri_id).is_dir() else []
         if hits:
             _import_file(hits[0], f"/Game/Argus/HDRI/{hdri_id}")
             cube = _first_asset_of(f"/Game/Argus/HDRI/{hdri_id}", unreal.TextureCube)
             if cube:
-                comp = sky_actor.light_component
-                comp.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
-                comp.set_editor_property("cubemap", cube)
+                try:
+                    sky_comp.set_editor_property("real_time_capture", False)
+                except Exception:
+                    pass
+                sky_comp.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+                sky_comp.set_editor_property("cubemap", cube)
+    try:
+        sky_comp.recapture_sky()
+    except Exception:
+        pass
     lights = env.get("lights") or []
     if not lights:
-        sun = EAA.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(-50, 140, 0))
+        az = float(sky.get("sun_azimuth_deg", 140.0))
+        el = float(sky.get("sun_elevation_deg", 45.0))
+        # UE Python Rotator signature is (roll, pitch, yaw); negative pitch aims downward.
+        sun = EAA.spawn_actor_from_class(
+            unreal.DirectionalLight,
+            unreal.Vector(0, 0, 1000),
+            unreal.Rotator(roll=0.0, pitch=-el, yaw=az),
+        )
         sun.set_actor_label("Argus_DefaultSun")
+        try:
+            sun.light_component.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+            sun.light_component.set_editor_property("atmosphere_sun_light", True)
+        except Exception:
+            pass
+        sun.light_component.set_editor_property("intensity", 8.0)
         return
     cls_map = {
         "directional": unreal.DirectionalLight,
@@ -272,49 +392,65 @@ def build_semantic_pp_material():
     """Post-process: CustomStencil -> exact uint8 stencil ID (0=bg, 1..249=class, 250=unknown)."""
     path = "/Game/Argus/Materials/M_ArgusSemantic"
     if EAL.does_asset_exist(path):
-        return EAL.load_asset(path)
-    asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "M_ArgusSemantic", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
-    )
+        asset = EAL.load_asset(path)
+        MEL.delete_all_material_expressions(asset)
+    else:
+        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_ArgusSemantic", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
+        )
     _set_post_process_domain(asset)
     scene = MEL.create_material_expression(asset, unreal.MaterialExpressionSceneTexture, -420, 0)
     scene.set_editor_property("scene_texture_id", unreal.SceneTextureId.PPI_CUSTOM_STENCIL)
     custom = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, -160, 0)
-    custom.inputs = [unreal.CustomInput(input_name="stencil")]
-    valid = ",".join(str(int(c["stencil"])) for c in M["strategy"]["semantic"]["classes"])
-    custom.code = (
-        "int s = int(round(stencil));\n"
-        "if (s <= 0) return float3(0.0, 0.0, 0.0);\n"
-        f"const int valid[] = {{{valid}}};\n"
-        f"for (int i = 0; i < {len(M['strategy']['semantic']['classes'])}; ++i) {{\n"
-        "    if (s == valid[i]) { float v = float(s) / 255.0; return float3(v, v, v); }\n"
+    cin = unreal.CustomInput()
+    cin.set_editor_property("input_name", "Stencil")
+    custom.set_editor_property("inputs", [cin])
+    cases = "\n".join(
+        f"    case {int(c['stencil'])}: v = {int(c['stencil']) / 255.0:.6f}; break;"
+        for c in M["strategy"]["semantic"]["classes"]
+    )
+    custom.set_editor_property(
+        "code",
+        "int s = (int)(Stencil.r + 0.5);\n"
+        "float v = 250.0 / 255.0;\n"
+        "switch (s)\n"
+        "{\n"
+        "    case 0: v = 0.0; break;\n"
+        f"{cases}\n"
+        "    default: break;\n"
         "}\n"
-        "float u = 250.0 / 255.0;\n"
-        "return float3(u, u, u);"
+        "return float3(v, v, v);",
     )
     _set_custom_output_type(custom, "float3")
-    MEL.connect_material_expressions(scene, "Color", custom, "stencil")
-    MEL.connect_material_property(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    _connect_expr(scene, "", custom, "Stencil")
+    _connect_prop(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
     return asset
 
 
 def build_instance_material():
-    """Unlit surface material reading CustomPrimitiveData[0..2] -> exact RGB24 instance ID."""
+    """Unlit emissive material writing CustomPrimitiveData[0..2] -> linear HDR SceneColor.
+
+    Captured via SCS_SCENE_COLOR_HDR on RTF_RGBA32F EXR (bypasses 8-bit sRGB GBuffer
+    quantization, lighting, exposure, and tonemapping so all 24-bit instance IDs are bit-exact).
+    """
     path = "/Game/Argus/Materials/M_ArgusInstance"
     if EAL.does_asset_exist(path):
-        return EAL.load_asset(path)
-    asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "M_ArgusInstance", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
-    )
+        asset = EAL.load_asset(path)
+        MEL.delete_all_material_expressions(asset)
+    else:
+        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_ArgusInstance", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
+        )
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     p = MEL.create_material_expression(asset, unreal.MaterialExpressionVectorParameter, -320, 0)
     p.set_editor_property("parameter_name", "ArgusInstanceRGB")
+    p.set_editor_property("default_value", unreal.LinearColor(0.0, 0.0, 0.0, 1.0))
     p.set_editor_property("use_custom_primitive_data", True)
     p.set_editor_property("primitive_data_index", 0)
-    MEL.connect_material_property(p, "RGB", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    _connect_prop(p, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
     return asset
@@ -324,40 +460,60 @@ def build_depth_pp_material():
     """Post-process: PPI_SCENE_DEPTH (cm) / 100.0 -> z_buffer_meters; sky (>=2000 m) -> -1.0 sentinel."""
     path = "/Game/Argus/Materials/M_ArgusDepth"
     if EAL.does_asset_exist(path):
-        return EAL.load_asset(path)
-    asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "M_ArgusDepth", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
-    )
+        asset = EAL.load_asset(path)
+        MEL.delete_all_material_expressions(asset)
+    else:
+        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_ArgusDepth", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
+        )
     _set_post_process_domain(asset)
     scene = MEL.create_material_expression(asset, unreal.MaterialExpressionSceneTexture, -420, 0)
     scene.set_editor_property("scene_texture_id", unreal.SceneTextureId.PPI_SCENE_DEPTH)
     custom = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, -160, 0)
-    custom.inputs = [unreal.CustomInput(input_name="depth_cm")]
-    custom.code = (
-        "float z_m = depth_cm * 0.01;\n"
+    cin = unreal.CustomInput()
+    cin.set_editor_property("input_name", "DepthCm")
+    custom.set_editor_property("inputs", [cin])
+    custom.set_editor_property(
+        "code",
+        "float z_m = DepthCm.r * 0.01;\n"
         "if (z_m <= 0.0 || z_m >= 2000.0) return float3(-1.0, -1.0, -1.0);\n"
-        "return float3(z_m, z_m, z_m);"
+        "return float3(z_m, z_m, z_m);",
     )
     _set_custom_output_type(custom, "float3")
-    MEL.connect_material_expressions(scene, "Color", custom, "depth_cm")
-    MEL.connect_material_property(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    _connect_expr(scene, "", custom, "DepthCm")
+    _connect_prop(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
     return asset
 
 
+def _prepare_clean_level():
+    """Ensure MAP_PATH is loaded and empty (idempotent across reruns)."""
+    if EAL.does_asset_exist(MAP_PATH):
+        LES.load_level(MAP_PATH)
+        for actor in list(EAA.get_all_level_actors()):
+            if isinstance(actor, (unreal.StaticMeshActor, unreal.Light, unreal.SkyLight, unreal.SceneCapture2D)):
+                EAA.destroy_actor(actor)
+    else:
+        LES.new_level(MAP_PATH)
+
+
 def main():
+    _prepare_clean_level()
     materials = build_pbr_materials()
+    mesh_cache = {}
     spawned = 0
     for rec in M["actors"]:
-        if spawn_actor(rec, materials) is not None:
+        if spawn_actor(rec, materials, mesh_cache) is not None:
             spawned += 1
     spawn_environment()
     build_semantic_pp_material()
     build_instance_material()
     build_depth_pp_material()
+    _finish_compilation()
+    LES.save_current_level()
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-    unreal.log(f"Argus: spawned {spawned}/{len(M['actors'])} actors; truth materials ready for capture")
+    unreal.log(f"ARGUS_UE5_BUILD_DONE spawned={spawned}/{len(M['actors'])} map={MAP_PATH}")
 
 
 if __name__ == "__main__":

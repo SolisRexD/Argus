@@ -58,16 +58,14 @@ def read_exr_float32(path, channel=None):
         nlines = min(lines_per, y1 - y + 1)
         row_bytes = sum(width * (2 if p == 1 else 4) for _, p in channels)
         if compression in (2, 3):
-            raw = bytearray(zlib.decompress(payload))
-            for i in range(1, len(raw)):
-                raw[i] = (int(raw[i]) + int(raw[i - 1]) - 128) & 255
-            tmp = bytes(raw); half = (len(tmp) + 1) // 2
-            decoded = bytearray(len(tmp)); j = 0
-            for i in range(half):
-                decoded[j] = tmp[i]; j += 1
-                if i + half < len(tmp):
-                    decoded[j] = tmp[i + half]; j += 1
-            payload = bytes(decoded)
+            raw = np.frombuffer(zlib.decompress(payload), dtype=np.uint8).astype(np.int64)
+            raw[1:] -= 128
+            pred = (np.cumsum(raw) & 255).astype(np.uint8)
+            half = (len(pred) + 1) // 2
+            decoded = np.empty(len(pred), dtype=np.uint8)
+            decoded[0::2] = pred[:half]
+            decoded[1::2] = pred[half:]
+            payload = decoded.tobytes()
         if len(payload) != row_bytes * nlines:
             raise ValueError("EXR chunk size mismatch")
         p = 0

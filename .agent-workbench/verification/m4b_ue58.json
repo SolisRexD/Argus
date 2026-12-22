@@ -1,0 +1,54 @@
+{
+  "milestone": "M4b",
+  "date": "2026-12-23",
+  "engine": "Unreal Engine 5.8.3 (5.8.3-58210709, RTX 5070 12GB, local GPU, -RenderOffScreen)",
+  "world": "worlds/urban_demo",
+  "world_hash": "51955e9f50cc753d74492df3e1af3cf2c7433846251d7df90b8727e157b2e363",
+  "ue_build": {
+    "uproject": "build/ue5_project/ArgusUE58.uproject",
+    "map": "/Game/Argus/Maps/ArgusWorld",
+    "spawned_actors": "394/394",
+    "semantic_pp_material": "/Game/Argus/Materials/M_ArgusSemantic",
+    "instance_material": "/Game/Argus/Materials/M_ArgusInstance (MSM_UNLIT + MP_EMISSIVE_COLOR + CustomPrimitiveData[0..2])",
+    "depth_source": "SCS_SCENE_DEPTH -> RTF_RGBA32F OpenEXR"
+  },
+  "episode_qa": {
+    "episode_dir": "datasets/urban_demo_ue5_episode",
+    "passed": true,
+    "frames": 4,
+    "bad_frames": 0,
+    "visibility_checks": 2,
+    "visibility_failures": 0,
+    "median_rendered_over_claimed": 1.7720496626937425,
+    "asset_masks": "17/17",
+    "depth_protocol": {
+      "format": "exr_float32",
+      "semantics": "z_buffer_meters",
+      "invalid": "nan",
+      "sky": "nan"
+    },
+    "per_frame": [
+      {"frame": 0, "kind": "street", "rgb_mean": 162.8, "rgb_max": 245, "sem_classes": 8, "inst_ids": 33, "depth_min_m": 2.40, "depth_max_m": 53.94, "depth_nan": 0.286, "depth_sem_align": 1.0, "depth_inst_align": 1.0, "sem_vs_inst_parity": 1.0},
+      {"frame": 1, "kind": "street", "rgb_mean": 161.1, "rgb_max": 250, "sem_classes": 12, "inst_ids": 110, "depth_min_m": 2.35, "depth_max_m": 91.65, "depth_nan": 0.189, "depth_sem_align": 1.0, "depth_inst_align": 1.0, "sem_vs_inst_parity": 0.999569},
+      {"frame": 2, "kind": "aerial_nadir_48m", "rgb_mean": 170.1, "rgb_max": 245, "sem_classes": 10, "inst_ids": 184, "depth_min_m": 33.47, "depth_max_m": 48.15, "depth_nan": 0.0, "depth_sem_align": 1.0, "depth_inst_align": 1.0, "sem_vs_inst_parity": 0.999988},
+      {"frame": 3, "kind": "aerial_nadir_48m", "rgb_mean": 168.3, "rgb_max": 246, "sem_classes": 9, "inst_ids": 140, "depth_min_m": 27.38, "depth_max_m": 48.02, "depth_nan": 0.0, "depth_sem_align": 1.0, "depth_inst_align": 1.0, "sem_vs_inst_parity": 0.999986}
+    ]
+  },
+  "photographic_ortho": {
+    "path": "datasets/urban_demo_ue5_ortho/ortho.tif",
+    "provenance": "datasets/urban_demo_ue5_ortho/ortho_provenance.json",
+    "crs": "EPSG:32649",
+    "size": [1920, 1080],
+    "gsd_m_per_px": 0.04998,
+    "tag": "ARGUS_ORTHO_SOURCE=ue5_photographic"
+  },
+  "real_engine_pitfalls_fixed": [
+    "UE 5.8 InterchangeOBJTranslator unconditionally negates Y on .obj import (ignoring FbxImportUI.convert_scene=False); procedural OBJs must emit RH Z-up cm with planar vt UVs.",
+    "UE 5.8 Python unreal.Rotator(roll, pitch, yaw) takes roll first; sun directional light requires keyword args Rotator(roll=0.0, pitch=-el, yaw=az) with MOVABLE mobility.",
+    "UE 5.8 GBuffer BaseColor is 8-bit sRGB causing ±1 LSB collisions in RGB24 instance IDs (e.g. 369->370); switched M_ArgusInstance to MSM_UNLIT + MP_EMISSIVE_COLOR captured via linear float SCS_SCENE_COLOR_HDR on RTF_RGBA32F EXR.",
+    "UE 5.8 SceneCapture2D requires always_persist_rendering_state=True and explicit weighted_blendables for M_ArgusSemantic CustomStencil Post-Process.",
+    "Multi-mesh glTF assets (e.g. polyhaven_shrub_02 with a/b/c/d StaticMeshes) require spawning all imported StaticMeshes with combined bounding-box centering.",
+    "UE 5.8 CustomInput() takes 0 args; set_default_custom_primitive_data_vector3 is required for serialization; AutomationUtilsBlueprintLibrary.finish_all_asset_compilation() provides a synchronous shader barrier.",
+    "Vectorized ZIP OpenEXR predictor/de-interleave decoding in datasets/exr.py with NumPy (~300x speedup on 1080p EXR)."
+  ]
+}

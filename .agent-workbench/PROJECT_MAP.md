@@ -73,5 +73,5 @@ E:\Argus
 - `assets.import_artlibrary`：优先直读 `_catalog/CATALOG_INDEX.json`（474 项全品类按引用注册）；Binder 严格按 `license_tier == "cc0"` 隔离 GPL。
 - `generators/urban.py`：多街区城市路网 `road_network/1.0` + `urban_block/1.0`（OBB 地块切分 + 轻建筑 Split Grammar + LayoutSolver/Binder 植被与街景）。
 - `generators/terrain.py`：升级为可组合 Patch DAG（`grid` / `track` / `legacy`）+ 3D 贴地任务与 `ClearanceOracle` 障碍避让。
-- `adapters/ue5/`：`mesh_export.py`（heightfield/prism 烘焙 LH-cm OBJ）、`strategy.py`（能力协商+法线绿通道翻转）、`build_ue_scene.py`（PBR/HDRI/3 套真值材质）、`capture_ue_episode.py`（双 `capture_scene` + PNG/EXR 导出 + 原子 `meta.json`）。
-- `datasets/exr.py` & `datasets/orthophoto.py`：纯 Python scanline EXR float32 读取器 + M4b 摄影级正射 GeoTIFF 发布边界。
+- `adapters/ue5/`：`mesh_export.py`（heightfield/prism 烘焙 RH Z-up cm OBJ + 平面 `vt` UV，对接 UE 5.8 Interchange 自动转 LH）、`strategy.py`（能力协商+法线绿通道翻转）、`build_ue_scene.py`（纯 stdlib+unreal，PBR/HDRI/多网格 glTF/3 套真值材质+同步着色器屏障）、`capture_ue_episode.py`（纯 stdlib+unreal，4 路同步采集）、`finalize.py`（离线将 UE5 raw PNG/EXR 转为标准 FlowEpisode）。
+- `datasets/exr.py` & `datasets/orthophoto.py`：NumPy 向量化 scanline/ZIP OpenEXR float32 读取器 + M4b 摄影级正射 GeoTIFF 发布边界（已由 UE 5.8.3 实测验证）。

@@ -122,3 +122,12 @@
 2. UE5 `build_ue_scene.py` 全部使用经旧 Argus 实测验证的 UE 5.4/5.8 API：`get_editor_subsystem(EditorActorSubsystem)`、`Actor.tags`、`MD_POST_PROCESS` + `BL_REPLACING_TONEMAPPER`、`CustomMaterialOutputType`、`MaterialEditingLibrary.connect_material_property`、`RenderingLibrary.export_render_target` 与双 `capture_scene()` 防首帧滞后。
 3. UE5 过程几何（heightfield / prism）在纯 Python `compile()` 阶段烘焙为左手厘米 `.obj`（显式外法向 + 一致绕序，`convert_scene=False`），彻底消除 M4b 延迟几何占位。
 4. 机器狗地形 `terrain.py` 升级为可组合 Patch DAG（`grid` / `track` / `legacy`）；离散碰撞障碍标为 `"obstacle"` 进入 `ClearanceOracle`，摩擦表面覆层保留 `"terrain"`；`RobotTaskSpec` 路径点全部抬升至真实地形高度 `height_at(x, y)`。
+
+## 2026-12-23 · M4b 本机 UE 5.8.3 真引擎实证决策与坑位
+1. **UE 5.8 `InterchangeOBJTranslator` 坐标契约（纠正 M4a.2 假设）**：UE 5.8 导入 `.obj` 走 Interchange 管线并无条件执行 RH→LH 转换（`Y → -Y` + 绕序翻转），忽略旧版 `FbxImportUI.convert_scene=False`。因此 `mesh_export.py` 导出标准 **RH Z-up 厘米** `.obj`（带平面 `vt` UV，消除 `InterchangeOBJTranslator.cpp:227` EnsureFailed 警告），导入后在 UE 内精确对齐 `ir.transforms.position("ue5", ...)`。
+2. **GBuffer sRGB ±1 碰撞 → 线性 HDR 实例流**：UE5 延迟渲染 GBuffer `BaseColor` 为 8-bit sRGB，导致 `SCS_BASE_COLOR` 通道在 24-bit 实例 ID 上发生 ±1 LSB 量化碰撞（如 `369→370`、`389→388`）。根因修复：`M_ArgusInstance` 改为 `MSM_UNLIT + MP_EMISSIVE_COLOR + CustomPrimitiveData[0..2]`，通过 `SCS_SCENE_COLOR_HDR` 输出至 `RTF_RGBA32F` EXR，实现全部 24-bit ID 比特级无损（17/17 资产 Mask 全命中）。
+3. **语义后处理流（CustomStencil）**：`SceneCaptureComponent2D` 必须设置 `always_persist_rendering_state=True`、显式填充 `weighted_blendables` 并保持后处理链路完整，`M_ArgusSemantic`（`BL_SCENE_COLOR_AFTER_TONEMAPPING` + `RTF_RGBA8` 线性 `target_gamma=1.0`）方可生效；实测与独立 HDR 实例流像素一致率达 `0.9996–1.0000`，与 `SCS_SCENE_DEPTH` 天空 NaN 对齐率 `1.0000`。
+4. **Python `unreal.Rotator` 参数顺序与动态光**：UE Python `Rotator(roll, pitch, yaw)` 首参为 `roll`，太阳方向光须使用关键字参数 `Rotator(roll=0.0, pitch=-el, yaw=az)`，且 `SkyLight`/`DirectionalLight` 设为 `MOVABLE`，配 `r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=False`。
+5. **引擎内零外部 Python 依赖 + 离线 `finalize.py`**：UE 5.8 内置 Python 3.11.8 不含 `numpy`/`PIL`，因此 `build_ue_scene.py` 与 `capture_ue_episode.py` 保持纯 `stdlib + unreal`，通过 `AutomationUtilsBlueprintLibrary.finish_all_asset_compilation()` 同步等待着色器编译完成，导出 `raw/*` 后由 `argus.adapters.ue5.finalize.finalize_ue5_episode()` 离线转为标准 FlowEpisode。
+6. **多网格 glTF 资产**：像 `polyhaven_shrub_02` 含多个子 `StaticMesh`（`a/b/c/d`），`import_gltf_meshes` 加载目录内全部网格并以合并包围盒居中生成，统一写入相同 `stencil` 与 `instance_id`。
+7. **NumPy 向量化 ZIP OpenEXR 解码**：UE 5.8 `export_render_target` 对 `RTF_RGBA32F` 导出 ZIP 压缩 EXR（`compression=3`），`datasets/exr.py` 向量化 predictor/de-interleave 后 4 帧 1080p 解码提速 ~300×。

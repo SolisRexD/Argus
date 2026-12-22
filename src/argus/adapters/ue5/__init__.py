@@ -196,7 +196,7 @@ class UE5Adapter(EngineAdapter):
             "schema_version": "ue5_build_manifest/1.1",
             "world_id": world.meta.id,
             "world_hash": content_hash(world),
-            "coordinate_contract": "positions=ir.transforms.position(ue5); rotations=ir.transforms.rotation(ue5); procedural_obj=ue5_lh_cm(convert_scene=False)",
+            "coordinate_contract": "positions=ir.transforms.position(ue5); rotations=ir.transforms.rotation(ue5); procedural_obj=rh_zup_cm(interchange_obj_to_ue5_lh_cm)",
             "actors": actors,
             "materials": self._materials_manifest(world, records),
             "environment": self._environment_manifest(world, records),

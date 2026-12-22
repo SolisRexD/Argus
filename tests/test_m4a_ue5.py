@@ -52,10 +52,13 @@ def test_ue5_offline_compile_coordinates_and_templates(world_pkg, tmp_path):
     assert "build_instance_material" in build_src
     assert "build_depth_pp_material" in build_src
     assert "import_obj_mesh" in build_src
+    assert "import_gltf_meshes" in build_src
+    assert "Rotator(roll=0.0, pitch=-el, yaw=az)" in build_src
     assert "deferred procedural geometry" not in build_src
-    assert "pp=sem_pp" in capture_src and "pp=depth_pp" in capture_src
+    assert "pp=sem_pp" in capture_src and "SCS_SCENE_DEPTH" in capture_src
+    assert "SCS_SCENE_COLOR_HDR" in capture_src
     assert "export_render_target" in capture_src and "_capture_twice" in capture_src
-    assert "os.replace(tmp, ep / \"meta.json\")" in capture_src
+    assert 'os.replace(tmp, ep / "raw_frames.json")' in capture_src
 
 
 def test_ue5_prism_and_heightfield_obj_normals_and_coords(world_pkg, tmp_path):
@@ -117,3 +120,116 @@ def test_normal_green_channel_strategy(world_pkg):
     s = choose_strategy(w, {"asset_records": records})
     flips = {a["asset_id"]: a["normal_green_flip"] for a in s["assets"]}
     assert flips == {"gl": True, "dx": False}
+
+
+def _write_zip_exr_rgba32f(path, channels_dict: dict[str, np.ndarray]):
+    """Write a UE5-compatible ZIP (compression=3, 16-line blocks) OpenEXR float32 file."""
+    import struct, zlib
+    names = sorted(channels_dict.keys())
+    h, w = next(iter(channels_dict.values())).shape
+
+    def attr(name: str, typ: str, data: bytes) -> bytes:
+        return name.encode() + b"\0" + typ.encode() + b"\0" + struct.pack("<I", len(data)) + data
+
+    chlist = b"".join(n.encode() + b"\0" + struct.pack("<iB3xii", 2, 0, 1, 1) for n in names) + b"\0"
+    header = struct.pack("<II", 20000630, 2)
+    header += attr("channels", "chlist", chlist)
+    header += attr("compression", "compression", bytes([3]))  # ZIP (16 scanlines)
+    header += attr("dataWindow", "box2i", struct.pack("<4i", 0, 0, w - 1, h - 1))
+    header += attr("lineOrder", "lineOrder", b"\0") + b"\0"
+
+    nblocks = (h + 15) // 16
+    table_pos = len(header) + nblocks * 8
+    offsets, chunks, pos = [], [], table_pos
+    for by in range(0, h, 16):
+        y1 = min(h, by + 16)
+        raw_parts = []
+        for y in range(by, y1):
+            for n in names:
+                raw_parts.append(channels_dict[n][y].astype("<f4").tobytes())
+        raw = np.frombuffer(b"".join(raw_parts), dtype=np.uint8)
+        # Forward EXR ZIP de-interleave -> predictor encoding
+        half = (len(raw) + 1) // 2
+        inter = np.empty_like(raw)
+        inter[:half] = raw[0::2]
+        inter[half:] = raw[1::2]
+        pred = inter.astype(np.int32)
+        pred[1:] = (pred[1:] - pred[:-1] + 128) & 0xFF
+        comp = zlib.compress(pred.astype(np.uint8).tobytes())
+        offsets.append(pos)
+        chunks.append(struct.pack("<iI", by, len(comp)) + comp)
+        pos += 8 + len(comp)
+    path.write_bytes(header + struct.pack(f"<{nblocks}Q", *offsets) + b"".join(chunks))
+
+
+def test_ue5_finalize_episode_and_zip_exr_decoding(tmp_path):
+    from PIL import Image
+    from argus.adapters.ue5.finalize import finalize_ue5_episode
+    from argus.datasets.exr import read_exr_float32
+
+    raw_ep = tmp_path / "raw_ep"
+    (raw_ep / "raw").mkdir(parents=True)
+    h, w = 20, 16  # > 16 rows exercises multi-block ZIP EXR decoding
+
+    rgb = np.full((h, w, 4), [120, 140, 160, 255], dtype=np.uint8)
+    Image.fromarray(rgb).save(raw_ep / "raw" / "rgb_0000.png")
+
+    sem = np.full((h, w, 4), [5, 5, 5, 255], dtype=np.uint8)
+    sem[0, :] = [0, 0, 0, 255]
+    Image.fromarray(sem).save(raw_ep / "raw" / "sem_0000.png")
+
+    # Test exact round-trip of IDs including those that previously suffered GBuffer sRGB ±1 collisions.
+    test_ids = [0, 1, 369, 375, 378, 381, 389, 391, 65534]
+    id_grid = np.zeros((h, w), dtype=np.uint32)
+    for k, iid in enumerate(test_ids):
+        id_grid[1 + k, :] = iid
+    r_ch = ((id_grid & 255).astype(np.float32)) / 255.0
+    g_ch = (((id_grid >> 8) & 255).astype(np.float32)) / 255.0
+    b_ch = (((id_grid >> 16) & 255).astype(np.float32)) / 255.0
+    _write_zip_exr_rgba32f(raw_ep / "raw" / "inst_0000.exr", {"R": r_ch, "G": g_ch, "B": b_ch, "A": np.ones((h, w), np.float32)})
+
+    d_cm = np.full((h, w), 4800.0, dtype=np.float32)
+    d_cm[0, :] = 500000.0  # sky -> NaN
+    d_cm[1, :] = 250.0     # 2.5 m
+    _write_zip_exr_rgba32f(raw_ep / "raw" / "depth_0000.exr", {"R": d_cm})
+
+    manifest = {
+        "episode_meta": {
+            "schema_version": "argus_episode/1.0",
+            "world_hash": "deadbeef",
+            "world_id": "test_world",
+            "seed": 1,
+            "sensors": {},
+            "depth": {"format": "exr_float32", "semantics": "z_buffer_meters", "invalid": "nan", "sky": "nan"},
+            "streams": ["rgb", "semantic", "instance", "depth"],
+        },
+        "frames": [{
+            "frame_idx": 0,
+            "t": [0.0, 0.0, 2.0],
+            "r_quat": [1.0, 0.0, 0.0, 0.0],
+            "sensor_id": "cam",
+            "meta": {},
+            "raw_files": {
+                "rgb": "raw/rgb_0000.png",
+                "semantic": "raw/sem_0000.png",
+                "instance": "raw/inst_0000.exr",
+                "depth": "raw/depth_0000.exr",
+            },
+        }],
+    }
+    (raw_ep / "raw_frames.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    out = finalize_ue5_episode(raw_ep, tmp_path / "final_ep")
+    assert (out / "meta.json").is_file() and (out / "frames.jsonl").is_file()
+    out_rgb = np.array(Image.open(out / "rgb" / "frame_0000.png"))
+    assert out_rgb.shape == (h, w, 3) and out_rgb.dtype == np.uint8
+    out_sem = np.array(Image.open(out / "semantic" / "frame_0000.png"))
+    assert out_sem.shape == (h, w) and out_sem[0, 0] == 0 and out_sem[2, 0] == 5
+    out_inst = np.array(Image.open(out / "instance" / "frame_0000.png"))
+    assert out_inst.shape == (h, w) and out_inst.dtype == np.int32 or out_inst.dtype == np.uint16
+    for k, iid in enumerate(test_ids):
+        assert int(out_inst[1 + k, 0]) == iid
+    out_d = read_exr_float32(out / "depth" / "frame_0000.exr")
+    assert np.all(np.isnan(out_d[0, :]))
+    assert np.allclose(out_d[1, :], 2.5, atol=1e-4)
+    assert np.allclose(out_d[2:, :], 48.0, atol=1e-4)
