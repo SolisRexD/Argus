@@ -114,7 +114,10 @@ class HeightfieldGeom(StrictModel):
 
 class MeshGeom(StrictModel):
     kind: Literal["mesh"] = "mesh"
-    file: str
+    file: str                                 # attachments/*.obj (RH Z-up metres, v + vn + f)
+    bounds_min: Vec3 | None = None            # optional cached local AABB min
+    bounds_max: Vec3 | None = None            # optional cached local AABB max
+    footprint: list[Vec2] | None = None       # optional 2D local XY polygon for fast spatial queries
 
 
 class AssetGeom(StrictModel):

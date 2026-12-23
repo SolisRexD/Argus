@@ -79,7 +79,7 @@ def run_qa(world_dir, dataset_dir) -> dict:
         # (raised grass islands legitimately differ from the bare heightfield)
         from shapely import transform as shp_transform
         from rasterio.features import rasterize as _rast
-        from ..ir.geometry import node_footprint, node_z_range
+        from ..ir.geometry import mesh_world_vertices, node_footprint, node_z_range, rasterize_mesh_top_z
         m2 = gr.map_frame_matrix()[:2, :2]
         ox_, oy_ = gr.origin_utm
 
@@ -88,10 +88,22 @@ def run_qa(world_dir, dataset_dir) -> dict:
             out[:, 0] += ox_; out[:, 1] += oy_
             return out
 
+        xs_utm_q = tf.c + (np.arange(W) + 0.5) * tf.a
+        ys_utm_q = tf.f + (np.arange(H) + 0.5) * tf.e
         coverage = np.zeros((H, W), bool)
         road_expected = np.full((H, W), np.nan, dtype=np.float32)
         for n in world.nodes:
             if n.geometry is None or n.geometry.kind == "heightfield" or n.semantic is None:
+                continue
+            if n.geometry.kind == "mesh":
+                verts, faces = mesh_world_vertices(world, n, world_dir)
+                v_utm = verts.copy()
+                v_utm[:, :2] = _to_utm(verts[:, :2])
+                z_top = rasterize_mesh_top_z(v_utm, faces, xs_utm_q, ys_utm_q)
+                rmask = np.isfinite(z_top)
+                coverage |= rmask
+                if n.semantic.cls == "road":
+                    road_expected[rmask] = z_top[rmask]
                 continue
             fp = node_footprint(world, n)
             if fp is None or fp.is_empty:

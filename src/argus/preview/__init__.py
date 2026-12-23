@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 
 from ..ir.core import WorldSpec
-from ..ir.geometry import effective_geometry, lane_boundaries, node_footprint, node_z_range
+from ..ir.geometry import (chain_scale, effective_geometry, lane_boundaries, mesh_world_vertices,
+                           node_footprint, node_z_range)
 from ..utils import atomic_write
 
 STATIC = Path(__file__).parent / "static"
@@ -32,10 +33,25 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
         t, q = world.world_pose(n)
         if g.kind == "heightfield":
             h = np.load(world_dir / g.file)
-            heightfield = {"data": [round(float(v), 3) for v in h.ravel()],
+            # PlaneGeometry vertices run north->south; flip row order so terrain matches ENU (+Y north).
+            heightfield = {"data": [round(float(v), 3) for v in h[::-1].ravel()],
                            "rows": g.rows, "cols": g.cols, "size": list(g.size), "t": t.tolist()}
             fp = node_footprint(world, n)
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])
+            continue
+        if g.kind == "mesh":
+            verts, faces = mesh_world_vertices(world, n, world_dir)
+            geom = {
+                "shape": "mesh",
+                "verts": [round(float(v), 3) for v in verts.ravel()],
+                "faces": [int(i) for i in faces.ravel()],
+            }
+            nodes.append({"id": n.id, "cls": n.semantic.cls if n.semantic else "prop",
+                          "tags": list(n.tags or []), "t": [0.0, 0.0, 0.0], "q": [1.0, 0.0, 0.0, 0.0],
+                          "s": [1.0, 1.0, 1.0], "geom": geom})
+            if len(verts):
+                xs += [float(verts[:, 0].min()), float(verts[:, 0].max())]
+                ys += [float(verts[:, 1].min()), float(verts[:, 1].max())]
             continue
         g = effective_geometry(world, n)
         if g is None or g.kind != "primitive":
@@ -48,8 +64,9 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
         else:
             geom.update(polygon=[list(p) for p in g.polygon],
                         holes=[[list(p) for p in h] for h in g.holes], height=g.height)
+        sc = chain_scale(world, n).tolist()
         nodes.append({"id": n.id, "cls": n.semantic.cls if n.semantic else "prop",
-                      "t": t.tolist(), "q": q.tolist(), "s": list(n.transform.s), "geom": geom})
+                      "tags": list(n.tags or []), "t": t.tolist(), "q": q.tolist(), "s": sc, "geom": geom})
         fp = node_footprint(world, n)
         if fp is not None:
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])

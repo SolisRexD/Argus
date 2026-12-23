@@ -134,6 +134,15 @@ class UE5Adapter(EngineAdapter):
             stats = export_prism_obj(g.polygon, g.holes, g.height, t, q, sc,
                                      mesh_dir / f"{safe_name(node.id)}.obj")
             rec.update(mesh_file=rel, mesh_baked_world=True, mesh_stats=stats)
+        elif g.kind == "mesh":
+            from ...ir.geometry import mesh_world_vertices, write_obj_mesh
+            verts_m, faces = mesh_world_vertices(world, node, world_dir)
+            rel = f"meshes/{safe_name(node.id)}.obj"
+            # Export RH Z-up cm OBJ so UE 5.8 InterchangeOBJTranslator converts to UE5 LH-cm.
+            atomic_write(mesh_dir / f"{safe_name(node.id)}.obj",
+                         write_obj_mesh(verts_m * 100.0, faces, header=f"# Argus UE5 MeshGeom {node.id} (RH Z-up cm)"))
+            rec.update(mesh_file=rel, mesh_baked_world=True,
+                       mesh_stats={"vertices": int(len(verts_m)), "triangles": int(len(faces))})
         return rec
 
     def _materials_manifest(self, world, records: dict) -> list[dict]:

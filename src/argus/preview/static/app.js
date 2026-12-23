@@ -37,47 +37,98 @@ controls.update();
 
 const groups = { world: new THREE.Group(), lanes: new THREE.Group(), arrows: new THREE.Group(), obstacles: new THREE.Group() };
 Object.values(groups).forEach(g => root.add(g));
-const semanticMats = [], neutralMats = [];
+const NATURAL_COLORS = {
+  road: [54, 57, 64],
+  sidewalk: [184, 180, 172],
+  curb_border: [152, 148, 140],
+  road_marking: [240, 240, 236],
+  crosswalk: [238, 238, 234],
+  grass: [94, 142, 78],
+  terrain: [110, 142, 86],
+  building: [194, 182, 166],
+  tree: [48, 108, 52],
+  bush: [62, 124, 58],
+  vegetation: [56, 118, 54],
+  obstacle: [218, 104, 42],
+  traffic_sign: [228, 190, 42],
+  vehicle: [48, 102, 186],
+  water: [48, 122, 168],
+  prop: [148, 144, 138],
+};
 
-function mat(cls) {
-  const c = onto[cls] ? onto[cls].color : [200, 200, 200];
-  const sm = new THREE.MeshLambertMaterial({ color: new THREE.Color(c[0] / 255, c[1] / 255, c[2] / 255) });
-  const nm = new THREE.MeshLambertMaterial({ color: 0x9aa0a6 });
-  semanticMats.push(sm); neutralMats.push(nm);
-  return sm;
+function makeMatSet(cls, tags = []) {
+  const sc = onto[cls] ? onto[cls].color : [200, 200, 200];
+  let nc = NATURAL_COLORS[cls] || sc;
+  if (tags.includes('speed_bump')) nc = [235, 186, 26];
+  else if (tags.includes('pothole')) nc = [26, 24, 24];
+  else if (tags.includes('water') || tags.includes('pond')) nc = NATURAL_COLORS.water;
+  const nat = new THREE.MeshLambertMaterial({ color: new THREE.Color(nc[0] / 255, nc[1] / 255, nc[2] / 255), side: THREE.DoubleSide });
+  const sem = new THREE.MeshLambertMaterial({ color: new THREE.Color(sc[0] / 255, sc[1] / 255, sc[2] / 255), side: THREE.DoubleSide });
+  const neu = new THREE.MeshLambertMaterial({ color: 0x9aa0a6, side: THREE.DoubleSide });
+  return { nat, sem, neu };
 }
-function place(mesh, n) {
+function place(mesh, n, mats) {
   mesh.position.set(...n.t);
   if (n.s) mesh.scale.set(...n.s);
   const q = n.q; // wxyz
   mesh.quaternion.set(q[1], q[2], q[3], q[0]);
   mesh.userData.cls = n.cls;
+  if (mats) {
+    mesh.traverse(o => { if (o.isMesh) o.userData.matSet = mats; });
+  }
   groups.world.add(mesh);
 }
 for (const n of P.nodes) {
   const g = n.geom;
+  const mats = makeMatSet(n.cls, n.tags || []);
   if (g.shape === 'box') {
-    place(new THREE.Mesh(new THREE.BoxGeometry(...g.size), mat(n.cls)), n);
+    place(new THREE.Mesh(new THREE.BoxGeometry(...g.size), mats.nat), n, mats);
   } else if (g.shape === 'cylinder') {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(g.radius, g.radius, g.height, 24), mat(n.cls));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(g.radius, g.radius, g.height, 24), mats.nat);
     m.rotation.x = Math.PI / 2; // three cylinder axis Y -> local Z
     const holder = new THREE.Group(); holder.add(m);
-    place(holder, n);
+    place(holder, n, mats);
   } else if (g.shape === 'prism') {
     const shape = new THREE.Shape(g.polygon.map(p => new THREE.Vector2(p[0], p[1])));
     for (const h of (g.holes || [])) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p[0], p[1]))));
     const geo = new THREE.ExtrudeGeometry(shape, { depth: g.height, bevelEnabled: false });
-    place(new THREE.Mesh(geo, mat(n.cls)), n);
+    place(new THREE.Mesh(geo, mats.nat), n, mats);
+  } else if (g.shape === 'mesh') {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(g.verts, 3));
+    geo.setIndex(g.faces);
+    geo.computeVertexNormals();
+    place(new THREE.Mesh(geo, mats.nat), n, mats);
   }
 }
+let terrainMinZ = 0;
 if (P.heightfield) {
   const hf = P.heightfield;
   const geo = new THREE.PlaneGeometry(hf.size[0], hf.size[1], hf.cols - 1, hf.rows - 1);
   const pos = geo.attributes.position;
-  for (let i = 0; i < hf.data.length; i++) pos.setZ(i, hf.data[i]);
+  let zmin = Infinity, zmax = -Infinity;
+  for (let i = 0; i < hf.data.length; i++) {
+    const z = hf.data[i];
+    pos.setZ(i, z);
+    if (z < zmin) zmin = z;
+    if (z > zmax) zmax = z;
+  }
+  terrainMinZ = isFinite(zmin) ? zmin : 0;
   geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, mat('grass'));
-  place(m, { t: hf.t, q: [1, 0, 0, 0], cls: 'grass' });
+  // Subtle elevation tinting in natural mode so hills, ridges, and basins pop clearly.
+  const cols = new Float32Array(hf.data.length * 3);
+  const dz = Math.max(zmax - zmin, 0.5);
+  for (let i = 0; i < hf.data.length; i++) {
+    const u = Math.max(0, Math.min(1, (hf.data[i] - zmin) / dz));
+    cols[i * 3 + 0] = 0.28 + 0.24 * u;
+    cols[i * 3 + 1] = 0.48 + 0.14 * (1 - Math.abs(u - 0.45));
+    cols[i * 3 + 2] = 0.24 + 0.08 * u;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const hfNat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const hfMats = { nat: hfNat, sem: makeMatSet('grass').sem, neu: makeMatSet('grass').neu };
+  const m = new THREE.Mesh(geo, hfNat);
+  place(m, { t: hf.t, q: [1, 0, 0, 0], cls: 'grass' }, hfMats);
 }
 // lane overlays
 const leftMat = new THREE.LineBasicMaterial({ color: 0xffd24a });
@@ -109,7 +160,7 @@ for (const o of P.obstacles) {
 }
 if (P.trajectory) line(P.trajectory, new THREE.LineBasicMaterial({ color: 0x7CFC00 }), groups.world, 0.4);
 const grid = new THREE.GridHelper(span * 1.2, 24, 0x333a44, 0x232830);
-grid.position.y = -0.35;
+grid.position.y = Math.min(0, terrainMinZ) - 0.5;
 scene.add(grid); // three XZ plane == ENU ground plane
 
 // UI
@@ -151,14 +202,11 @@ if (P.indoor) {
   toggle('Ceilings', ceilGroup, false);
 }
 const semLabel = document.createElement('label');
-const semCb = document.createElement('input'); semCb.type = 'checkbox'; semCb.checked = true;
+const semCb = document.createElement('input'); semCb.type = 'checkbox'; semCb.checked = false;
 semCb.onchange = () => {
-  groups.world.traverse(o => { if (o.isMesh && o.userData.matPair) o.material = semCb.checked ? o.userData.matPair[0] : o.userData.matPair[1]; });
+  groups.world.traverse(o => { if (o.isMesh && o.userData.matSet) o.material = semCb.checked ? o.userData.matSet.sem : o.userData.matSet.nat; });
 };
 semLabel.append(semCb, 'Semantic colors'); ui.appendChild(semLabel);
-// store material pairs
-let mi = 0;
-groups.world.traverse(o => { if (o.isMesh && o.material && semanticMats.includes(o.material)) { o.userData.matPair = [o.material, neutralMats[semanticMats.indexOf(o.material)]]; } });
 const viewBtn = document.createElement('button');
 let top = false;
 viewBtn.textContent = 'Switch to top 2D view';

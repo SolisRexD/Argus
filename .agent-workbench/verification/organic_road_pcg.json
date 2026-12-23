@@ -1,0 +1,89 @@
+{
+  "timestamp": "2026-12-23T21:11:00+08:00",
+  "scope": "Universal MeshGeom full-stack + terrain-coupled 3D spline road PCG kernel (spline_road.py) + organic_road generator (campus_network & mountain_serpentine)",
+  "pytest": {
+    "total_passed": 120,
+    "new_tests": [
+      "tests/test_organic_road.py::test_topography_and_spline_road_kernel",
+      "tests/test_organic_road.py::test_organic_campus_and_mountain_presets_full_pipeline"
+    ],
+    "regressions": 0
+  },
+  "worlds": {
+    "organic_campus_hills": {
+      "config": "configs/generators/organic_campus_hills.yaml",
+      "seed": 404,
+      "topology_mode": "campus_network",
+      "nodes": 539,
+      "lanes": 60,
+      "validate": {
+        "passed": true,
+        "terrain_max_slope": 1.184,
+        "gate1_worst_intrusion_m": 0.0,
+        "gate4_components": 1,
+        "georef_roundtrip_m": 2.6e-8
+      },
+      "qa_passed": true,
+      "wsl2_lanelet2": {
+        "lanes": 60,
+        "following_edges": 72,
+        "areas": 20,
+        "patrol_routed": "4/4"
+      },
+      "wsl2_gazebo_harmonic_8_15": {
+        "status": "PASS",
+        "rover_model": "product1_rover",
+        "steps": 200,
+        "errors": 0,
+        "wall_s": 4
+      },
+      "rover_display": {
+        "webp_tiles": 14,
+        "wgs84_roundtrip_m": 0.0,
+        "patrol_routes": 4
+      },
+      "offline_preview_webgl": {
+        "console_errors": 0,
+        "page_errors": 0,
+        "host_verified_screenshot": "C:/Users/16585/.gemini/antigravity/brain/eac9e6cb-9bbc-43a2-aafc-c22d3ecffe75/browser_evidence/3d350204-19b9-4d0b-905f-4aad10ff5c57/final_step_28.png"
+      }
+    },
+    "organic_mountain_pass": {
+      "config": "configs/generators/organic_mountain_pass.yaml",
+      "seed": 505,
+      "topology_mode": "mountain_serpentine",
+      "nodes": 452,
+      "lanes": 34,
+      "validate": {
+        "passed": true,
+        "terrain_max_slope": 0.793,
+        "gate1_worst_intrusion_m": 0.0,
+        "gate4_components": 1,
+        "georef_roundtrip_m": 2.6e-8
+      },
+      "qa_passed": true,
+      "wsl2_lanelet2": {
+        "lanes": 34,
+        "following_edges": 40,
+        "areas": 14,
+        "patrol_routed": "4/4"
+      },
+      "wsl2_gazebo_harmonic_8_15": {
+        "status": "PASS",
+        "rover_model": "product1_rover",
+        "steps": 200,
+        "errors": 0,
+        "wall_s": 4
+      },
+      "rover_display": {
+        "webp_tiles": 14,
+        "wgs84_roundtrip_m": 0.0,
+        "patrol_routes": 4
+      },
+      "offline_preview_webgl": {
+        "console_errors": 0,
+        "page_errors": 0
+      }
+    }
+  }
+}

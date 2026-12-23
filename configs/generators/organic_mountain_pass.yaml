@@ -1,0 +1,24 @@
+# Winding mountain serpentine pass (ridge climb + S-curves + banked turns + narrow shortcut + rough surface)
+topology_mode: mountain_serpentine
+scale_m: 100.0
+lane_width_main: 3.3
+lane_width_branch: 2.7
+lane_width_narrow: 2.30
+speed_limit_mps: 6.5
+terrain_amp: 6.2
+terrain_wavelength_m: 125.0
+terrain_slope_xy: [0.025, 0.015]
+terrain_margin: 24.0
+max_grade: 0.095
+max_banking_deg: 4.5
+shoulder_m: 12.0
+carve_m: 0.08
+speed_humps: 3
+potholes: 6
+washboard: 3
+pinch_zones: 3
+has_pond: false
+trees_spacing_m: 11.0
+buildings_count: 4
+obstacles_count: 10
+georef: nwpu_changan

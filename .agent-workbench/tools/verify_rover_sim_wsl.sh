@@ -3,15 +3,19 @@ set -eo pipefail
 source /opt/ros/jazzy/setup.bash
 set -u
 
-MAPS=("rover_campus_grid" "rover_narrow_roundabout" "rover_terrain_traversability")
+if [ "$#" -gt 0 ]; then
+  MAPS=("$@")
+else
+  MAPS=("rover_campus_grid" "rover_narrow_roundabout" "rover_terrain_traversability" "organic_campus_hills" "organic_mountain_pass")
+fi
 ROVER_MODELS="/mnt/c/Users/16585/.gemini/antigravity/brain/c2c568cb-cae5-403a-8ac4-dce641fa11a2/scratch/sim_m2"
 
 echo "=== 1. WSL2 Lanelet2 RoutingGraph Verification ==="
-python3 - << 'PY'
-import json, pathlib, yaml
+python3 - "${MAPS[@]}" << 'PY'
+import json, pathlib, sys, yaml
 import lanelet2
 
-for name in ("rover_campus_grid", "rover_narrow_roundabout", "rover_terrain_traversability"):
+for name in sys.argv[1:]:
     ds = pathlib.Path(f"/mnt/e/Argus/datasets/{name}")
     orig = yaml.safe_load((ds / "map_projector_info.yaml").read_text())["map_origin"]
     proj = lanelet2.projection.UtmProjector(

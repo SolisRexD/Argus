@@ -49,3 +49,8 @@
     - `lanelet2.py` 新增拓扑 Union-Find 端点焊缝；`urban.py` 修正 C1 相切贝塞尔转弯与转弯禁区避让；`road.py` 补齐环岛 30° 环口连接段（360° 全闭环）并支持 3D 纵坡、物理减速带与 11 cm 凹陷坑洞；
     - 新增 `rover_display.py`（WGS84 北向重投影 + 512×512 `.webp` 瓦片金字塔 + `display_map.json` + `map_manifest.json`）与 `rover_anchors.py`（`product1` 1:1 CAD 车宽审计、入站出生点、多车道巡逻路线、动态实体/干扰锚点）；
   - 产出 3 类扩展测试地图（`rover_campus_grid` / `rover_narrow_roundabout` / `rover_terrain_traversability`），全部通过 `validate` + 独立 QA（Hausdorff ≤ `0.00006 m`）+ WSL2 `ros-jazzy-lanelet2` `RoutingGraph`（3 张图巡逻路线全部 `4/4` 连通）+ WSL2 Gazebo 8.15 挂载 1:1 `product1_rover` 200 步 DART 冒烟（0 错，3–4 s）+ `RoverControl` 坐标往返（≤ `0.1 mm`）。
+
+- 2026-12-23（追加13）：**通用地形耦合 3D 样条路网内核与 `MeshGeom` 全栈落地完成**：
+  - `MeshGeom` 全栈闭环：IR（`bounds_min/max` + `footprint`）+ `ir/io.py` 文本附件直存 + `ir/geometry.py` OBJ 读写与逐像元顶面高程栅格化 `rasterize_mesh_top_z` + `validators`（`gate1.dtm`/`gate4.curb`）+ `geotiff` DSM 精确烧录 + `qa.dsm.road` + `gazebo`/`ue5`/`preview` 全栈支持；
+  - 新增通用地形-路网耦合 PCG 内核 `src/argus/pcg/spline_road.py`（`TopographyField` 宏观起伏+山丘/盆地组合、Catmull-Rom 3D 贴地光滑、超高横坡弯道扫掠、可组合变宽窄喉/减速带/碗状坑洞/搓板路微地形修饰器、纯 NumPy 填挖方 cut-and-fill DTM 融合）及通用声明式生成器 `generators/organic_road.py`（支持 `campus_network` / `mountain_serpentine` / `loop_with_spurs`）；
+  - 产出两份声明式预设实证世界：`organic_campus_hills`（539 节点 / 60 车道 / 丘陵+水塘+非正交环路+S弯主轴+2.30 m 窄巷）与 `organic_mountain_pass`（452 节点 / 34 车道 / 9.5% 爬坡+4.5° 超高弯+盘山窄道捷径），双图全部通过四项道路硬门禁、`argus qa`、WSL2 `ros-jazzy-lanelet2` `RoutingGraph`（4/4 连通）、WSL2 Gazebo 8.15 挂载 1:1 `product1_rover` 200 步 DART 冒烟（各 4 s，0 错）、`RoverControl` 瓦片金字塔（14 瓦片，0.0 m 往返误差）与 Three.js 离线 3D 预览台（`worlds/index.html` 全部 12 场景已刷新自然配色并修复高度场 Y 轴与谷底网格高度，WebGL 0 报错）；全量 120 项 pytest 绿，证据见 `verification/organic_road_pcg.json`。

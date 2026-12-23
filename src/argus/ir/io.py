@@ -17,14 +17,17 @@ def content_hash(world: WorldSpec) -> str:
     return fingerprint(world.model_dump(mode="json", by_alias=True))
 
 
-def save_world(world: WorldSpec, world_dir, attachments: dict[str, np.ndarray] | None = None,
+def save_world(world: WorldSpec, world_dir, attachments: dict[str, np.ndarray | str | bytes] | None = None,
                provenance: dict | None = None) -> Path:
     world_dir = Path(world_dir)
     (world_dir / "attachments").mkdir(parents=True, exist_ok=True)
-    for name, arr in (attachments or {}).items():
-        buf = _io.BytesIO()
-        np.save(buf, np.asarray(arr, dtype=np.float32), allow_pickle=False)
-        atomic_write(world_dir / name, buf.getvalue())
+    for name, payload in (attachments or {}).items():
+        if isinstance(payload, (str, bytes)):
+            atomic_write(world_dir / name, payload)
+        else:
+            buf = _io.BytesIO()
+            np.save(buf, np.asarray(payload, dtype=np.float32), allow_pickle=False)
+            atomic_write(world_dir / name, buf.getvalue())
     atomic_write(world_dir / "world_spec.json",
                  json.dumps(world.model_dump(mode="json", by_alias=True), ensure_ascii=False,
                             indent=2, allow_nan=False))

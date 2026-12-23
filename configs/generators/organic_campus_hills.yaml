@@ -1,0 +1,24 @@
+# Organic hilly campus/park road network (non-orthogonal loop + S-bends + narrow alley + hills + pond)
+topology_mode: campus_network
+scale_m: 95.0
+lane_width_main: 3.4
+lane_width_branch: 2.75
+lane_width_narrow: 2.30
+speed_limit_mps: 7.5
+terrain_amp: 4.5
+terrain_wavelength_m: 115.0
+terrain_slope_xy: [0.015, -0.012]
+terrain_margin: 22.0
+max_grade: 0.08
+max_banking_deg: 3.5
+shoulder_m: 11.0
+carve_m: 0.08
+speed_humps: 4
+potholes: 5
+washboard: 2
+pinch_zones: 2
+has_pond: true
+trees_spacing_m: 13.0
+buildings_count: 10
+obstacles_count: 8
+georef: nwpu_changan

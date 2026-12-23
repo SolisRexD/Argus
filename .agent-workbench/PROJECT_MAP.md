@@ -79,3 +79,7 @@ E:\Argus
   - `adapters/gazebo.py`：`--profile rover_sim`（`AssetGeom` 支持、单 `static_world` DART 优化、双档 `*_product1_{kinematic,lidar}.sdf` + `rover_sim_bundle.json`）；
   - `datasets/exporters/rover_display.py` & `rover_anchors.py`：`RoverControl` 云端 `display_map.json` + 512px `.webp` 瓦片金字塔 + `map_manifest.json` + `sim_scenario_anchors.json`（1:1 `product1` CAD 审计、出生点、巡逻路线、动态实体/地形干扰锚点）；
   - `configs/generators/rover_{campus_grid,narrow_roundabout,terrain_traversability}.yaml`：三类扩展测试地图预设；`.agent-workbench/tools/verify_rover_sim_wsl.sh`：WSL2 Lanelet2 + Gazebo 8.15 一键实证脚本。
+- **通用地形耦合 3D 样条路网与 `MeshGeom` 全栈（2026-12-23）**：
+  - `src/argus/pcg/spline_road.py`：领域无关 `TopographyField`、Catmull-Rom 3D 贴地光滑、超高弯道扫掠、表面微地形/窄喉修饰器与填挖方 cut-and-fill DTM 融合内核；
+  - `src/argus/generators/organic_road.py` + `configs/generators/organic_{campus_hills,mountain_pass}.yaml`：通用有机路网生成器（`campus_network` / `mountain_serpentine` / `loop_with_spurs`）及两套声明式预设；
+  - `MeshGeom` 全栈贯通 `ir/{core,io,geometry}`、`validators`、`datasets/exporters/geotiff`、`qa`、`adapters/{gazebo,ue5}` 与 `preview`（自然默认配色 + 高度场 Y 翻转修复 + 谷底网格自适应），由 `tests/test_organic_road.py` 锁死。

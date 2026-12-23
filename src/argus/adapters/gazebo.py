@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from ..ir.georef import GeoRef
-from ..ir.geometry import chain_scale, effective_geometry, heightfield_grid
+from ..ir.geometry import chain_scale, effective_geometry, heightfield_grid, mesh_world_vertices, write_obj_mesh
 from ..utils import atomic_write, quat_from_yaw, quat_mul, quat_to_matrix
 from .base import Capabilities, EngineAdapter, negotiate
 
@@ -119,6 +119,7 @@ class GazeboAdapter(EngineAdapter):
         links_template: list[tuple[str, str, str, str | None, float, tuple[float, float, float, float]]] = []
         terrain_obj_text: str | None = None
         terrain_obj_rover_text: str | None = None
+        mesh_objs: dict[str, str] = {}
         for n in world.nodes:
             g = effective_geometry(world, n)
             if g is None:
@@ -143,6 +144,14 @@ class GazeboAdapter(EngineAdapter):
                 geom = ("<geometry><mesh><uri>model://{MODEL}/meshes/terrain.obj</uri>"
                         "<scale>1 1 1</scale></mesh></geometry>")
                 links_template.append((n.id, "0 0 0 0 0 0", geom, geom, n.physics.friction if n.physics else 0.9, rgba))
+            elif g.kind == "mesh":
+                verts_enu, faces = mesh_world_vertices(world, n, world_dir)
+                verts_map = (m3 @ verts_enu.T).T
+                fname = f"{_slug(n.id)}.obj"
+                mesh_objs[fname] = write_obj_mesh(verts_map, faces, header=f"# Argus Gazebo mesh {n.id} (map frame)")
+                geom = f"<geometry><mesh><uri>model://{{MODEL}}/meshes/{fname}</uri><scale>1 1 1</scale></mesh></geometry>"
+                links_template.append((n.id, "0 0 0 0 0 0", geom, None if visual_only else geom,
+                                       n.physics.friction if n.physics else 0.85, rgba))
             elif g.kind == "primitive" and g.shape == "box":
                 sx, sy, sz = g.size[0] * s[0], g.size[1] * s[1], g.size[2] * s[2]
                 geom = f"<geometry><box><size>{sx:.4f} {sy:.4f} {sz:.4f}</size></box></geometry>"
@@ -175,6 +184,8 @@ class GazeboAdapter(EngineAdapter):
             t_obj = terrain_obj_rover_text if consolidated else terrain_obj_text
             if t_obj is not None:
                 atomic_write(target_dir / "meshes" / "terrain.obj", t_obj)
+            for fname, obj_txt in mesh_objs.items():
+                atomic_write(target_dir / "meshes" / fname, obj_txt)
             if consolidated:
                 # Single static link for high-RTF DART physics; omit static placeholder 'ego' box
                 # because the dynamic 1:1 product1_rover model is spawned separately.

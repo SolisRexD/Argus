@@ -51,6 +51,9 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
         if g.kind == "heightfield":
             if not (world_dir / g.file).is_file():
                 out.append(Finding("geom.heightfield", "error", f"{n.id}: missing {g.file}"))
+        if g.kind == "mesh":
+            if not (world_dir / g.file).is_file():
+                out.append(Finding("geom.mesh", "error", f"{n.id}: missing {g.file}"))
     hf_nodes = [n for n in world.nodes if n.geometry is not None and n.geometry.kind == "heightfield"]
     if hf_nodes:
         h, xmin, ymin, dx, dy = heightfield_grid(world, hf_nodes[0], world_dir)
@@ -73,20 +76,31 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
     if hf_nodes:
         from rasterio.features import rasterize
         from rasterio.transform import from_origin
+        from ..ir.geometry import mesh_world_vertices, rasterize_mesh_top_z
         hh, xmin, ymin, dx, dy = heightfield_grid(world, hf_nodes[0], world_dir)
         rows, cols = hh.shape
+        xs_hf = xmin + np.arange(cols) * dx
+        ys_hf = ymin + np.arange(rows) * dy
         tf = from_origin(xmin, ymin + (rows - 1) * dy, dx, dy)
         worst = 0.0
         for n in world.nodes:
             if n.semantic is None or n.semantic.cls not in PAVED_CLASSES or n.id == hf_nodes[0].id:
                 continue
-            fp, zr = footprints[n.id], zranges[n.id]
-            if fp is None or zr is None or fp.is_empty:
-                continue
-            mask = rasterize([(fp, 1)], out_shape=(rows, cols), transform=tf, fill=0, dtype=np.uint8)[::-1].astype(bool)
-            if not mask.any():
-                continue
-            margin = float(np.min(zr[1] - hh[mask]))
+            if n.geometry is not None and n.geometry.kind == "mesh":
+                verts, faces = mesh_world_vertices(world, n, world_dir)
+                z_top = rasterize_mesh_top_z(verts, faces, xs_hf, ys_hf)
+                mask = np.isfinite(z_top)
+                if not mask.any():
+                    continue
+                margin = float(np.min(z_top[mask] - hh[mask]))
+            else:
+                fp, zr = footprints[n.id], zranges[n.id]
+                if fp is None or zr is None or fp.is_empty:
+                    continue
+                mask = rasterize([(fp, 1)], out_shape=(rows, cols), transform=tf, fill=0, dtype=np.uint8)[::-1].astype(bool)
+                if not mask.any():
+                    continue
+                margin = float(np.min(zr[1] - hh[mask]))
             worst = max(worst, -margin)
             if margin < 0.04:
                 out.append(Finding("gate1.dtm", "error",
@@ -129,8 +143,10 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
     for cid in rn.curbs:
         n = world.node(cid)
         g = n.geometry
+        if g.kind == "mesh":
+            continue
         if g.kind != "primitive" or g.shape != "prism":
-            out.append(Finding("gate4.curb", "error", f"curb {cid}: expected prism geometry"))
+            out.append(Finding("gate4.curb", "error", f"curb {cid}: expected prism or mesh geometry"))
             continue
         outer = LineString(list(g.polygon) + [g.polygon[0]])
         if not outer.is_ring:

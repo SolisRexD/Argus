@@ -66,9 +66,27 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
         out[:, 1] += oy
         return out
 
+    from ...ir.geometry import mesh_world_vertices, rasterize_mesh_top_z
+    xs_utm = umin_x + (np.arange(W) + 0.5) * g
+    ys_utm = umax_y - (np.arange(H) + 0.5) * g
+
     nodes = [n for n in world.nodes if n.semantic is not None and n.semantic.cls in ORDER]
     nodes.sort(key=lambda n: ORDER[n.semantic.cls])
     for n in nodes:
+        if n.geometry is not None and n.geometry.kind == "mesh":
+            verts, faces = mesh_world_vertices(world, n, world_dir)
+            v_utm = verts.copy()
+            v_utm[:, :2] = to_utm(verts[:, :2])
+            z_top = rasterize_mesh_top_z(v_utm, faces, xs_utm, ys_utm)
+            mask = np.isfinite(z_top)
+            if not mask.any():
+                continue
+            sem[mask] = onto[n.semantic.cls].stencil
+            if n.semantic.cls in ("road", "sidewalk", "curb_border", "grass", "road_marking", "crosswalk"):
+                dsm[mask] = z_top[mask]
+            else:
+                dsm[mask] = np.maximum(dsm[mask], z_top[mask])
+            continue
         fp = node_footprint(world, n)
         zr = node_z_range(world, n)
         if fp is None or fp.is_empty or zr is None:

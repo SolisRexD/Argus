@@ -137,3 +137,8 @@
 2. **路口 C1 相切与环岛 360° 连续环**：`urban.py` 转弯贝塞尔改用入/出切线交点（消除 40° 出口折角并排除转弯扫掠区进入街区落位）；`road.py` 环岛补齐 4 段 30° `ring_mouth_*` 弧并修正入环相切，实现 Lanelet2 360° 全闭环路由。
 3. **Gazebo DART 高 RTF 单连杆合并**：`rover_sim` 模式下将全部静态几何合并进单个 `static_world` `<link>`（剔除静态占位 `ego`，路面标线改为 visual-only 无碰撞，地形网格步长降采样至 ≤129×129），使 828 节点 3×3 城市扩展图在 WSL2 Gazebo 8.15 + 1:1 `product1_rover` 下 200 步仅需 4 s、0 报错。
 4. **`RoverControl` 云端显示地图与 3D 路面 QA**：`rover_display.py` 严格复刻 `build_campus_tiles.py` 与 `NavigationController.resolve()` 契约（WGS84 北向重投影 + 512px `.webp` 金字塔，往返误差 `0.0001 m`）；`qa.dsm.road` 升级为对比 IR 实际路面高程，兼容纵坡/减速带/凹陷坑洞路面。
+
+## 2026-12-23 · 通用 3D 样条路网内核与 `MeshGeom` 全栈决策
+1. **地形优先 + 填挖方（Cut-and-Fill）路基融合**：`apply_cut_and_fill_dtm` 必须在铺装面下方**同时做挖方与填方**（`h_out[paved_mask] = z_paved - carve_m`），再经 `11–12 m` smoothstep 边坡肩部与自由地形 4 轮拉普拉斯松弛过渡，否则填方路堤边缘会产生 1 像素垂直悬崖触发 `terrain.slope > 150%`。
+2. **Gazebo `gz-common` `<polyline>` 脆弱性规避**：多顶点圆/椭圆棱柱（如 24 顶点 `basin_pond`）会触发 Gazebo `MeshManager.cc:732 Unable to extrude mesh. Triangulation failed`；统一用 `build_flat_polygon_mesh` 导出预三角化 `MeshGeom` 实心板，在 Gazebo / UE5 / Three.js / DSM 全栈零报错。
+3. **离线预览高度场 Y 轴与网格深度修正**：高度场数组 row 0 为南侧（`ymin`），而 Three.js `PlaneGeometry` 由北向南生成顶点，`preview/__init__.py` 对输出高度场做 `h[::-1]` 翻转以消除斜坡地形南北镜像错位；`app.js` 将辅助 `GridHelper` 降至 `min(0, terrainMinZ) - 0.5` 并采用自然写实默认配色（保留 `Semantic colors` 开关）。
