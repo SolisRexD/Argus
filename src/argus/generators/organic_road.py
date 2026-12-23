@@ -310,6 +310,7 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
     ir_nodes: list[Node] = []
     attachments: dict[str, object] = {}
     paved_meshes: list[tuple[np.ndarray, np.ndarray]] = []
+    road_meshes: list[tuple[np.ndarray, np.ndarray]] = []
     curb_ids: list[str] = []
     sidewalk_ids: list[str] = []
     obstacle_refs: list[RoadObject] = []
@@ -339,6 +340,8 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
         ))
         if cls in ("road", "sidewalk", "curb_border"):
             paved_meshes.append((verts, faces))
+        if cls == "road":
+            road_meshes.append((verts, faces))
         return nid
 
     def add_box(nid: str, cx: float, cy: float, top_z: float, sx: float, sy: float, sz: float,
@@ -557,9 +560,11 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
     ys = ymin + np.arange(n_grid) * dy
     X, Y = np.meshgrid(xs, ys)
     h_base = topo.eval(X, Y)
+    carve_eff = max(float(cfg["carve_m"]), 0.24 + max(0.0, float(cfg["max_banking_deg"]) - 3.5) * 0.08)
     h_final = apply_cut_and_fill_dtm(
         h_base, xmin, ymin, dx, dy, paved_meshes,
-        shoulder_m=float(cfg["shoulder_m"]), carve_m=float(cfg["carve_m"]),
+        shoulder_m=float(cfg["shoulder_m"]), carve_m=carve_eff,
+        road_meshes=road_meshes,
     )
     attachments["attachments/terrain.f32.npy"] = h_final
     ir_nodes.append(Node(

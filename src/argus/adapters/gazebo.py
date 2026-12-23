@@ -19,7 +19,9 @@ from pathlib import Path
 import numpy as np
 
 from ..ir.georef import GeoRef
-from ..ir.geometry import chain_scale, effective_geometry, heightfield_grid, mesh_world_vertices, write_obj_mesh
+from ..ir.geometry import (chain_scale, downsample_heightfield_carve_safe, effective_geometry,
+                           heightfield_grid, mesh_world_vertices, paved_heightfield_mask,
+                           write_obj_mesh)
 from ..utils import atomic_write, quat_from_yaw, quat_mul, quat_to_matrix
 from .base import Capabilities, EngineAdapter, negotiate
 
@@ -137,10 +139,12 @@ class GazeboAdapter(EngineAdapter):
                 h, xmin, ymin, dx, dy = heightfield_grid(world, n, world_dir)
                 terrain_obj_text = _terrain_obj(h, xmin, ymin, dx, dy, m3)
                 stride = max(1, (max(h.shape) - 1) // 128)
-                terrain_obj_rover_text = (
-                    _terrain_obj(h[::stride, ::stride], xmin, ymin, dx * stride, dy * stride, m3)
-                    if stride > 1 else terrain_obj_text
-                )
+                if stride > 1:
+                    pmask = paved_heightfield_mask(world, n, world_dir)
+                    h_rover = downsample_heightfield_carve_safe(h, stride, pmask)
+                    terrain_obj_rover_text = _terrain_obj(h_rover, xmin, ymin, dx * stride, dy * stride, m3)
+                else:
+                    terrain_obj_rover_text = terrain_obj_text
                 geom = ("<geometry><mesh><uri>model://{MODEL}/meshes/terrain.obj</uri>"
                         "<scale>1 1 1</scale></mesh></geometry>")
                 links_template.append((n.id, "0 0 0 0 0 0", geom, geom, n.physics.friction if n.physics else 0.9, rgba))

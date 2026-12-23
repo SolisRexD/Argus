@@ -8,8 +8,9 @@ from pathlib import Path
 import numpy as np
 
 from ..ir.core import WorldSpec
-from ..ir.geometry import (chain_scale, effective_geometry, lane_boundaries, mesh_world_vertices,
-                           node_footprint, node_z_range)
+from ..ir.geometry import (chain_scale, downsample_heightfield_carve_safe, effective_geometry,
+                           lane_boundaries, mesh_world_vertices, node_footprint, node_z_range,
+                           paved_heightfield_mask)
 from ..utils import atomic_write
 
 STATIC = Path(__file__).parent / "static"
@@ -34,7 +35,11 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
         if g.kind == "heightfield":
             h = np.load(world_dir / g.file)
             stride = max(1, (max(h.shape) - 1) // 256)
-            h_disp = h[::stride, ::stride] if stride > 1 else h
+            if stride > 1:
+                pmask = paved_heightfield_mask(world, n, world_dir)
+                h_disp = downsample_heightfield_carve_safe(h, stride, pmask)
+            else:
+                h_disp = h
             # PlaneGeometry vertices run north->south; flip row order so terrain matches ENU (+Y north).
             heightfield = {"data": [round(float(v), 3) for v in h_disp[::-1].ravel()],
                            "rows": int(h_disp.shape[0]), "cols": int(h_disp.shape[1]),

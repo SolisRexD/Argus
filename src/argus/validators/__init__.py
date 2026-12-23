@@ -106,25 +106,41 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
                 out.append(Finding("gate1.dtm", "error",
                                    f"{n.id}: terrain penetrates paved surface (margin {margin:.3f} m < 0.04 m)",
                                    {"node": n.id, "margin_m": margin}))
+        # Interpolated surface check along all lane boundaries & centerlines so coarse/angled
+        # terrain triangles bridging from sidewalks or hillsides cannot poke through the asphalt!
+        from ..ir.geometry import sample_heightfield
+        for l in rn.lanes:
+            L_pts, R_pts = lane_boundaries(l)
+            C_pts = np.asarray(l.centerline, float)
+            for tag, poly_pts in (("L", L_pts), ("C", C_pts), ("R", R_pts)):
+                s_pts = resample_polyline(poly_pts, 1.5)
+                zt = sample_heightfield(hh, xmin, ymin, dx, dy, s_pts[:, 0], s_pts[:, 1])
+                m_lane = float(np.min(s_pts[:, 2] - zt))
+                worst = max(worst, -m_lane)
+                if m_lane < 0.02:
+                    out.append(Finding("gate1.dtm", "error",
+                                       f"lane {l.id} ({tag}): interpolated terrain penetrates road (margin {m_lane:.3f} m < 0.02 m)",
+                                       {"lane": l.id, "edge": tag, "margin_m": m_lane}))
+                    break
         out.append(Finding("gate1.dtm", "info", f"DTM carve check done (worst intrusion {worst:.3f} m)"))
 
-    # ---- G2: lane surface + 0-3.5 m clearance ---------------------------------
+    # ---- G2: lane surface + 0-3.5 m clearance (3D lane-relative elevation!) ----
     from shapely.strtree import STRtree
     lane_ids = [l.id for l in rn.lanes]
     lane_poly_list = [lane_polygon(l) for l in rn.lanes]
+    lane_z_ranges = [(min(p[2] for p in l.centerline), max(p[2] for p in l.centerline)) for l in rn.lanes]
     lane_polys = dict(zip(lane_ids, lane_poly_list))
     lane_tree = STRtree(lane_poly_list) if lane_poly_list else None
     for n in world.nodes:
         if n.semantic is None or n.semantic.cls not in CLEARANCE_CLASSES:
             continue
         fp, zr = footprints[n.id], zranges[n.id]
-        if fp is None or zr is None:
-            continue
-        if zr[1] < CLEARANCE_Z[0] or zr[0] > CLEARANCE_Z[1]:
-            continue
-        if lane_tree is None:
+        if fp is None or zr is None or lane_tree is None:
             continue
         for idx in lane_tree.query(fp):
+            lz0, lz1 = lane_z_ranges[idx]
+            if zr[1] < lz0 + CLEARANCE_Z[0] or zr[0] > lz1 + CLEARANCE_Z[1]:
+                continue
             lp = lane_poly_list[idx]
             inter = fp.intersection(lp).area
             if inter > 1e-6:

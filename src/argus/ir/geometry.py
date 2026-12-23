@@ -255,3 +255,58 @@ def lane_boundaries(lane) -> tuple[np.ndarray, np.ndarray]:
     left[:, :2] += nor * (lane.width_m / 2)
     right[:, :2] -= nor * (lane.width_m / 2)
     return left, right
+
+
+def paved_heightfield_mask(world: WorldSpec, hf_node: Node, world_dir) -> np.ndarray:
+    """Boolean [rows, cols] mask of heightfield cells covered by paved roads/curbs/sidewalks."""
+    h, xmin, ymin, dx, dy = heightfield_grid(world, hf_node, world_dir)
+    rows, cols = h.shape
+    mask = np.zeros((rows, cols), dtype=bool)
+    xs = xmin + np.arange(cols) * dx
+    ys = ymin + np.arange(rows) * dy
+    for n in world.nodes:
+        if n.semantic is None or n.semantic.cls not in ("road", "sidewalk", "curb_border") or n.id == hf_node.id:
+            continue
+        if n.geometry is not None and n.geometry.kind == "mesh":
+            verts, faces = mesh_world_vertices(world, n, world_dir)
+            zt = rasterize_mesh_top_z(verts, faces, xs, ys)
+            mask |= np.isfinite(zt)
+        else:
+            fp = node_footprint(world, n)
+            if fp is None or fp.is_empty:
+                continue
+            b0, b1, b2, b3 = fp.bounds
+            c0 = max(0, int(np.floor((b0 - xmin) / dx)))
+            c1 = min(cols - 1, int(np.ceil((b2 - xmin) / dx)))
+            r0 = max(0, int(np.floor((b1 - ymin) / dy)))
+            r1 = min(rows - 1, int(np.ceil((b3 - ymin) / dy)))
+            if r0 <= r1 and c0 <= c1:
+                mask[r0:r1 + 1, c0:c1 + 1] = True
+    return mask
+
+
+def downsample_heightfield_carve_safe(h: np.ndarray, stride: int, paved_mask: np.ndarray | None = None) -> np.ndarray:
+    """Stride-downsample a heightfield without bridging coarse triangles over carved road channels.
+
+    Any coarse vertex whose ±(stride+1) fine neighborhood touches a paved cell takes the minimum
+    height in that neighborhood (strictly preserving Gate-1 road clearance on the coarser mesh),
+    while open hillside terrain away from roads keeps exact sampled elevation.
+    """
+    if stride <= 1:
+        return h
+    rows, cols = h.shape
+    out = h[::stride, ::stride].copy()
+    if paved_mask is None or not paved_mask.any():
+        return out
+    rad = stride + 1
+    cr_idx = np.arange(0, rows, stride)
+    cc_idx = np.arange(0, cols, stride)
+    for ir, r in enumerate(cr_idx):
+        r0, r1 = max(0, r - rad), min(rows, r + rad + 1)
+        if not paved_mask[r0:r1].any():
+            continue
+        for ic, c in enumerate(cc_idx):
+            c0, c1 = max(0, c - rad), min(cols, c + rad + 1)
+            if paved_mask[r0:r1, c0:c1].any():
+                out[ir, ic] = float(np.min(h[r0:r1, c0:c1]))
+    return out

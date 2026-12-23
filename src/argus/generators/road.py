@@ -485,7 +485,8 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
         zr = node_z_range(world_tmp, node)
         if fp is None or zr is None or fp.is_empty:
             continue
-        mask = rasterize([(fp, 1)], out_shape=(n, n), transform=grid_tf, fill=0, dtype=np.uint8)[::-1].astype(bool)
+        pad_fp = fp.buffer(res * 1.5) if node.semantic.cls == "road" else fp
+        mask = rasterize([(pad_fp, 1)], out_shape=(n, n), transform=grid_tf, fill=0, dtype=np.uint8)[::-1].astype(bool)
         h[mask] = np.minimum(h[mask], zr[1] - carve)
     b.add("terrain", HeightfieldGeom(file="attachments/terrain.f32.npy", size=(2 * E, 2 * E), rows=n, cols=n),
           "grass", material="grass", friction=0.9)

@@ -261,7 +261,7 @@ def _micro_relief_dz(s_val: float, d_val: float, total: float,
 def sweep_road_ribbon(pts_3d: np.ndarray, lane_widths: np.ndarray,
                       max_banking_deg: float = 3.5,
                       surface_mods: list[SurfaceModifier] | None = None,
-                      slab_thickness: float = 0.12) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]], list[dict]]:
+                      slab_thickness: float = 0.50) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]], list[dict]]:
     """Sweep a continuous 3D road asphalt ribbon (top + closed side skirts) from a 3D spline.
 
     Returns (verts [V,3], faces [F,3], footprint_2d_polygon, hazard_anchors).
@@ -342,7 +342,7 @@ def sweep_road_ribbon(pts_3d: np.ndarray, lane_widths: np.ndarray,
 
 
 def sweep_flank_strip(pts_3d: np.ndarray, inner_off: np.ndarray, outer_off: np.ndarray,
-                      side: int, height_m: float, skirt_m: float = 0.25) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]]]:
+                      side: int, height_m: float, skirt_m: float = 0.55) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]]]:
     """Sweep a 3D curb or sidewalk strip along one side (+1=left, -1=right) of a 3D road spline."""
     _, _, nor, _ = _frame_and_curvature(pts_3d[:, :2])
     n_s = len(pts_3d)
@@ -377,7 +377,7 @@ def sweep_flank_strip(pts_3d: np.ndarray, inner_off: np.ndarray, outer_off: np.n
 
 
 def build_flat_polygon_mesh(poly_2d: list[tuple[float, float]], z_top: float,
-                            thickness: float = 0.14) -> tuple[np.ndarray, np.ndarray]:
+                            thickness: float = 0.45) -> tuple[np.ndarray, np.ndarray]:
     """Triangulate a 2D polygon into a solid 3D slab mesh (for junction aprons / roundabout rings)."""
     from shapely.ops import triangulate
     poly = Polygon(poly_2d)
@@ -415,19 +415,27 @@ def build_flat_polygon_mesh(poly_2d: list[tuple[float, float]], z_top: float,
 
 def apply_cut_and_fill_dtm(h_base: np.ndarray, xmin: float, ymin: float, dx: float, dy: float,
                            paved_meshes: list[tuple[np.ndarray, np.ndarray]],
-                           shoulder_m: float = 6.0, carve_m: float = 0.08) -> np.ndarray:
-    """Blend macro terrain smoothly into 3D paved roads/sidewalks (cut-and-fill) and enforce Gate-1 carve."""
+                           shoulder_m: float = 6.0, carve_m: float = 0.14,
+                           road_meshes: list[tuple[np.ndarray, np.ndarray]] | None = None) -> np.ndarray:
+    """Blend macro terrain smoothly into 3D paved roads/sidewalks (cut-and-fill) and enforce Gate-1 carve.
+
+    When `road_meshes` (asphalt road ribbons & junction aprons) are supplied alongside full
+    `paved_meshes` (roads + elevated curbs/sidewalks), the lower asphalt road elevation is
+    propagated outward across adjacent curbs, sidewalks, and a flat subgrade bench so terrain
+    triangles spanning from road pixels to flanking sidewalk/grass vertices NEVER bridge above
+    the asphalt surface.
+    """
     from ..ir.geometry import rasterize_mesh_top_z
     rows, cols = h_base.shape
     xs = xmin + np.arange(cols) * dx
     ys = ymin + np.arange(rows) * dy
+    cell_m = 0.5 * (dx + dy)
 
     # 1. Rasterize combined top-Z surface of all paved meshes onto the heightfield grid.
     z_paved = np.full((rows, cols), np.nan, dtype=np.float32)
     for verts, faces in paved_meshes:
         zt = rasterize_mesh_top_z(verts, faces, xs, ys)
         hit = np.isfinite(zt)
-        # Keep minimum paved Z where overlapping (so pothole pits & lower aprons stay carved!)
         upd = hit & (np.isnan(z_paved) | (zt < z_paved))
         z_paved[upd] = zt[upd]
 
@@ -435,15 +443,42 @@ def apply_cut_and_fill_dtm(h_base: np.ndarray, xmin: float, ymin: float, dx: flo
     if not paved_mask.any():
         return h_base.astype(np.float32)
 
+    # 1b. If road_meshes provided, propagate lower asphalt elevation across flanking curbs/sidewalks
+    #     so elevated sidewalks (+0.14 m above road) never lift the subgrade above the road surface!
+    if road_meshes:
+        z_road = np.full((rows, cols), np.nan, dtype=np.float64)
+        for verts, faces in road_meshes:
+            zt = rasterize_mesh_top_z(verts, faces, xs, ys)
+            hit = np.isfinite(zt)
+            upd = hit & (np.isnan(z_road) | (zt < z_road))
+            z_road[upd] = zt[upd]
+        rmask = np.isfinite(z_road)
+        if rmask.any():
+            bench_steps = max(3, int(math.ceil(5.5 / min(dx, dy))))
+            rd_dist = np.where(rmask, 0.0, float(bench_steps + 2))
+            rd_z = z_road.copy()
+            for _ in range(bench_steps):
+                for dr, dc, cost in ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
+                                     (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414)):
+                    r0s, r1s = max(0, -dr), rows - max(0, dr)
+                    c0s, c1s = max(0, -dc), cols - max(0, dc)
+                    r0d, r1d = max(0, dr), rows - max(0, -dr)
+                    c0d, c1d = max(0, dc), cols - max(0, -dc)
+                    cand_d = rd_dist[r0s:r1s, c0s:c1s] + cost
+                    better = cand_d < rd_dist[r0d:r1d, c0d:c1d]
+                    if better.any():
+                        rd_dist[r0d:r1d, c0d:c1d][better] = cand_d[better]
+                        rd_z[r0d:r1d, c0d:c1d][better] = rd_z[r0s:r1s, c0s:c1s][better]
+            # Clamp any paved pixel (sidewalk/curb) near a road down to the road surface reference
+            near_road = paved_mask & np.isfinite(rd_z) & (rd_dist * cell_m <= 5.5)
+            z_paved[near_road] = np.minimum(z_paved[near_road], rd_z[near_road].astype(np.float32))
+
     # 2. Pure-NumPy iterative distance-transform + nearest paved elevation diffusion over shoulder_m
-    #    (avoids scipy dependency while producing smooth embankment & cut slopes!).
     h_out = h_base.astype(np.float64).copy()
-    step_px = max(1, int(math.ceil(shoulder_m / min(dx, dy))))
+    step_px = max(2, int(math.ceil(shoulder_m / min(dx, dy))))
     near_z = z_paved.astype(np.float64).copy()
     dist_px = np.where(paved_mask, 0.0, float(step_px + 2))
-    cell_m = 0.5 * (dx + dy)
     for _ in range(step_px):
-        # 4-neighbor + diagonal propagation
         for dr, dc, cost in ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
                              (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414)):
             r0s, r1s = max(0, -dr), rows - max(0, dr)
@@ -457,24 +492,22 @@ def apply_cut_and_fill_dtm(h_base: np.ndarray, xmin: float, ymin: float, dx: flo
                 near_z[r0d:r1d, c0d:c1d][better] = near_z[r0s:r1s, c0s:c1s][better]
 
     dist_m = dist_px * cell_m
-    guard_px = 1.5
+    # Flat 2-cell subgrade guard beyond paved outer edge guarantees zero interpolated triangle poke-through
+    guard_px = 2.2
     guard = (~paved_mask) & (dist_px <= guard_px) & np.isfinite(near_z)
     shoulder = (~paved_mask) & (~guard) & (dist_m <= shoulder_m) & np.isfinite(near_z)
 
-    # 3. Set continuous subgrade under paved surface + 1-cell guard (both cut AND fill so no
-    #    vertical embankment cliff forms at the road edge), then blend smoothly across shoulder_m.
+    # 3. Continuous subgrade under paved surface + flat guard bench (both cut AND fill), then smooth shoulder.
     h_out[paved_mask] = z_paved[paved_mask] - carve_m
     h_out[guard] = near_z[guard] - carve_m
 
     guard_m = guard_px * cell_m
     span_m = max(shoulder_m - guard_m, cell_m)
     u = np.clip((dist_m[shoulder] - guard_m) / span_m, 0.0, 1.0)
-    # Smoothstep: 0 at guard edge -> 1 at outer shoulder edge
     w = u * u * (3.0 - 2.0 * u)
     h_out[shoulder] = (near_z[shoulder] - carve_m) * (1.0 - w) + h_out[shoulder] * w
 
-    # 4. Gentle Laplacian relaxation on free terrain outside the protected subgrade so Voronoi
-    #    creases between nearby roads at different elevations stay naturally graded (< 100% slope).
+    # 4. Gentle Laplacian relaxation on free terrain outside the protected subgrade bench.
     free = (~paved_mask) & (~guard)
     for _ in range(4):
         nbr = 0.25 * (
@@ -485,8 +518,9 @@ def apply_cut_and_fill_dtm(h_base: np.ndarray, xmin: float, ymin: float, dx: flo
         nbr[:, 0] = h_out[:, 0]; nbr[:, -1] = h_out[:, -1]
         h_out[free] = 0.55 * h_out[free] + 0.45 * nbr[free]
 
-    # 5. Final hard Gate-1 guarantee: paved subgrade never rises above z_paved - carve_m.
+    # 5. Final hard Gate-1 guarantee: paved subgrade + guard bench never rise above z_paved - carve_m.
     h_out[paved_mask] = np.minimum(h_out[paved_mask], z_paved[paved_mask] - carve_m)
+    h_out[guard] = np.minimum(h_out[guard], near_z[guard] - carve_m)
     return h_out.astype(np.float32)
 
 

@@ -10,7 +10,16 @@ from argus.adapters.gazebo import GazeboAdapter
 from argus.adapters.ue5 import UE5Adapter
 from argus.datasets import export_world
 from argus.generators import GENERATORS
-from argus.ir.geometry import load_obj_mesh, rasterize_mesh_top_z, write_obj_mesh
+from argus.ir.geometry import (
+    downsample_heightfield_carve_safe,
+    heightfield_grid,
+    lane_boundaries,
+    load_obj_mesh,
+    paved_heightfield_mask,
+    rasterize_mesh_top_z,
+    sample_heightfield,
+    write_obj_mesh,
+)
 from argus.ir.io import content_hash, load_world, save_world
 from argus.pcg.spline_road import (
     PinchModifier,
@@ -161,4 +170,14 @@ def test_voronoi_district_scalable_generator(tmp_path):
     export_world(w2, wd, ds, formats=("lanelet2", "geotiff", "occupancy", "rover_anchors"), gsd=0.5)
     qres = run_qa(wd, ds)
     assert qres["passed"], f"voronoi_district QA failed: {qres['findings']}"
+
+    # Regression lock: zero interpolated terrain poke-through on both IR and carve-safe downsampled grids
+    hf_node = next(n for n in w2.nodes if n.geometry and n.geometry.kind == "heightfield")
+    h, xmin, ymin, dx, dy = heightfield_grid(w2, hf_node, wd)
+    pmask = paved_heightfield_mask(w2, hf_node, wd)
+    pts = np.vstack([x for l in rn.lanes for x in (*lane_boundaries(l), np.asarray(l.centerline, float))])
+    for stride in (1, 2):
+        hs = downsample_heightfield_carve_safe(h, stride, pmask) if stride > 1 else h
+        zt = sample_heightfield(hs, xmin, ymin, dx * stride, dy * stride, pts[:, 0], pts[:, 1])
+        assert float((zt - pts[:, 2]).max()) < 0.0, f"terrain pokes through road at stride={stride}"
 

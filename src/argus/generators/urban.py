@@ -351,8 +351,13 @@ def generate(config: dict, seed: int, world_id: str = "urban") -> tuple[WorldSpe
         if not node.semantic or node.semantic.cls not in ("road", "sidewalk", "curb_border", "grass"): continue
         fp, zr = node_footprint(tmp, node), node_z_range(tmp, node)
         if fp is None or zr is None or fp.is_empty: continue
-        mask = rasterize([(fp, 1)], out_shape=(n, n), transform=tf, fill=0, dtype=np.uint8)[::-1].astype(bool)
+        pad_fp = fp.buffer(res * 1.5) if node.semantic.cls == "road" else fp
+        mask = rasterize([(pad_fp, 1)], out_shape=(n, n), transform=tf, fill=0, dtype=np.uint8)[::-1].astype(bool)
         h[mask] = np.minimum(h[mask], zr[1] - carve)
+    if lanes:
+        l_union = unary_union([lane_polygon(l).buffer(res * 1.5) for l in lanes.values()])
+        lmask = rasterize([(l_union, 1)], out_shape=(n, n), transform=tf, fill=0, dtype=np.uint8)[::-1].astype(bool)
+        h[lmask] = np.minimum(h[lmask], -carve)
     b.add("terrain", HeightfieldGeom(file="attachments/terrain.f32.npy", size=(E, E), rows=n, cols=n),
           "grass", material="grass", friction=.9)
     b.nodes[-1].transform.t = (cx, cy, 0)
