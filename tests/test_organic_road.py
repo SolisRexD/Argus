@@ -21,6 +21,7 @@ from argus.pcg.spline_road import (
     drape_and_smooth_z,
     eval_width_profile,
     sweep_road_ribbon,
+    voronoi_road_graph,
 )
 from argus.preview import build_preview
 from argus.qa import run_qa
@@ -127,3 +128,37 @@ def test_organic_campus_and_mountain_presets_full_pipeline(tmp_path):
         ue_out = tmp_path / "build_ue" / name
         UE5Adapter().compile(w2, wd, ue_out)
         assert len(list((ue_out / "ue5" / "meshes").glob("*.obj"))) >= 15
+
+
+def test_voronoi_district_scalable_generator(tmp_path):
+    import random
+    nodes, edges, parcels = voronoi_road_graph(extent_m=420.0, cell_size_m=140.0, rng=random.Random(99))
+    assert len(nodes) >= 8 and len(edges) >= 10 and len(parcels) >= 3
+    roles = {e[3] for e in edges}
+    assert "arterial" in roles
+
+    cfg = {
+        "topology_mode": "voronoi_district",
+        "scale_m": 200.0,
+        "cell_size_m": 135.0,
+        "min_edge_m": 48.0,
+        "terrain_amp": 5.5,
+        "shoulder_m": 12.0,
+        "buildings_count": 14,
+        "max_trees": 80,
+        "obstacles_count": 6,
+    }
+    w, att, prov = GENERATORS["organic_road"](cfg, 909, world_id="voronoi_test")
+    assert prov["junctions"] >= 8
+    rn = w.road_network()
+    assert len(rn.lanes) >= 50
+    wd = tmp_path / "worlds" / "voronoi_test"
+    save_world(w, wd, att)
+    w2 = load_world(wd)
+    errs = [f for f in validate_world(w2, wd) if f.severity == "error"]
+    assert not errs, f"voronoi_district validate failed: {errs}"
+    ds = tmp_path / "datasets" / "voronoi_test"
+    export_world(w2, wd, ds, formats=("lanelet2", "geotiff", "occupancy", "rover_anchors"), gsd=0.5)
+    qres = run_qa(wd, ds)
+    assert qres["passed"], f"voronoi_district QA failed: {qres['findings']}"
+

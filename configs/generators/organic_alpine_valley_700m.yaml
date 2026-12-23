@@ -1,0 +1,30 @@
+# Large-scale alpine mountain valley road network (~700 m x 700 m, sweeping climbs & banked turns)
+topology_mode: alpine_network
+scale_m: 320.0
+cell_size_m: 160.0
+min_edge_m: 54.0
+merge_interior_edges: 2
+narrow_fraction: 0.30
+curve_frac: 0.13
+lane_width_main: 3.35
+lane_width_branch: 2.80
+lane_width_narrow: 2.30
+speed_limit_mps: 7.0
+terrain_amp: 13.0
+terrain_wavelength_m: 280.0
+terrain_slope_xy: [0.018, 0.010]
+terrain_margin: 30.0
+max_grade: 0.095
+max_banking_deg: 4.5
+shoulder_m: 16.0
+carve_m: 0.08
+speed_humps: 8
+potholes: 14
+washboard: 8
+pinch_zones: 6
+has_pond: true
+trees_spacing_m: 17.0
+max_trees: 420
+buildings_count: 26
+obstacles_count: 24
+georef: nwpu_changan

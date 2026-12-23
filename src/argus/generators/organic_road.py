@@ -32,13 +32,18 @@ from ..pcg.spline_road import (PinchModifier, RoadEdgeSpec, SurfaceModifier, Ter
                                TopographyField, _frame_and_curvature, apply_cut_and_fill_dtm,
                                build_flat_polygon_mesh, catmull_rom_chain, drape_and_smooth_z,
                                eval_width_profile, sweep_flank_strip, sweep_road_ribbon,
-                               trim_polyline_ends)
+                               trim_polyline_ends, voronoi_road_graph)
 from ..utils import derived_seed, fingerprint, quat_from_yaw, quat_mul
 from .road import _bezier
 
 DEFAULTS = dict(
     topology_mode="campus_network",
     scale_m=95.0,
+    cell_size_m=140.0,
+    min_edge_m=46.0,
+    merge_interior_edges=2,
+    narrow_fraction=0.25,
+    curve_frac=0.11,
     lane_width_main=3.4,
     lane_width_branch=2.7,
     lane_width_narrow=2.3,
@@ -57,6 +62,7 @@ DEFAULTS = dict(
     pinch_zones=2,
     has_pond=True,
     trees_spacing_m=14.0,
+    max_trees=480,
     buildings_count=10,
     obstacles_count=8,
     georef="nwpu_changan",
@@ -71,7 +77,7 @@ def _quat_yaw_pitch(yaw: float, pitch: float) -> tuple[float, float, float, floa
     return tuple(float(v) for v in q)
 
 
-def _build_topology(mode: str, scale: float, rng: random.Random, cfg: dict) -> tuple[dict[str, tuple[float, float]], list[RoadEdgeSpec], list[TerrainFeature]]:
+def _build_topology(mode: str, scale: float, rng: random.Random, cfg: dict) -> tuple[dict[str, tuple[float, float]], list[RoadEdgeSpec], list[TerrainFeature], list[Polygon]]:
     """Construct an organic non-orthogonal planar graph + terrain features from parameters."""
     w_main = float(cfg["lane_width_main"])
     w_br = float(cfg["lane_width_branch"])
@@ -86,8 +92,50 @@ def _build_topology(mode: str, scale: float, rng: random.Random, cfg: dict) -> t
     nodes: dict[str, tuple[float, float]] = {}
     edges: list[RoadEdgeSpec] = []
     feats: list[TerrainFeature] = []
+    parcels: list[Polygon] = []
 
-    if mode == "mountain_serpentine":
+    if mode in ("voronoi_district", "alpine_network"):
+        is_alpine = (mode == "alpine_network")
+        nodes, raw_edges, parcels = voronoi_road_graph(
+            extent_m=2.0 * R,
+            cell_size_m=float(cfg["cell_size_m"]),
+            rng=rng,
+            min_edge_m=float(cfg["min_edge_m"]),
+            min_angle_deg=46.0,
+            merge_interior_edges=int(cfg["merge_interior_edges"]),
+            narrow_fraction=float(cfg["narrow_fraction"]),
+            curve_frac=float(cfg["curve_frac"]),
+        )
+        for idx, (u, v, ctrl, role) in enumerate(raw_edges):
+            if role == "arterial":
+                lw, sp, sw, bk = w_main, spd, (1.5 if is_alpine else 2.5), bank
+            elif role == "narrow":
+                lw, sp, sw, bk = w_nar, spd * 0.65, (1.0 if is_alpine else 1.7), bank * (0.9 if is_alpine else 0.6)
+            else:
+                lw, sp, sw, bk = w_br, spd * 0.85, (1.2 if is_alpine else 2.1), bank * 0.85
+            edges.append(RoadEdgeSpec(
+                f"{role}_{idx}", u, v, ctrl,
+                lane_width_m=lw, speed_limit_mps=sp, road_class=role,
+                max_banking_deg=bk, sidewalk_width_m=sw,
+            ))
+        amp = float(cfg["terrain_amp"])
+        if is_alpine:
+            feats = [
+                TerrainFeature("hill", R * 0.48, R * 0.40, amp * 1.25, R * 0.44, R * 0.34, 0.4),
+                TerrainFeature("hill", -R * 0.52, R * 0.36, amp * 1.05, R * 0.38, R * 0.36, -0.35),
+                TerrainFeature("hill", R * 0.12, -R * 0.56, amp * 0.90, R * 0.42, R * 0.30, 0.2),
+                TerrainFeature("basin", -R * 0.14, -R * 0.08, -amp * 0.80, R * 0.34, R * 0.28, -0.2),
+                TerrainFeature("basin", -R * 0.50, -R * 0.48, -amp * 0.65, R * 0.28, R * 0.24, 0.3),
+            ]
+        else:
+            feats = [
+                TerrainFeature("hill", R * 0.46, R * 0.42, amp * 1.05, R * 0.38, R * 0.32, 0.45),
+                TerrainFeature("hill", -R * 0.48, -R * 0.32, amp * 0.90, R * 0.36, R * 0.36, -0.35),
+                TerrainFeature("hill", -R * 0.38, R * 0.48, amp * 0.78, R * 0.32, R * 0.28, 0.25),
+                TerrainFeature("hill", R * 0.52, -R * 0.38, amp * 0.72, R * 0.30, R * 0.32, -0.2),
+                TerrainFeature("basin", R * 0.06, -R * 0.06, -amp * 0.72, R * 0.24, R * 0.20, 0.15),
+            ]
+    elif mode == "mountain_serpentine":
         # Sweeping hillside figure-loop with steep S-bend serpentine spine & scenic overlook
         nodes = {
             "J0": (j(-R * 0.92, 5.0), j(-R * 0.55, 5.0)),
@@ -216,14 +264,14 @@ def _build_topology(mode: str, scale: float, rng: random.Random, cfg: dict) -> t
         if e.lane_width_m > 2.6:
             e.pinch_mods.append(PinchModifier(0.45, 16.0, -(e.lane_width_m - w_nar)))
 
-    return nodes, edges, feats
+    return nodes, edges, feats, parcels
 
 
 def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[WorldSpec, dict, dict]:
     cfg = {**DEFAULTS, **config}
     mode = str(cfg["topology_mode"])
     rng = random.Random(derived_seed("organic_road", seed, mode))
-    topo_nodes, edge_specs, feats = _build_topology(mode, float(cfg["scale_m"]), rng, cfg)
+    topo_nodes, edge_specs, feats, parcels = _build_topology(mode, float(cfg["scale_m"]), rng, cfg)
     topo = TopographyField(
         seed=derived_seed("topo", seed, mode),
         base_amp=float(cfg["terrain_amp"]),
@@ -495,7 +543,7 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
                 lat += 0.85
                 zk += 1
 
-    # 4. Terrain-First Cut-and-Fill Heightfield
+    # 4. Terrain-First Cut-and-Fill Heightfield (adaptive grid keeps ~1.4 m cell resolution at large scale)
     all_xy = np.vstack([v[:, :2] for v, _ in paved_meshes])
     margin = float(cfg["terrain_margin"])
     xmin, ymin = float(all_xy[:, 0].min()) - margin, float(all_xy[:, 1].min()) - margin
@@ -503,7 +551,7 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
     span = max(xmax - xmin, ymax - ymin)
     cx_w, cy_w = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
     xmin, ymin = cx_w - span / 2, cy_w - span / 2
-    n_grid = 257
+    n_grid = 257 if span <= 320.0 else (385 if span <= 580.0 else 513)
     dx = dy = span / (n_grid - 1)
     xs = xmin + np.arange(n_grid) * dx
     ys = ymin + np.arange(n_grid) * dy
@@ -523,97 +571,158 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
         material="grass",
     ))
 
-    # Optional natural basin pond (sits strictly below terrain rim inside basin feature)
+    # Optional natural basin pond (sits strictly below terrain rim inside basin feature or nearest parcel)
     pond_poly = None
     if cfg.get("has_pond"):
         basin = next((f for f in feats if f.kind == "basin"), None)
         if basin is not None:
-            pr = basin.radius_x * 0.42
-            p_z = topo.eval_scalar(basin.x, basin.y) + abs(basin.amplitude) * 0.28
-            c_pts = [(basin.x + pr * math.cos(2 * math.pi * k / 24),
-                      basin.y + pr * 0.8 * math.sin(2 * math.pi * k / 24)) for k in range(24)]
-            pond_cand = Polygon(c_pts)
-            road_union_tmp = unary_union([lane_polygon(l).buffer(2.5) for l in lanes.values()])
-            if not pond_cand.intersects(road_union_tmp):
-                pond_poly = pond_cand
-                pv, pf = build_flat_polygon_mesh(c_pts, float(p_z), thickness=0.15)
-                add_mesh_node(
-                    "basin_pond", pv, pf, "prop", "water",
-                    fp_pts=c_pts, friction=0.2, tags=["water", "pond"],
-                )
+            road_union_tmp = unary_union([lane_polygon(l).buffer(4.0) for l in lanes.values()])
+            px_c, py_c = basin.x, basin.y
+            pr = min(basin.radius_x * 0.42, 42.0)
+            if parcels:
+                # Place lake inside the largest/nearest interior parcel to the basin
+                best_p = min(parcels, key=lambda p: p.centroid.distance(Point(basin.x, basin.y)))
+                c_pt = best_p.representative_point()
+                px_c, py_c = float(c_pt.x), float(c_pt.y)
+                max_r = max(8.0, float(c_pt.distance(best_p.exterior)) * 0.65)
+                pr = min(pr, max_r)
+            for scale_try in (1.0, 0.72, 0.5):
+                rr = pr * scale_try
+                if rr < 5.0:
+                    continue
+                c_pts = [(px_c + rr * math.cos(2 * math.pi * k / 24),
+                          py_c + rr * 0.78 * math.sin(2 * math.pi * k / 24)) for k in range(24)]
+                pond_cand = Polygon(c_pts)
+                if not pond_cand.intersects(road_union_tmp):
+                    pond_poly = pond_cand
+                    p_z = float(min(topo.eval_scalar(x, y) for x, y in c_pts)) + 0.35
+                    pv, pf = build_flat_polygon_mesh(c_pts, p_z, thickness=0.25)
+                    add_mesh_node(
+                        "basin_pond", pv, pf, "prop", "water",
+                        fp_pts=c_pts, friction=0.2, tags=["water", "pond"],
+                    )
+                    break
 
     # 5. Structured roadside arc-length trees + varied hillside buildings & obstacles
     from ..ir.geometry import sample_heightfield
     road_keepout = unary_union(
         [lane_polygon(l).buffer(0.95) for l in lanes.values()]
         + [Polygon(j.polygon).buffer(0.9) for j in junctions]
-        + ([pond_poly.buffer(1.2)] if pond_poly is not None else [])
+        + ([pond_poly.buffer(1.8)] if pond_poly is not None else [])
     )
-    placed: list[Polygon] = []
+    placed: list[tuple[tuple[float, float, float, float], Polygon]] = []
+
+    def conflicts(fp: Polygon) -> bool:
+        b = fp.bounds
+        if fp.intersects(road_keepout):
+            return True
+        for pb, pp in placed:
+            if b[2] < pb[0] or b[0] > pb[2] or b[3] < pb[1] or b[1] > pb[3]:
+                continue
+            if fp.intersects(pp):
+                return True
+        return False
+
+    def record_placed(fp: Polygon):
+        placed.append((fp.bounds, fp))
 
     def terrain_z(x: float, y: float) -> float:
         return float(sample_heightfield(h_final, xmin, ymin, dx, dy, np.array([x]), np.array([y]))[0])
 
     # 5a. Arc-length lined roadside trees (natural avenues & mountain pines)
     tree_step = float(cfg["trees_spacing_m"])
+    max_trees = int(cfg.get("max_trees", 480))
     t_idx = 0
     for e in edge_specs:
+        if t_idx >= max_trees:
+            break
         pts_3d, w_prof = edge_geoms[e.edge_id]
         arc, _, nor, _ = _frame_and_curvature(pts_3d[:, :2])
         total = float(arc[-1])
         s_t = 6.0
-        while s_t < total - 6.0:
+        while s_t < total - 6.0 and t_idx < max_trees:
             i = int(np.clip(np.searchsorted(arc, s_t), 0, len(pts_3d) - 1))
             for side in (-1, 1):
-                if rng.random() < 0.25:
+                if t_idx >= max_trees or rng.random() < 0.25:
                     continue
-                off = float(w_prof[i]) + e.curb_width_m + max(e.sidewalk_width_m, 1.4) + rng.uniform(1.2, 2.8)
+                off = float(w_prof[i]) + e.curb_width_m + max(e.sidewalk_width_m, 1.4) + rng.uniform(1.2, 3.0)
                 tx = float(pts_3d[i, 0] + nor[i, 0] * side * off)
                 ty = float(pts_3d[i, 1] + nor[i, 1] * side * off)
-                rad = rng.uniform(1.0, 1.6)
-                fp = Point(tx, ty).buffer(rad + 0.3)
-                if fp.intersects(road_keepout) or any(fp.intersects(p) for p in placed):
-                    continue
+                rad = rng.uniform(1.1, 2.0) if span > 350.0 else rng.uniform(1.0, 1.6)
+                fp = Point(tx, ty).buffer(rad + 0.35)
                 if not (xmin + 4 < tx < xmin + span - 4 and ymin + 4 < ty < ymin + span - 4):
                     continue
-                placed.append(fp)
+                if conflicts(fp):
+                    continue
+                record_placed(fp)
                 tz = terrain_z(tx, ty)
-                th = rng.uniform(4.2, 7.0)
-                add_cyl(f"tree_{t_idx}_trunk", tx, ty, tz - 0.4, 0.16, 1.8, "tree", "tree")
-                add_cyl(f"tree_{t_idx}", tx, ty, tz + 1.2, rad, th - 1.2, "tree", "tree")
+                th = rng.uniform(4.8, 8.5) if span > 350.0 else rng.uniform(4.2, 7.0)
+                add_cyl(f"tree_{t_idx}_trunk", tx, ty, tz - 0.5, 0.18, 2.0, "tree", "tree")
+                add_cyl(f"tree_{t_idx}", tx, ty, tz + 1.3, rad, th - 1.3, "tree", "tree")
                 t_idx += 1
             s_t += tree_step
 
-    # 5b. Varied L-shaped / stepped campus buildings embedded cleanly into hillside terrain
+    # 5b. Varied L-shaped / stepped buildings embedded deeply into hillside terrain
     n_bld = int(cfg["buildings_count"])
     b_idx = 0
-    for _ in range(n_bld * 18):
+    build_parcels = [p for p in parcels if pond_poly is None or not p.intersects(pond_poly)]
+    for attempt in range(n_bld * 22):
         if b_idx >= n_bld:
             break
-        bx = rng.uniform(xmin + 16.0, xmin + span - 16.0)
-        by = rng.uniform(ymin + 16.0, ymin + span - 16.0)
+        if build_parcels:
+            p = build_parcels[attempt % len(build_parcels)]
+            px0, py0, px1, py1 = p.bounds
+            bx = rng.uniform(px0 + 6.0, max(px0 + 6.5, px1 - 6.0))
+            by = rng.uniform(py0 + 6.0, max(py0 + 6.5, py1 - 6.0))
+            if not p.contains(Point(bx, by)):
+                continue
+        else:
+            bx = rng.uniform(xmin + 16.0, xmin + span - 16.0)
+            by = rng.uniform(ymin + 16.0, ymin + span - 16.0)
         yaw = rng.uniform(0.0, math.pi)
-        w1, d1 = rng.uniform(11.0, 18.0), rng.uniform(7.5, 12.0)
-        # Rotate footprint box
+        if span > 350.0:
+            w1, d1 = rng.uniform(15.0, 28.0), rng.uniform(10.0, 17.0)
+        else:
+            w1, d1 = rng.uniform(11.0, 18.0), rng.uniform(7.5, 12.0)
         c, s = math.cos(yaw), math.sin(yaw)
         corners = [(-w1 / 2, -d1 / 2), (w1 / 2, -d1 / 2), (w1 / 2, d1 / 2), (-w1 / 2, d1 / 2)]
         rot_pts = [(bx + c * x - s * y, by + s * x + c * y) for x, y in corners]
-        fp = Polygon(rot_pts).buffer(2.2)
-        if fp.intersects(road_keepout) or any(fp.intersects(p) for p in placed):
+        fp = Polygon(rot_pts).buffer(2.5)
+        if conflicts(fp):
             continue
-        placed.append(fp)
-        bz_min = min(terrain_z(px, py) for px, py in rot_pts)
-        bz_base = bz_min - 1.2  # embed foundation into hillside slope
-        bh = rng.uniform(7.0, 15.0)
+        record_placed(fp)
+        czs = [terrain_z(px, py) for px, py in rot_pts]
+        bz_min, bz_max = min(czs), max(czs)
+        bz_base = bz_min - 2.2  # deep hillside foundation skirt prevents corner floating
+        bh = (bz_max - bz_base) + rng.uniform(8.0, 19.0 if span > 350.0 else 15.0)
         add_box(f"building_{b_idx}_main", bx, by, bz_base + bh, w1, d1, bh, "building", yaw=yaw, mat="building", friction=0.7)
         # Secondary wing (L-shape / stepped podium)
-        w2, d2, h2 = w1 * 0.55, d1 * 0.65, bh * rng.uniform(0.45, 0.72)
+        w2, d2, h2 = w1 * 0.55, d1 * 0.65, bh * rng.uniform(0.48, 0.74)
         wx = bx + c * (w1 * 0.25) - s * (d1 * 0.45)
         wy = by + s * (w1 * 0.25) + c * (d1 * 0.45)
         wfp = Point(wx, wy).buffer(max(w2, d2) * 0.55)
         if not wfp.intersects(road_keepout):
             add_box(f"building_{b_idx}_wing", wx, wy, bz_base + h2, w2, d2, h2, "building", yaw=yaw, mat="building", friction=0.7)
         b_idx += 1
+
+    # 5b2. Scatter park/hillside woodland groves on large worlds so hills feel lush and natural
+    if span > 350.0 and t_idx < max_trees:
+        grove_budget = min(max_trees - t_idx, 140)
+        for _ in range(grove_budget * 5):
+            if t_idx >= max_trees:
+                break
+            tx = rng.uniform(xmin + 14.0, xmin + span - 14.0)
+            ty = rng.uniform(ymin + 14.0, ymin + span - 14.0)
+            rad = rng.uniform(1.4, 2.5)
+            fp = Point(tx, ty).buffer(rad + 0.6)
+            if conflicts(fp):
+                continue
+            record_placed(fp)
+            tz = terrain_z(tx, ty)
+            th = rng.uniform(5.5, 10.5)
+            add_cyl(f"tree_{t_idx}_trunk", tx, ty, tz - 0.5, 0.2, 2.2, "tree", "tree")
+            add_cyl(f"tree_{t_idx}", tx, ty, tz + 1.4, rad, th - 1.4, "tree", "tree")
+            t_idx += 1
 
     # 5c. Roadside bollards / barriers / boulders along embankments (clear of lanes)
     n_obs = int(cfg["obstacles_count"])
@@ -631,9 +740,9 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
         oy = float(pts_3d[i, 1] + nor[i, 1] * side * off)
         sx, sy, sh = rng.uniform(0.9, 1.8), rng.uniform(0.6, 1.2), rng.uniform(0.7, 1.2)
         fp = Point(ox, oy).buffer(max(sx, sy) * 0.7)
-        if fp.intersects(road_keepout) or any(fp.intersects(p) for p in placed):
+        if conflicts(fp):
             continue
-        placed.append(fp)
+        record_placed(fp)
         oz = terrain_z(ox, oy)
         oid = add_box(f"obstacle_{o_idx}", ox, oy, oz + sh, sx, sy, sh, "obstacle",
                       yaw=rng.uniform(0, math.pi), mat="obstacle", friction=0.6)

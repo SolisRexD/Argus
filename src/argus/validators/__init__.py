@@ -109,7 +109,11 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
         out.append(Finding("gate1.dtm", "info", f"DTM carve check done (worst intrusion {worst:.3f} m)"))
 
     # ---- G2: lane surface + 0-3.5 m clearance ---------------------------------
-    lane_polys = {l.id: lane_polygon(l) for l in rn.lanes}
+    from shapely.strtree import STRtree
+    lane_ids = [l.id for l in rn.lanes]
+    lane_poly_list = [lane_polygon(l) for l in rn.lanes]
+    lane_polys = dict(zip(lane_ids, lane_poly_list))
+    lane_tree = STRtree(lane_poly_list) if lane_poly_list else None
     for n in world.nodes:
         if n.semantic is None or n.semantic.cls not in CLEARANCE_CLASSES:
             continue
@@ -118,13 +122,16 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
             continue
         if zr[1] < CLEARANCE_Z[0] or zr[0] > CLEARANCE_Z[1]:
             continue
-        for lid, lp in lane_polys.items():
+        if lane_tree is None:
+            continue
+        for idx in lane_tree.query(fp):
+            lp = lane_poly_list[idx]
             inter = fp.intersection(lp).area
             if inter > 1e-6:
                 out.append(Finding("gate2.clearance", "error",
-                                   f"{n.id} ({n.semantic.cls}) intrudes lane {lid} by {inter:.3f} m^2 within 0-3.5 m",
-                                   {"node": n.id, "lane": lid}))
-    out.append(Finding("gate2.clearance", "info", f"clearance checked for {len(lane_polys)} lanes"))
+                                   f"{n.id} ({n.semantic.cls}) intrudes lane {lane_ids[idx]} by {inter:.3f} m^2 within 0-3.5 m",
+                                   {"node": n.id, "lane": lane_ids[idx]}))
+    out.append(Finding("gate2.clearance", "info", f"clearance checked for {len(lane_ids)} lanes"))
 
     # ---- G3: centerline elevation smoothness @ 1 m -----------------------------
     for l in rn.lanes:

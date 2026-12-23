@@ -33,9 +33,12 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
         t, q = world.world_pose(n)
         if g.kind == "heightfield":
             h = np.load(world_dir / g.file)
+            stride = max(1, (max(h.shape) - 1) // 256)
+            h_disp = h[::stride, ::stride] if stride > 1 else h
             # PlaneGeometry vertices run north->south; flip row order so terrain matches ENU (+Y north).
-            heightfield = {"data": [round(float(v), 3) for v in h[::-1].ravel()],
-                           "rows": g.rows, "cols": g.cols, "size": list(g.size), "t": t.tolist()}
+            heightfield = {"data": [round(float(v), 3) for v in h_disp[::-1].ravel()],
+                           "rows": int(h_disp.shape[0]), "cols": int(h_disp.shape[1]),
+                           "size": list(g.size), "t": t.tolist()}
             fp = node_footprint(world, n)
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])
             continue

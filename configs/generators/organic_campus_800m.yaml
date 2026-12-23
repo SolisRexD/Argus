@@ -1,0 +1,30 @@
+# Large-scale organic hilly campus & multi-district road network (~760 m x 760 m, 4+ km road)
+topology_mode: voronoi_district
+scale_m: 350.0
+cell_size_m: 145.0
+min_edge_m: 50.0
+merge_interior_edges: 2
+narrow_fraction: 0.25
+curve_frac: 0.11
+lane_width_main: 3.5
+lane_width_branch: 2.9
+lane_width_narrow: 2.30
+speed_limit_mps: 8.33
+terrain_amp: 9.5
+terrain_wavelength_m: 260.0
+terrain_slope_xy: [0.012, -0.008]
+terrain_margin: 28.0
+max_grade: 0.08
+max_banking_deg: 3.5
+shoulder_m: 14.0
+carve_m: 0.08
+speed_humps: 10
+potholes: 14
+washboard: 6
+pinch_zones: 6
+has_pond: true
+trees_spacing_m: 18.0
+max_trees: 420
+buildings_count: 68
+obstacles_count: 26
+georef: nwpu_changan

@@ -2,14 +2,100 @@
   "timestamp": "2026-12-23T21:11:00+08:00",
   "scope": "Universal MeshGeom full-stack + terrain-coupled 3D spline road PCG kernel (spline_road.py) + organic_road generator (campus_network & mountain_serpentine)",
   "pytest": {
-    "total_passed": 120,
+    "total_passed": 121,
     "new_tests": [
       "tests/test_organic_road.py::test_topography_and_spline_road_kernel",
-      "tests/test_organic_road.py::test_organic_campus_and_mountain_presets_full_pipeline"
+      "tests/test_organic_road.py::test_organic_campus_and_mountain_presets_full_pipeline",
+      "tests/test_organic_road.py::test_voronoi_district_scalable_generator"
     ],
     "regressions": 0
   },
   "worlds": {
+    "organic_campus_800m": {
+      "config": "configs/generators/organic_campus_800m.yaml",
+      "seed": 808,
+      "topology_mode": "voronoi_district",
+      "span_m": [891, 891],
+      "dtm_grid": [513, 513],
+      "elevation_range_m": [-15.6, 19.4],
+      "nodes": 3292,
+      "junctions": 55,
+      "lanes": 392,
+      "road_km": 5.81,
+      "validate": {
+        "passed": true,
+        "terrain_max_slope": 0.985,
+        "gate1_worst_intrusion_m": 0.0,
+        "gate4_components": 1,
+        "georef_roundtrip_m": 2.6e-8
+      },
+      "qa_passed": true,
+      "wsl2_lanelet2": {
+        "lanes": 392,
+        "following_edges": 494,
+        "areas": 144,
+        "patrol_routed": "4/4"
+      },
+      "wsl2_gazebo_harmonic_8_15": {
+        "status": "PASS",
+        "rover_model": "product1_rover",
+        "steps": 200,
+        "errors": 0,
+        "wall_s": 14
+      },
+      "rover_display": {
+        "webp_tiles": 59,
+        "wgs84_roundtrip_m": 0.0
+      },
+      "offline_preview_webgl": {
+        "html_mb": 7.44,
+        "console_errors": 0,
+        "page_errors": 0,
+        "host_verified_screenshot": "C:/Users/16585/.gemini/antigravity/brain/eac9e6cb-9bbc-43a2-aafc-c22d3ecffe75/browser_evidence/3d350204-19b9-4d0b-905f-4aad10ff5c57/final_step_38.png"
+      }
+    },
+    "organic_alpine_valley_700m": {
+      "config": "configs/generators/organic_alpine_valley_700m.yaml",
+      "seed": 707,
+      "topology_mode": "alpine_network",
+      "span_m": [856, 856],
+      "dtm_grid": [513, 513],
+      "elevation_range_m": [-21.2, 28.6],
+      "nodes": 2499,
+      "junctions": 36,
+      "lanes": 246,
+      "road_km": 4.55,
+      "validate": {
+        "passed": true,
+        "terrain_max_slope": 1.293,
+        "gate1_worst_intrusion_m": 0.0,
+        "gate4_components": 1,
+        "georef_roundtrip_m": 2.6e-8
+      },
+      "qa_passed": true,
+      "wsl2_lanelet2": {
+        "lanes": 246,
+        "following_edges": 302,
+        "areas": 92,
+        "patrol_routed": "4/4"
+      },
+      "wsl2_gazebo_harmonic_8_15": {
+        "status": "PASS",
+        "rover_model": "product1_rover",
+        "steps": 200,
+        "errors": 0,
+        "wall_s": 8
+      },
+      "rover_display": {
+        "webp_tiles": 59,
+        "wgs84_roundtrip_m": 0.0
+      },
+      "offline_preview_webgl": {
+        "html_mb": 5.82,
+        "console_errors": 0,
+        "page_errors": 0
+      }
+    },
     "organic_campus_hills": {
       "config": "configs/generators/organic_campus_hills.yaml",
       "seed": 404,

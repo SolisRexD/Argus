@@ -488,3 +488,324 @@ def apply_cut_and_fill_dtm(h_base: np.ndarray, xmin: float, ymin: float, dx: flo
     # 5. Final hard Gate-1 guarantee: paved subgrade never rises above z_paved - carve_m.
     h_out[paved_mask] = np.minimum(h_out[paved_mask], z_paved[paved_mask] - carve_m)
     return h_out.astype(np.float32)
+
+
+def voronoi_road_graph(
+    extent_m: float,
+    cell_size_m: float,
+    rng,
+    min_edge_m: float = 42.0,
+    min_angle_deg: float = 44.0,
+    merge_interior_edges: int = 2,
+    narrow_fraction: float = 0.25,
+    curve_frac: float = 0.11,
+) -> tuple[dict[str, tuple[float, float]], list[tuple[str, str, list[tuple[float, float]], str]], list[Polygon]]:
+    """Generate a scalable, guaranteed-planar organic road graph of arbitrary extent via Lloyd-relaxed Voronoi.
+
+    Domain-agnostic: works for 200 m parks, 800 m hilly campuses, or 1500 m towns/valleys.
+    Returns `(nodes, edges, parcels)` where each edge is `(u, v, control_pts_2d, role)` with
+    `role in ("arterial", "collector", "narrow")` and `parcels` are closed interior block polygons.
+    """
+    from shapely.geometry import LineString, MultiPoint, box as sbox
+    from shapely.ops import unary_union, voronoi_diagram
+
+    R = 0.5 * float(extent_m)
+    step = max(float(cell_size_m), float(min_edge_m) * 1.45)
+    # 1. Hexagonal-stratified jittered seed points over a generous outer envelope
+    pad = R + 2.2 * step
+    seeds: list[tuple[float, float]] = []
+    row_dy = step * 0.866
+    row = 0
+    y = -pad
+    while y <= pad:
+        x_off = 0.5 * step if (row % 2 == 1) else 0.0
+        x = -pad + x_off
+        while x <= pad:
+            jx = x + rng.uniform(-0.28, 0.28) * step
+            jy = y + rng.uniform(-0.28, 0.28) * step
+            seeds.append((jx, jy))
+            x += step
+        y += row_dy
+        row += 1
+
+    env = sbox(-pad - step, -pad - step, pad + step, pad + step)
+    # 2. Two Lloyd relaxation passes so cells are organic, well-conditioned, and sliver-free
+    pts = seeds
+    for _ in range(2):
+        vd = voronoi_diagram(MultiPoint(pts), envelope=env)
+        new_pts = []
+        for poly in vd.geoms:
+            if not isinstance(poly, Polygon) or poly.is_empty:
+                continue
+            c = poly.centroid
+            if abs(c.x) <= pad and abs(c.y) <= pad:
+                new_pts.append((float(c.x), float(c.y)))
+        if len(new_pts) >= 7:
+            pts = new_pts
+
+    vd = voronoi_diagram(MultiPoint(pts), envelope=env)
+    # Keep unclipped organic Voronoi cells whose centroids fall inside a gently wavy disk of radius R
+    phi1, phi2 = rng.uniform(0, 2 * math.pi), rng.uniform(0, 2 * math.pi)
+    kept_cells: list[Polygon] = []
+    for poly in vd.geoms:
+        if not isinstance(poly, Polygon) or poly.is_empty or poly.area < 0.25 * step * step:
+            continue
+        c = poly.centroid
+        ang = math.atan2(c.y, c.x)
+        r_lim = R * (1.0 + 0.08 * math.sin(3 * ang + phi1) + 0.05 * math.cos(2 * ang + phi2))
+        if math.hypot(c.x, c.y) <= r_lim:
+            kept_cells.append(poly)
+    if len(kept_cells) < 5:
+        # Fallback: take the 7 cells closest to origin
+        all_p = [p for p in vd.geoms if isinstance(p, Polygon) and not p.is_empty]
+        all_p.sort(key=lambda p: math.hypot(p.centroid.x, p.centroid.y))
+        kept_cells = all_p[:max(5, min(9, len(all_p)))]
+
+    # 3. Extract planar vertex/edge graph from cell boundaries (quantised snapping at 0.1 m)
+    v_coords: dict[int, tuple[float, float]] = {}
+    v_lookup: dict[tuple[int, int], int] = {}
+    edge_cell_count: dict[tuple[int, int], int] = {}
+
+    def get_vid(x: float, y: float) -> int:
+        key = (int(round(x * 10)), int(round(y * 10)))
+        if key not in v_lookup:
+            vid = len(v_coords)
+            v_lookup[key] = vid
+            v_coords[vid] = (float(x), float(y))
+        return v_lookup[key]
+
+    for poly in kept_cells:
+        ring = list(poly.exterior.coords)[:-1]
+        m = len(ring)
+        for i in range(m):
+            a = get_vid(ring[i][0], ring[i][1])
+            b = get_vid(ring[(i + 1) % m][0], ring[(i + 1) % m][1])
+            if a == b:
+                continue
+            ek = (a, b) if a < b else (b, a)
+            edge_cell_count[ek] = edge_cell_count.get(ek, 0) + 1
+
+    edges_set: set[tuple[int, int]] = set(edge_cell_count.keys())
+    is_boundary: dict[tuple[int, int], bool] = {ek: (cnt == 1) for ek, cnt in edge_cell_count.items()}
+
+    # 4. Contract edges shorter than min_edge_m (turns tight Y-pairs into clean 4-way oblique hubs!)
+    for _ in range(200):
+        short_ek = None
+        short_len = float(min_edge_m)
+        for ek in sorted(edges_set):
+            pa, pb = v_coords[ek[0]], v_coords[ek[1]]
+            d = math.hypot(pb[0] - pa[0], pb[1] - pa[1])
+            if d < short_len:
+                short_len = d
+                short_ek = ek
+        if short_ek is None:
+            break
+        u, v = short_ek
+        # Avoid contracting if merged vertex would exceed degree 4
+        adj_u = {b if a == u else a for a, b in edges_set if a == u or b == u} - {v}
+        adj_v = {b if a == v else a for a, b in edges_set if a == v or b == v} - {u}
+        if len(adj_u | adj_v) > 4:
+            # Instead remove this edge only if both endpoints stay >= degree 2
+            if len(adj_u) >= 2 and len(adj_v) >= 2:
+                edges_set.remove(short_ek)
+                is_boundary.pop(short_ek, None)
+                continue
+            break
+        pu, pv = v_coords[u], v_coords[v]
+        v_coords[u] = (0.5 * (pu[0] + pv[0]), 0.5 * (pu[1] + pv[1]))
+        new_edges: set[tuple[int, int]] = set()
+        new_bnd: dict[tuple[int, int], bool] = {}
+        for a, b in edges_set:
+            if (a, b) == short_ek:
+                continue
+            na = u if a == v else a
+            nb = u if b == v else b
+            if na == nb:
+                continue
+            nk = (na, nb) if na < nb else (nb, na)
+            new_edges.add(nk)
+            new_bnd[nk] = new_bnd.get(nk, False) or is_boundary.get((a, b), False)
+        edges_set = new_edges
+        is_boundary = new_bnd
+
+    def build_adj(es: set[tuple[int, int]]) -> dict[int, set[int]]:
+        adj: dict[int, set[int]] = {}
+        for a, b in es:
+            adj.setdefault(a, set()).add(b)
+            adj.setdefault(b, set()).add(a)
+        return adj
+
+    def is_connected(es: set[tuple[int, int]]) -> bool:
+        if not es:
+            return False
+        adj = build_adj(es)
+        start = next(iter(adj))
+        seen = {start}
+        stack = [start]
+        while stack:
+            cur = stack.pop()
+            for nb in adj[cur]:
+                if nb not in seen:
+                    seen.add(nb)
+                    stack.append(nb)
+        return len(seen) == len(adj)
+
+    # 5. Enforce minimum angular separation >= min_angle_deg at every junction so arm mouths never collide
+    min_rad = math.radians(float(min_angle_deg))
+    for _ in range(80):
+        adj = build_adj(edges_set)
+        bad_edge = None
+        for u, nbs in adj.items():
+            if len(nbs) < 3:
+                continue
+            pu = v_coords[u]
+            ang_list = sorted(
+                (math.atan2(v_coords[v][1] - pu[1], v_coords[v][0] - pu[0]), v) for v in nbs
+            )
+            m = len(ang_list)
+            for i in range(m):
+                a0, v0 = ang_list[i]
+                a1, v1 = ang_list[(i + 1) % m]
+                diff = (a1 - a0) % (2 * math.pi)
+                if diff < min_rad:
+                    # Drop the non-boundary (or shorter) edge if graph remains connected and deg >= 2
+                    cands = [((u, v0) if u < v0 else (v0, u)), ((u, v1) if u < v1 else (v1, u))]
+                    cands.sort(key=lambda ek: (1 if is_boundary.get(ek, False) else 0,
+                                               math.hypot(v_coords[ek[1]][0] - v_coords[ek[0]][0],
+                                                          v_coords[ek[1]][1] - v_coords[ek[0]][1])))
+                    for ek in cands:
+                        if len(adj[ek[0]]) >= 3 and len(adj[ek[1]]) >= 3:
+                            trial = edges_set - {ek}
+                            if is_connected(trial):
+                                bad_edge = ek
+                                break
+                if bad_edge is not None:
+                    break
+            if bad_edge is not None:
+                break
+        if bad_edge is None:
+            break
+        edges_set.remove(bad_edge)
+        is_boundary.pop(bad_edge, None)
+
+    # 6. Optionally remove a few interior central edges to merge adjacent cells into large central parks/plazas
+    interior_cands = [
+        ek for ek in sorted(edges_set)
+        if not is_boundary.get(ek, False)
+    ]
+    interior_cands.sort(key=lambda ek: math.hypot(
+        0.5 * (v_coords[ek[0]][0] + v_coords[ek[1]][0]),
+        0.5 * (v_coords[ek[0]][1] + v_coords[ek[1]][1]),
+    ))
+    merged = 0
+    for ek in interior_cands:
+        if merged >= int(merge_interior_edges):
+            break
+        adj = build_adj(edges_set)
+        if len(adj[ek[0]]) >= 3 and len(adj[ek[1]]) >= 3:
+            trial = edges_set - {ek}
+            if is_connected(trial):
+                edges_set = trial
+                is_boundary.pop(ek, None)
+                merged += 1
+
+    # Prune any degree-1 stubs so every road forms a routable loop/network
+    while True:
+        adj = build_adj(edges_set)
+        leaves = [u for u, nbs in adj.items() if len(nbs) <= 1]
+        if not leaves:
+            break
+        for u in leaves:
+            for nb in list(adj.get(u, ())):
+                ek = (u, nb) if u < nb else (nb, u)
+                edges_set.discard(ek)
+                is_boundary.pop(ek, None)
+
+    # Collapse degree-2 pass-through vertices into longer sweeping multi-point splines!
+    # Wait: keep degree-2 vertices only if angle is sharp (< 145 deg), otherwise keep as clean waypoints
+    # so intersections stay rich and roads sweep gracefully without awkward kinks.
+    active_vids = sorted({v for ek in edges_set for v in ek})
+    id_map = {vid: f"V{i}" for i, vid in enumerate(active_vids)}
+    nodes_out: dict[str, tuple[float, float]] = {id_map[vid]: v_coords[vid] for vid in active_vids}
+
+    # 7. Assign roles (arterial / collector / narrow) & generate clearance-checked curved control polylines
+    sorted_edges = sorted(edges_set)
+    base_lines = {ek: LineString([v_coords[ek[0]], v_coords[ek[1]]]) for ek in sorted_edges}
+    interior_edges = [ek for ek in sorted_edges if not is_boundary.get(ek, False)]
+    rng.shuffle(interior_edges)
+    n_narrow = max(1, int(round(len(interior_edges) * float(narrow_fraction)))) if interior_edges else 0
+    narrow_set = set(interior_edges[:n_narrow])
+
+    edges_out: list[tuple[str, str, list[tuple[float, float]], str]] = []
+    curved_lines: list[tuple[tuple[int, int], LineString]] = []
+    for ek in sorted_edges:
+        u, v = ek
+        pu = np.array(v_coords[u], dtype=np.float64)
+        pv = np.array(v_coords[v], dtype=np.float64)
+        d = pv - pu
+        L = float(np.linalg.norm(d))
+        nor = np.array([-d[1], d[0]], dtype=np.float64) / max(L, 1e-6)
+        role = "arterial" if is_boundary.get(ek, False) else ("narrow" if ek in narrow_set else "collector")
+        # Try organic S-bend (long edges) or gentle arc (medium edges), shrinking deflection if too close to non-incident edges
+        use_s = (L > 105.0)
+        sign = 1.0 if rng.random() < 0.5 else -1.0
+        amp0 = min(14.0, L * float(curve_frac)) * rng.uniform(0.65, 1.05) * sign
+        chosen_ctrl = [tuple(pu.tolist()), tuple(pv.tolist())]
+        chosen_line = base_lines[ek]
+        for scale_try in (1.0, 0.65, 0.35, 0.0):
+            amp = amp0 * scale_try
+            if abs(amp) < 0.8:
+                ctrl = [tuple(pu.tolist()), tuple(pv.tolist())]
+            elif use_s:
+                ctrl = [
+                    tuple(pu.tolist()),
+                    tuple((pu + 0.33 * d + nor * amp).tolist()),
+                    tuple((pu + 0.67 * d - nor * (0.85 * amp)).tolist()),
+                    tuple(pv.tolist()),
+                ]
+            else:
+                ctrl = [
+                    tuple(pu.tolist()),
+                    tuple((0.5 * (pu + pv) + nor * amp).tolist()),
+                    tuple(pv.tolist()),
+                ]
+            poly_pts = catmull_rom_chain(ctrl, step_m=max(4.0, L / 14.0))
+            cand_line = LineString(poly_pts)
+            # Check clearance against all non-incident edges (existing curved + remaining straight)
+            ok = True
+            for other_ek, other_ln in curved_lines:
+                if u in other_ek or v in other_ek:
+                    continue
+                if cand_line.distance(other_ln) < 16.0:
+                    ok = False
+                    break
+            if ok:
+                for other_ek, other_ln in base_lines.items():
+                    if other_ek == ek or u in other_ek or v in other_ek:
+                        continue
+                    if cand_line.distance(other_ln) < 15.0:
+                        ok = False
+                        break
+            if ok:
+                chosen_ctrl = ctrl
+                chosen_line = cand_line
+                break
+        curved_lines.append((ek, chosen_line))
+        edges_out.append((id_map[u], id_map[v], chosen_ctrl, role))
+
+    # 8. Extract clean interior district parcels (merge cells across any removed interior edges!)
+    from shapely.ops import polygonize
+    poly_lines = [ln for _, ln in curved_lines]
+    # Use the original kept_cells union minus road corridors -> clean non-overlapping buildable parcels
+    domain_union = unary_union(kept_cells)
+    corridor = unary_union([ln.buffer(11.0) for ln in poly_lines])
+    rem = domain_union.difference(corridor)
+    parcels: list[Polygon] = []
+    if isinstance(rem, Polygon) and rem.area > 300.0:
+        parcels.append(rem)
+    elif hasattr(rem, "geoms"):
+        for g in rem.geoms:
+            if isinstance(g, Polygon) and g.area > 300.0:
+                parcels.append(g)
+    parcels.sort(key=lambda p: -p.area)
+    return nodes_out, edges_out, parcels

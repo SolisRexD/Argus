@@ -24,10 +24,11 @@ const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
 const span = Math.max(maxx - minx, maxy - miny);
 // cameras are authored in ENU then mapped to three space: (x, y, z) -> (x, z, -y)
 const enu2three = (x, y, z) => new THREE.Vector3(x, z, -y);
-const persp = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 5000);
-persp.position.copy(enu2three(cx + span * 0.6, cy - span * 0.6, span * 0.55));
+const farClip = Math.max(5000, span * 8);
+const persp = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.2, farClip);
+persp.position.copy(enu2three(cx + span * 0.55, cy - span * 0.55, span * 0.48));
 persp.up.set(0, 1, 0);
-const ortho = new THREE.OrthographicCamera(-span * 0.55 * innerWidth / innerHeight, span * 0.55 * innerWidth / innerHeight, span * 0.55, -span * 0.55, 0.1, 5000);
+const ortho = new THREE.OrthographicCamera(-span * 0.55 * innerWidth / innerHeight, span * 0.55 * innerWidth / innerHeight, span * 0.55, -span * 0.55, 0.2, farClip);
 ortho.position.copy(enu2three(cx, cy, span * 2));
 ortho.up.set(0, 0, -1); // north up
 let camera = persp;
