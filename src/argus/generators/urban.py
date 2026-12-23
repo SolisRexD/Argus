@@ -170,11 +170,20 @@ def generate(config: dict, seed: int, world_id: str = "urban") -> tuple[WorldSpe
                 outgoing = lanes[directed[(src, nxt)]]
                 hout = (centers[nxt] - p) / np.linalg.norm(centers[nxt] - p)
                 p0 = np.array(incoming.centerline[-1][:2]); p2 = np.array(outgoing.centerline[0][:2])
-                if np.allclose(hin, hout):
+                if np.allclose(hin, hout, atol=1e-3):
                     pts = resample_polyline([p0, p2], 1.0)
                     turn = "straight"
                 else:
-                    ctrl = p0 + hin * max(2.0, J * .8)
+                    mat = np.column_stack([hin, -hout])
+                    det = float(np.linalg.det(mat))
+                    if abs(det) > 1e-4:
+                        ts = np.linalg.solve(mat, p2 - p0)
+                        if ts[0] > 0.2 and ts[1] > 0.2:
+                            ctrl = p0 + ts[0] * hin
+                        else:
+                            ctrl = 0.5 * (p0 + p2)
+                    else:
+                        ctrl = 0.5 * (p0 + p2)
                     pts = _bezier(p0, ctrl, p2)
                     turn = "left" if float(hin[0] * hout[1] - hin[1] * hout[0]) > 0 else "right"
                 lid = f"turn_{prev[0]}_{prev[1]}__{src[0]}_{src[1]}__{nxt[0]}_{nxt[1]}"
@@ -268,7 +277,16 @@ def generate(config: dict, seed: int, world_id: str = "urban") -> tuple[WorldSpe
     hdri = _choose(catalog, "hdri", ("urban", "parking", "courtyard"))
     if hdri: refs[hdri["asset_id"]] = _ref_for(hdri)
     obstacle_refs, sign_refs = [], []
+    # Keep junction turn-lane sweeps out of block corner placement zones.
+    from ..ir.geometry import lane_polygon
+    turn_polys = [lane_polygon(l).buffer(0.25) for l in lanes.values() if l.junction is not None]
+    lane_exclusion = unary_union(turn_polys) if turn_polys else Polygon()
     for bid, poly in block_polys.items():
+        if not lane_exclusion.is_empty and lane_exclusion.intersects(poly):
+            inter = poly.intersection(lane_exclusion)
+            for g in getattr(inter, "geoms", [inter]):
+                if g.geom_type == "Polygon" and g.area > 0.05 and g.area < poly.area * 0.25:
+                    building_forbidden[bid].append(_poly(g))
         reqs, meta = [], []
         for k in range(int(cfg["vegetation_per_block"])):
             slot = SemanticSlot(slot_id=f"{bid}_veg_{k}", semantic_class="vegetation",

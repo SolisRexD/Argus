@@ -1,24 +1,94 @@
-"""Gazebo Harmonic adapter: SDF 1.10 world + model package.
+"""Gazebo Harmonic adapter: SDF 1.10 world + model package (with optional rover_sim dual worlds).
 
 Georeferenced worlds are exported in the Autoware LocalCartesianUTM map frame
 (conformal k*Rz(alpha) from ENU); spherical_coordinates/heading_deg = alpha =
 UTM meridian convergence at the origin, so gz NavSat output stays aligned with
 the lanelet2 map grid (review decision 2026-12-22 #2).
+
+With ``profile="rover_sim"``, additionally emits InvincibleRover-compatible dual
+worlds (``<slug>_kinematic.sdf`` + ``<slug>_lidar.sdf`` + ``<slug>_physics`` model)
+ready for ``lab-09-dyy`` Gazebo Harmonic + ``product1_rover`` / ``product1_rover_lidar``.
 """
 from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
 
 from ..ir.georef import GeoRef
-from ..ir.geometry import heightfield_grid
+from ..ir.geometry import chain_scale, effective_geometry, heightfield_grid
 from ..utils import atomic_write, quat_from_yaw, quat_mul, quat_to_matrix
 from .base import Capabilities, EngineAdapter, negotiate
 
 SDF_VERSION = "1.10"
+
+# Distinct OGRE2 visual colors per semantic class so server-side Gazebo cameras stay legible.
+CLASS_RGBA = {
+    "road": (0.24, 0.25, 0.27, 1.0),
+    "sidewalk": (0.72, 0.70, 0.65, 1.0),
+    "curb_border": (0.80, 0.76, 0.68, 1.0),
+    "road_marking": (0.95, 0.95, 0.95, 1.0),
+    "crosswalk": (0.95, 0.95, 0.95, 1.0),
+    "grass": (0.36, 0.56, 0.30, 1.0),
+    "terrain": (0.44, 0.54, 0.34, 1.0),
+    "building": (0.74, 0.68, 0.58, 1.0),
+    "tree": (0.22, 0.48, 0.22, 1.0),
+    "vegetation": (0.26, 0.52, 0.24, 1.0),
+    "obstacle": (0.85, 0.36, 0.16, 1.0),
+    "traffic_sign": (0.85, 0.72, 0.15, 1.0),
+    "prop": (0.58, 0.56, 0.52, 1.0),
+    "bench": (0.55, 0.38, 0.22, 1.0),
+    "fence": (0.45, 0.47, 0.50, 1.0),
+}
+VISUAL_ONLY_CLASSES = {"road_marking", "crosswalk"}
+
+
+def _slug(name: str) -> str:
+    s = re.sub(r"[^a-zA-Z0-9_]+", "_", name).strip("_").lower()
+    return s or "argus_world"
+
+
+def _select_spawn_pose(world, m3: np.ndarray, heading_frame_deg: float) -> dict:
+    """Pick a safe straight-lane spawn pose (x, y, z, yaw) in Gazebo map frame."""
+    if "road_network" in world.extensions:
+        rn = world.road_network()
+        candidates = []
+        for lane in rn.lanes:
+            if lane.junction is not None or len(lane.centerline) < 3:
+                continue
+            pts = np.asarray(lane.centerline, float)
+            seg = np.diff(pts[:, :2], axis=0)
+            lens = np.linalg.norm(seg, axis=1)
+            total = float(lens.sum())
+            if total < 12.0:
+                continue
+            # Spawn ~25% along the lane so plenty of straight road lies ahead.
+            acc = np.concatenate([[0.0], np.cumsum(lens)])
+            target_s = min(max(6.0, total * 0.25), total - 6.0)
+            idx = int(np.searchsorted(acc, target_s, side="right")) - 1
+            idx = max(0, min(idx, len(pts) - 2))
+            frac = (target_s - acc[idx]) / max(lens[idx], 1e-9)
+            p = pts[idx] + frac * (pts[idx + 1] - pts[idx])
+            d_enu = pts[idx + 1, :2] - pts[idx, :2]
+            d_map = m3[:2, :2] @ d_enu
+            yaw_map = float(math.atan2(d_map[1], d_map[0]))
+            pm = m3 @ p
+            candidates.append((1 if lane.successors else 0, total, lane.id, pm, yaw_map))
+        if candidates:
+            candidates.sort(key=lambda c: (-c[0], -c[1], c[2]))
+            _, total, lid, pm, yaw_map = candidates[0]
+            return {
+                "lane_id": lid,
+                "x": float(pm[0]),
+                "y": float(pm[1]),
+                "z": float(pm[2]) + 0.02,
+                "yaw_rad": yaw_map,
+                "lane_length_m": round(total, 3),
+            }
+    return {"lane_id": None, "x": 0.0, "y": 0.0, "z": 0.05, "yaw_rad": 0.0, "lane_length_m": 0.0}
 
 
 class GazeboAdapter(EngineAdapter):
@@ -26,11 +96,12 @@ class GazeboAdapter(EngineAdapter):
 
     def capabilities(self) -> Capabilities:
         return Capabilities("gazebo", "SDF 1.10", True, False, False,
-                            "link-name semantics.json sidecar (gz has no native semantic stencil)")
+                            "link-name semantics.json sidecar (gz has no native semantic stencil); rover_sim dual worlds supported")
 
-    def compile(self, world, world_dir, out_dir) -> dict:
+    def compile(self, world, world_dir, out_dir, profile: str = "default") -> dict:
         out = Path(out_dir) / "gazebo"
-        model_dir = out / "argus_world"
+        model_name = "argus_world"
+        model_dir = out / model_name
         (model_dir / "meshes").mkdir(parents=True, exist_ok=True)
         notes = negotiate(world, self.capabilities())
         if world.georef is not None:
@@ -39,58 +110,114 @@ class GazeboAdapter(EngineAdapter):
             heading = gr.heading_deg
             q_frame = quat_from_yaw(math.radians(gr.frame_rotation_deg))
         else:
+            gr = None
             m3 = np.eye(3)
             heading = 0.0
             q_frame = np.array([1.0, 0, 0, 0])
+
         sem = {}
-        links = []
+        links_template: list[tuple[str, str, str, str | None, float, tuple[float, float, float, float]]] = []
+        terrain_obj_text: str | None = None
+        terrain_obj_rover_text: str | None = None
         for n in world.nodes:
-            g = n.geometry
+            g = effective_geometry(world, n)
             if g is None:
                 continue
             t, q = world.world_pose(n)
+            s = chain_scale(world, n)
             tm = m3 @ t
             qm = quat_mul(q_frame, q)
             pose = f"{tm[0]:.6f} {tm[1]:.6f} {tm[2]:.6f} " + \
                    " ".join(f"{v:.6f}" for v in _quat_to_rpy(qm))
+            cls = n.semantic.cls if n.semantic is not None else "prop"
+            rgba = _node_rgba(world, n, cls)
+            visual_only = cls in VISUAL_ONLY_CLASSES
             if g.kind == "heightfield":
                 h, xmin, ymin, dx, dy = heightfield_grid(world, n, world_dir)
-                obj = _terrain_obj(h, xmin, ymin, dx, dy, m3)
-                atomic_write(model_dir / "meshes" / "terrain.obj", obj)
-                geom = ("<geometry><mesh><uri>model://argus_world/meshes/terrain.obj</uri>"
+                terrain_obj_text = _terrain_obj(h, xmin, ymin, dx, dy, m3)
+                stride = max(1, (max(h.shape) - 1) // 128)
+                terrain_obj_rover_text = (
+                    _terrain_obj(h[::stride, ::stride], xmin, ymin, dx * stride, dy * stride, m3)
+                    if stride > 1 else terrain_obj_text
+                )
+                geom = ("<geometry><mesh><uri>model://{MODEL}/meshes/terrain.obj</uri>"
                         "<scale>1 1 1</scale></mesh></geometry>")
-                pose = "0 0 0 0 0 0"
-                links.append(_link(n.id, pose, geom, geom, n.physics.friction if n.physics else 0.9))
+                links_template.append((n.id, "0 0 0 0 0 0", geom, geom, n.physics.friction if n.physics else 0.9, rgba))
             elif g.kind == "primitive" and g.shape == "box":
-                geom = f"<geometry><box><size>{g.size[0]:.4f} {g.size[1]:.4f} {g.size[2]:.4f}</size></box></geometry>"
-                links.append(_link(n.id, pose, geom, geom, n.physics.friction if n.physics else 0.8))
+                sx, sy, sz = g.size[0] * s[0], g.size[1] * s[1], g.size[2] * s[2]
+                geom = f"<geometry><box><size>{sx:.4f} {sy:.4f} {sz:.4f}</size></box></geometry>"
+                links_template.append((n.id, pose, geom, None if visual_only else geom,
+                                       n.physics.friction if n.physics else 0.8, rgba))
             elif g.kind == "primitive" and g.shape == "cylinder":
-                geom = (f"<geometry><cylinder><radius>{g.radius:.4f}</radius>"
-                        f"<length>{g.height:.4f}</length></cylinder></geometry>")
-                links.append(_link(n.id, pose, geom, geom, n.physics.friction if n.physics else 0.8))
+                rad = g.radius * max(s[0], s[1])
+                hgt = g.height * s[2]
+                geom = f"<geometry><cylinder><radius>{rad:.4f}</radius><length>{hgt:.4f}</length></cylinder></geometry>"
+                links_template.append((n.id, pose, geom, None if visual_only else geom,
+                                       n.physics.friction if n.physics else 0.8, rgba))
             elif g.kind == "primitive" and g.shape == "prism":
-                # SDF polyline has no holes; curb-ring holes are filled here, which is
-                # geometrically identical to the union with the sidewalk slab below.
-                pts = "".join(f"<point>{x:.4f} {y:.4f}</point>" for x, y in g.polygon)
-                geom = f"<geometry><polyline><height>{g.height:.4f}</height>{pts}</polyline></geometry>"
-                tp = tm.copy(); tp[2] += g.height / 2  # polyline extrusion is centred
+                pts = "".join(f"<point>{x * s[0]:.4f} {y * s[1]:.4f}</point>" for x, y in g.polygon)
+                hgt = g.height * s[2]
+                geom = f"<geometry><polyline><height>{hgt:.4f}</height>{pts}</polyline></geometry>"
+                tp = tm.copy()
+                tp[2] += hgt / 2
                 pose_p = f"{tp[0]:.6f} {tp[1]:.6f} {tp[2]:.6f} " + \
                          " ".join(f"{v:.6f}" for v in _quat_to_rpy(qm))
-                links.append(_link(n.id, pose_p, geom, geom, n.physics.friction if n.physics else 0.8))
+                links_template.append((n.id, pose_p, geom, None if visual_only else geom,
+                                       n.physics.friction if n.physics else 0.8, rgba))
             else:
-                raise ValueError(f"gazebo adapter: geometry {g.kind} not supported in M1")
+                raise ValueError(f"gazebo adapter: geometry {g.kind} not supported")
             if n.semantic is not None:
                 sem[n.id] = {"class": n.semantic.cls, "instance_id": n.semantic.instance_id,
                              "stencil": world.ontology.by_id()[n.semantic.cls].stencil}
-        model_sdf = (f'<?xml version="1.0"?>\n<sdf version="{SDF_VERSION}">\n'
-                     f'  <model name="argus_world"><static>true</static>\n'
-                     + "\n".join(links) + "\n  </model>\n</sdf>\n")
-        atomic_write(model_dir / "model.sdf", model_sdf)
-        atomic_write(model_dir / "model.config",
-                     '<?xml version="1.0"?>\n<model><name>argus_world</name>'
-                     f'<sdf version="{SDF_VERSION}">model.sdf</sdf>'
-                     '<description>Argus 2.0 compiled world</description></model>\n')
-        if world.georef is not None:
+
+        def _write_static_model(target_dir: Path, mname: str, consolidated: bool = False) -> Path:
+            (target_dir / "meshes").mkdir(parents=True, exist_ok=True)
+            t_obj = terrain_obj_rover_text if consolidated else terrain_obj_text
+            if t_obj is not None:
+                atomic_write(target_dir / "meshes" / "terrain.obj", t_obj)
+            if consolidated:
+                # Single static link for high-RTF DART physics; omit static placeholder 'ego' box
+                # because the dynamic 1:1 product1_rover model is spawned separately.
+                parts = []
+                for lid, pose, vg, cg, mu, rgba in links_template:
+                    if lid == "ego":
+                        continue
+                    r, g_, b_, a_ = rgba
+                    mat_xml = (f"<material><ambient>{r:.3f} {g_:.3f} {b_:.3f} {a_:.2f}</ambient>"
+                               f"<diffuse>{r:.3f} {g_:.3f} {b_:.3f} {a_:.2f}</diffuse>"
+                               f"<specular>0.15 0.15 0.15 1</specular></material>")
+                    v_xml = vg.replace("{MODEL}", mname)
+                    parts.append(f'      <visual name="v_{lid}"><pose>{pose}</pose>{v_xml}{mat_xml}</visual>')
+                    if cg is not None:
+                        c_xml = cg.replace("{MODEL}", mname)
+                        parts.append(
+                            f'      <collision name="c_{lid}"><pose>{pose}</pose>{c_xml}'
+                            f'<surface><friction><ode><mu>{mu:.3f}</mu><mu2>{mu:.3f}</mu2></ode></friction></surface>'
+                            f'</collision>'
+                        )
+                msdf = (f'<?xml version="1.0"?>\n<sdf version="{SDF_VERSION}">\n'
+                        f'  <model name="{mname}"><static>true</static>\n'
+                        f'    <link name="static_world">\n'
+                        + "\n".join(parts) + "\n    </link>\n  </model>\n</sdf>\n")
+            else:
+                links_xml = [
+                    _link(lid, pose, vg.replace("{MODEL}", mname),
+                          cg.replace("{MODEL}", mname) if cg is not None else None, mu, rgba)
+                    for lid, pose, vg, cg, mu, rgba in links_template
+                ]
+                msdf = (f'<?xml version="1.0"?>\n<sdf version="{SDF_VERSION}">\n'
+                        f'  <model name="{mname}"><static>true</static>\n'
+                        + "\n".join(links_xml) + "\n  </model>\n</sdf>\n")
+            atomic_write(target_dir / "model.sdf", msdf)
+            atomic_write(target_dir / "model.config",
+                         f'<?xml version="1.0"?>\n<model><name>{mname}</name>'
+                         f'<sdf version="{SDF_VERSION}">model.sdf</sdf>'
+                         f'<description>Argus 2.0 compiled static world ({world.meta.id})</description></model>\n')
+            return target_dir / "model.sdf"
+
+        model_sdf_path = _write_static_model(model_dir, model_name)
+
+        if gr is not None:
             sc = (f"<spherical_coordinates>\n"
                   f"  <surface_model>EARTH_WGS84</surface_model>\n"
                   f"  <world_frame_orientation>ENU</world_frame_orientation>\n"
@@ -110,6 +237,7 @@ class GazeboAdapter(EngineAdapter):
     <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
     <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
     <scene><ambient>0.6 0.6 0.6 1</ambient><background>0.5 0.7 0.9 1</background><shadows>true</shadows></scene>
     <light type="directional" name="sun"><cast_shadows>true</cast_shadows>
@@ -122,22 +250,131 @@ class GazeboAdapter(EngineAdapter):
 '''
         atomic_write(out / "world.sdf", world_sdf)
         atomic_write(out / "semantics.json", json.dumps(sem, indent=2, ensure_ascii=False))
+        files = [str(out / "world.sdf"), str(model_sdf_path)]
+
+        if profile == "rover_sim":
+            slug = _slug(world.meta.id)
+            phys_name = f"{slug}_physics"
+            phys_dir = out / phys_name
+            files.append(str(_write_static_model(phys_dir, phys_name, consolidated=True)))
+            spawn = _select_spawn_pose(world, m3, gr.frame_rotation_deg if gr else 0.0)
+            pose_str = f"{spawn['x']:.4f} {spawn['y']:.4f} {spawn['z']:.4f} 0 0 {spawn['yaw_rad']:.6f}"
+            kin_world = f"{slug}_product1_kinematic"
+            lid_world = f"{slug}_product1_lidar"
+            kin_sdf = f'''<?xml version="1.0" encoding="utf-8"?>
+<sdf version="1.9">
+  <!-- InvincibleRover kinematic world (0 GPU, DART 200 Hz) -->
+  <world name="{kin_world}">
+    <physics name="default_physics" type="dart">
+      <max_step_size>0.005</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>200</real_time_update_rate>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+    {sc}
+    <scene><ambient>0.55 0.55 0.55 1</ambient><background>0.75 0.82 0.90 1</background><shadows>false</shadows></scene>
+    <light type="directional" name="sun"><cast_shadows>false</cast_shadows>
+      <pose>0 0 80 0 0.6 0.8</pose><diffuse>0.9 0.9 0.9 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.4 0.3 -0.8</direction></light>
+    <include><uri>model://{phys_name}</uri></include>
+    <include>
+      <uri>model://product1_rover</uri>
+      <pose>{pose_str}</pose>
+    </include>
+  </world>
+</sdf>
+'''
+            lid_sdf = f'''<?xml version="1.0" encoding="utf-8"?>
+<sdf version="1.9">
+  <!-- InvincibleRover dual Fairy LiDAR world (ogre2, DART 200 Hz) -->
+  <world name="{lid_world}">
+    <physics name="default_physics" type="dart">
+      <max_step_size>0.005</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>200</real_time_update_rate>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    {sc}
+    <scene><ambient>0.55 0.55 0.55 1</ambient><background>0.75 0.82 0.90 1</background><shadows>false</shadows></scene>
+    <light type="directional" name="sun"><cast_shadows>false</cast_shadows>
+      <pose>0 0 80 0 0.6 0.8</pose><diffuse>0.9 0.9 0.9 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.4 0.3 -0.8</direction></light>
+    <include><uri>model://{phys_name}</uri></include>
+    <include>
+      <uri>model://product1_rover_lidar</uri>
+      <pose>{pose_str}</pose>
+    </include>
+  </world>
+</sdf>
+'''
+            kin_path = out / f"{slug}_product1_kinematic.sdf"
+            lid_path = out / f"{slug}_product1_lidar.sdf"
+            atomic_write(kin_path, kin_sdf)
+            atomic_write(lid_path, lid_sdf)
+            bundle_meta = {
+                "schema_version": "argus_rover_sim_gazebo/1.0",
+                "world_id": world.meta.id,
+                "physics_model": phys_name,
+                "kinematic_world": {"name": kin_world, "sdf": kin_path.name},
+                "lidar_world": {"name": lid_world, "sdf": lid_path.name},
+                "spawn_pose_map": spawn,
+                "spherical_coordinates": {
+                    "latitude_deg": gr.lat,
+                    "longitude_deg": gr.lon,
+                    "elevation": gr.alt,
+                    "heading_deg": heading,
+                } if gr is not None else None,
+            }
+            meta_path = out / "rover_sim_bundle.json"
+            atomic_write(meta_path, json.dumps(bundle_meta, indent=2, ensure_ascii=False))
+            files.extend([str(kin_path), str(lid_path), str(meta_path)])
+
         atomic_write(out / "RUN.md",
                      "# Run (Gazebo Harmonic)\n\n"
                      "```bash\n"
                      f"export GZ_SIM_RESOURCE_PATH={out.as_posix()}\n"
                      f"gz sim -r {(out / 'world.sdf').as_posix()}\n```\n")
-        return {"engine": "gazebo", "files": [str(out / "world.sdf"), str(model_dir / "model.sdf")],
-                "notes": notes + [f"heading_deg={heading:.6f} (UTM convergence)"],
+        return {"engine": "gazebo", "files": files,
+                "notes": notes + [f"heading_deg={heading:.6f} (UTM convergence)", f"profile={profile}"],
                 "run": f"GZ_SIM_RESOURCE_PATH={out.as_posix()} gz sim -r world.sdf"}
 
 
-def _link(name, pose, visual_geom, collision_geom, mu):
+def _node_rgba(world, node, cls: str) -> tuple[float, float, float, float]:
+    if "speed_bump" in (node.tags or []):
+        return (0.92, 0.72, 0.08, 1.0)
+    if "pothole" in (node.tags or []):
+        return (0.14, 0.13, 0.13, 1.0)
+    if node.material:
+        mat = next((m for m in world.materials if m.id == node.material), None)
+        if mat is not None and mat.base_color is not None:
+            c = mat.base_color
+            return (float(c[0]), float(c[1]), float(c[2]), 1.0)
+    return CLASS_RGBA.get(cls, (0.6, 0.6, 0.6, 1.0))
+
+
+def _link(name, pose, visual_geom, collision_geom, mu, rgba=(0.6, 0.6, 0.6, 1.0)):
+    r, g, b, a = rgba
+    mat_xml = (f"<material><ambient>{r:.3f} {g:.3f} {b:.3f} {a:.2f}</ambient>"
+               f"<diffuse>{r:.3f} {g:.3f} {b:.3f} {a:.2f}</diffuse>"
+               f"<specular>0.15 0.15 0.15 1</specular></material>")
+    col_xml = ""
+    if collision_geom is not None:
+        col_xml = (f'\n      <collision name="c">{collision_geom}\n'
+                   f'        <surface><friction><ode><mu>{mu:.3f}</mu><mu2>{mu:.3f}</mu2></ode></friction></surface>\n'
+                   f'      </collision>')
     return (f'    <link name="{name}"><pose>{pose}</pose>\n'
-            f'      <visual name="v">{visual_geom}</visual>\n'
-            f'      <collision name="c">{collision_geom}\n'
-            f'        <surface><friction><ode><mu>{mu:.3f}</mu><mu2>{mu:.3f}</mu2></ode></friction></surface>\n'
-            f'      </collision></link>')
+            f'      <visual name="v">{visual_geom}{mat_xml}</visual>{col_xml}</link>')
 
 
 def _quat_to_rpy(q):

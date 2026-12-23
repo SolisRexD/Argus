@@ -60,17 +60,23 @@ class _Builder:
         self.nodes: list[Node] = []
         self._inst = 0
 
-    def add(self, nid, geom, cls, t=(0, 0, 0), yaw=0.0, material=None, friction=0.8):
+    def add(self, nid, geom, cls, t=(0, 0, 0), yaw=0.0, pitch=0.0, material=None, friction=0.8, tags=None):
         self._inst += 1
+        q = quat_from_yaw(yaw)
+        if abs(pitch) > 1e-9:
+            from ..utils import quat_mul
+            qp = np.array([math.cos(pitch / 2), 0.0, math.sin(pitch / 2), 0.0])
+            q = quat_mul(q, qp)
         self.nodes.append(Node(
-            id=nid, transform=Transform(t=tuple(float(v) for v in t), r_quat=tuple(quat_from_yaw(yaw))),
+            id=nid, transform=Transform(t=tuple(float(v) for v in t), r_quat=tuple(float(v) for v in q)),
             geometry=geom, semantic=Semantic(cls=cls, instance_id=self._inst),
-            physics=Physics(friction=friction), material=material))
+            physics=Physics(friction=friction), material=material, tags=list(tags or [])))
         return nid
 
-    def box(self, nid, cx, cy, top_z, sx, sy, sz, cls, yaw=0.0, material=None, friction=0.8):
+    def box(self, nid, cx, cy, top_z, sx, sy, sz, cls, yaw=0.0, pitch=0.0, material=None, friction=0.8, tags=None):
         return self.add(nid, PrimitiveGeom(shape="box", size=(sx, sy, sz)), cls,
-                        t=(cx, cy, top_z - sz / 2), yaw=yaw, material=material, friction=friction)
+                        t=(cx, cy, top_z - sz / 2), yaw=yaw, pitch=pitch, material=material,
+                        friction=friction, tags=tags)
 
     def prism(self, nid, polygon, holes, base_z, height, cls, material=None, friction=0.8):
         return self.add(nid, PrimitiveGeom(shape="prism", polygon=[tuple(p) for p in polygon],
@@ -106,6 +112,11 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
     sign_refs: list[SignLight] = []
     obstacle_refs: list[RoadObject] = []
 
+    grade_amp = float(cfg.get("road_grade_amp", 0.0))
+    n_bumps = int(cfg.get("speed_bumps", 0))
+    n_potholes = int(cfg.get("potholes", 0))
+    has_profile = (grade_amp > 0.0 or n_potholes > 0) and kind != "roundabout"
+
     # ---- road slabs -------------------------------------------------------
     if kind == "roundabout":
         r_island = float(cfg["roundabout_radius"])
@@ -116,26 +127,102 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
     else:
         r0 = J
         b.box("road_junction", 0, 0, ROAD_TOP, 2 * J, 2 * J, SLAB_T, "road", material="asphalt")
+
+    def arm_z(s: float) -> float:
+        if grade_amp <= 0.0:
+            return ROAD_TOP
+        s0, s1 = r0 + 8.0, L - 2.0
+        if s <= s0 or s >= s1 or s1 <= s0:
+            return ROAD_TOP
+        u = (s - s0) / (s1 - s0)
+        return ROAD_TOP + grade_amp * 0.5 * (1.0 - math.cos(2.0 * math.pi * u))
+
+    pothole_specs: list[tuple[str, float, float]] = []
+    if n_potholes > 0 and kind != "roundabout":
+        for pi in range(n_potholes):
+            arm_p = arms[pi % len(arms)]
+            s_p = r0 + 18.0 + (pi // len(arms)) * 18.0
+            if s_p + 2.0 < L - 4.0:
+                lat_p = (-w / 2) if (pi % 2 == 0) else (w / 2)
+                pothole_specs.append((arm_p, s_p, lat_p))
     for a in arms:
         d = DIRS[a]
+        r_vec = (d[1], -d[0])
         # slab extends 1 m past the lane end (road continues off-site); roundabout
         # arms also reach 3 m inward so entry/exit curves stay on pavement at the mouth
         inner = r0 - 3.0 if kind == "roundabout" else r0
-        b.box(f"road_{a}", d[0] * (inner + L + 1.0) / 2, d[1] * (inner + L + 1.0) / 2, ROAD_TOP,
-              L + 1.0 - inner, 2 * J, SLAB_T, "road", yaw=_yaw_of(d), material="asphalt")
+        if not has_profile:
+            b.box(f"road_{a}", d[0] * (inner + L + 1.0) / 2, d[1] * (inner + L + 1.0) / 2, ROAD_TOP,
+                  L + 1.0 - inner, 2 * J, SLAB_T, "road", yaw=_yaw_of(d), material="asphalt")
+        else:
+            # Segmented 2 m sloped slabs with optional physical recessed potholes.
+            arm_phs = [ph for ph in pothole_specs if ph[0] == a]
+            step = 2.0
+            s_cur = inner
+            seg_i = 0
+            while s_cur < L + 1.0 - 1e-6:
+                s_nxt = min(L + 1.0, s_cur + step)
+                s_mid = 0.5 * (s_cur + s_nxt)
+                seg_len = s_nxt - s_cur
+                z0, z1 = arm_z(s_cur), arm_z(s_nxt)
+                z_mid = 0.5 * (z0 + z1)
+                pitch = -math.atan2(z1 - z0, seg_len)
+                seg_surf_len = math.hypot(seg_len, z1 - z0) + 0.04
+                hit_ph = next((ph for ph in arm_phs if abs(ph[1] - s_mid) <= step * 0.55), None)
+                if hit_ph is None:
+                    cx, cy = d[0] * s_mid, d[1] * s_mid
+                    b.box(f"road_{a}_{seg_i}", cx, cy, z_mid, seg_surf_len, 2 * J, SLAB_T,
+                          "road", yaw=_yaw_of(d), pitch=pitch, material="asphalt")
+                else:
+                    # Split transversely around the recessed 1.5 m wide x 0.11 m deep pothole pit.
+                    _, _, lat_c = hit_ph
+                    ph_half = min(0.75, w * 0.38)
+                    lat_lo, lat_hi = max(-J + 0.1, lat_c - ph_half), min(J - 0.1, lat_c + ph_half)
+                    bands = [
+                        ("L", -J, lat_lo, z_mid, None),
+                        ("pit", lat_lo, lat_hi, z_mid - 0.11, ["pothole", "traversability_hazard"]),
+                        ("R", lat_hi, J, z_mid, None),
+                    ]
+                    for tag_b, y0, y1, z_top, tags_b in bands:
+                        bw = y1 - y0
+                        if bw < 0.05:
+                            continue
+                        lat_m = 0.5 * (y0 + y1)
+                        cx = d[0] * s_mid + r_vec[0] * lat_m
+                        cy = d[1] * s_mid + r_vec[1] * lat_m
+                        b.box(f"road_{a}_{seg_i}_{tag_b}", cx, cy, z_top, seg_surf_len, bw, SLAB_T,
+                              "road", yaw=_yaw_of(d), pitch=pitch, material="asphalt", tags=tags_b)
+                s_cur = s_nxt
+                seg_i += 1
+
+    # Optional physical 3D speed bumps across approach arms (TerrainGrid 3.0 & suspension test)
+    if n_bumps > 0 and kind != "roundabout":
+        for bi in range(n_bumps):
+            arm_b = arms[bi % len(arms)]
+            s_b = r0 + 12.0 + (bi // len(arms)) * 20.0
+            if s_b + 1.0 < L - 3.0:
+                d = DIRS[arm_b]
+                zb = arm_z(s_b)
+                b.box(f"speed_bump_{bi}", d[0] * s_b, d[1] * s_b, zb + 0.085,
+                      0.65, 2 * J - 0.25, 0.085, "road", yaw=_yaw_of(d),
+                      material="sign", friction=0.85, tags=["speed_bump", "traversability_hazard"])
 
     # ---- approach lanes ----------------------------------------------------
-    def add_lane(lid, pts, junction=None, turn=None):
-        pts = [(float(p[0]), float(p[1]), ROAD_TOP) for p in pts]
-        lanes[lid] = Lane(id=lid, centerline=pts, width_m=w, speed_limit_mps=speed,
+    def add_lane(lid, pts, junction=None, turn=None, arm_dir=None):
+        if arm_dir is not None and grade_amp > 0.0:
+            ad = np.asarray(arm_dir, float)
+            pts3 = [(float(p[0]), float(p[1]), arm_z(float(p[0] * ad[0] + p[1] * ad[1]))) for p in pts]
+        else:
+            pts3 = [(float(p[0]), float(p[1]), ROAD_TOP) for p in pts]
+        lanes[lid] = Lane(id=lid, centerline=pts3, width_m=w, speed_limit_mps=speed,
                           junction=junction, turn_direction=turn)
 
     for a in arms:
         d = np.array(DIRS[a]); r = np.array([d[1], -d[0]])
         off_in, off_out = -r * w / 2, r * w / 2
         if kind != "roundabout":
-            add_lane(f"{a}_in", resample_polyline([d * L + off_in, d * r0 + off_in], 1.0))
-            add_lane(f"{a}_out", resample_polyline([d * r0 + off_out, d * L + off_out], 1.0))
+            add_lane(f"{a}_in", resample_polyline([d * L + off_in, d * r0 + off_in], 1.0), arm_dir=d)
+            add_lane(f"{a}_out", resample_polyline([d * r0 + off_out, d * L + off_out], 1.0), arm_dir=d)
 
     junctions: list[Junction] = []
     if kind == "roundabout":
@@ -143,6 +230,7 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
         merge = {a: theta[a] + math.radians(15) for a in arms}
         diverge = {a: theta[a] - math.radians(15) for a in arms}
         ring_ids = {}
+        mouth_ids = {}
         for i, a in enumerate(arms):
             nxt = arms[(i + 1) % len(arms)]
             a0, a1 = merge[a], diverge[nxt]
@@ -154,12 +242,24 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
             rid = f"ring_{a}"
             ring_ids[a] = rid
             add_lane(rid, pts, junction="J1")
+            # Continuous 30-deg mouth arc bridging diverge[a] -> merge[a] so full-ring
+            # Lanelet2 RoutingGraph traversal has zero geometric gap.
+            m0, m1 = diverge[a], merge[a]
+            while m1 <= m0:
+                m1 += 2 * math.pi
+            nm = max(int(math.ceil(r_c * (m1 - m0) / 0.5)), 2)
+            mang = np.linspace(m0, m1, nm + 1)
+            mpts = [(r_c * math.cos(t), r_c * math.sin(t)) for t in mang]
+            mid = f"ring_mouth_{a}"
+            mouth_ids[a] = mid
+            add_lane(mid, mpts, junction="J1")
         for a in arms:
             d = np.array(DIRS[a]); r = np.array([d[1], -d[0]])
             off_in, off_out = -r * w / 2, r * w / 2
             gate_in = d * r0 + off_in
             p_ring = np.array([r_c * math.cos(merge[a]), r_c * math.sin(merge[a])])
-            merge_curve = _bezier(gate_in, gate_in - d * 4.0, p_ring)
+            tan_in = np.array([-math.sin(merge[a]), math.cos(merge[a])])
+            merge_curve = _bezier(gate_in, p_ring - tan_in * 3.0, p_ring)
             pts_in = np.vstack([resample_polyline([d * L + off_in, gate_in], 1.0)[:-1], merge_curve])
             add_lane(f"{a}_in", pts_in)
             p_div = np.array([r_c * math.cos(diverge[a]), r_c * math.sin(diverge[a])])
@@ -171,8 +271,10 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
         for i, a in enumerate(arms):
             nxt = arms[(i + 1) % len(arms)]
             lanes[f"{a}_in"].successors = [ring_ids[a]]
-            lanes[ring_ids[a]].predecessors = [f"{a}_in", ring_ids[arms[(i - 1) % len(arms)]]]
-            lanes[ring_ids[a]].successors = [ring_ids[nxt], f"{nxt}_out"]
+            lanes[ring_ids[a]].predecessors = [f"{a}_in", mouth_ids[a]]
+            lanes[ring_ids[a]].successors = [mouth_ids[nxt], f"{nxt}_out"]
+            lanes[mouth_ids[nxt]].predecessors = [ring_ids[a]]
+            lanes[mouth_ids[nxt]].successors = [ring_ids[nxt]]
             lanes[f"{nxt}_out"].predecessors = [ring_ids[a]]
         junctions.append(Junction(id="J1", kind="roundabout", polygon=_circle(0, 0, r_outer),
                                   roundabout=Roundabout(center=(0.0, 0.0), radius_m=r_island,
@@ -217,7 +319,8 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
         def strip(nid, along0, along1, lat0, lat1, cls, top=0.012, thick=0.012):
             c_along, c_lat = (along0 + along1) / 2, (lat0 + lat1) / 2
             cx, cy = d * c_along + r * c_lat
-            b.box(nid, cx, cy, top, along1 - along0, lat1 - lat0, thick, cls, yaw=yaw, material="marking")
+            z_off = arm_z(c_along) if grade_amp > 0.0 else ROAD_TOP
+            b.box(nid, cx, cy, z_off + top, along1 - along0, lat1 - lat0, thick, cls, yaw=yaw, material="marking")
 
         def wp(along, lat):
             p = d * along + r * lat
@@ -225,9 +328,18 @@ def generate(config: dict, seed: int, world_id: str = "world") -> tuple[WorldSpe
 
         for side, tag in ((1, "L"), (-1, "R")):
             lat = side * (J - 0.15)
-            strip(f"edge_{a}_{tag}", r0 + 0.3, L - 0.3, lat - 0.06, lat + 0.06, "road_marking")
+            if grade_amp <= 0.0:
+                strip(f"edge_{a}_{tag}", r0 + 0.3, L - 0.3, lat - 0.06, lat + 0.06, "road_marking")
+            else:
+                s_e = r0 + 0.3
+                ek = 0
+                while s_e < L - 0.3 - 1e-6:
+                    s_e2 = min(L - 0.3, s_e + 4.0)
+                    strip(f"edge_{a}_{tag}_{ek}", s_e, s_e2, lat - 0.06, lat + 0.06, "road_marking")
+                    s_e = s_e2
+                    ek += 1
             markings.append(Marking(kind="solid", polyline=[wp(r0 + 0.3, lat), wp(L - 0.3, lat)],
-                                    node_ref=f"edge_{a}_{tag}"))
+                                    node_ref=f"edge_{a}_{tag}" if grade_amp <= 0.0 else f"edge_{a}_{tag}_0"))
         if True:
             k = 0
             s = r0 + 4.0

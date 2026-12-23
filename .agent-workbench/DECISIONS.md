@@ -131,3 +131,9 @@
 5. **引擎内零外部 Python 依赖 + 离线 `finalize.py`**：UE 5.8 内置 Python 3.11.8 不含 `numpy`/`PIL`，因此 `build_ue_scene.py` 与 `capture_ue_episode.py` 保持纯 `stdlib + unreal`，通过 `AutomationUtilsBlueprintLibrary.finish_all_asset_compilation()` 同步等待着色器编译完成，导出 `raw/*` 后由 `argus.adapters.ue5.finalize.finalize_ue5_episode()` 离线转为标准 FlowEpisode。
 6. **多网格 glTF 资产**：像 `polyhaven_shrub_02` 含多个子 `StaticMesh`（`a/b/c/d`），`import_gltf_meshes` 加载目录内全部网格并以合并包围盒居中生成，统一写入相同 `stencil` 与 `instance_id`。
 7. **NumPy 向量化 ZIP OpenEXR 解码**：UE 5.8 `export_render_target` 对 `RTF_RGBA32F` 导出 ZIP 压缩 EXR（`compression=3`），`datasets/exr.py` 向量化 predictor/de-interleave 后 4 帧 1080p 解码提速 ~300×。
+
+## 2026-12-23 · InvincibleRover Gazebo HIL 地图兼容决策与实证坑位
+1. **Lanelet2 C++ `RoutingGraph::following()` 拓扑端点焊缝**：Lanelet2 按共享 OSM `node id` 判定前后继；`lanelet2.py` 用拓扑 Union-Find 对中心线相接（`<0.5 m`）的前后继端点共享唯一 OSM 节点（优先采用非路口直道角点，保持中心线中点 0 偏移）。
+2. **路口 C1 相切与环岛 360° 连续环**：`urban.py` 转弯贝塞尔改用入/出切线交点（消除 40° 出口折角并排除转弯扫掠区进入街区落位）；`road.py` 环岛补齐 4 段 30° `ring_mouth_*` 弧并修正入环相切，实现 Lanelet2 360° 全闭环路由。
+3. **Gazebo DART 高 RTF 单连杆合并**：`rover_sim` 模式下将全部静态几何合并进单个 `static_world` `<link>`（剔除静态占位 `ego`，路面标线改为 visual-only 无碰撞，地形网格步长降采样至 ≤129×129），使 828 节点 3×3 城市扩展图在 WSL2 Gazebo 8.15 + 1:1 `product1_rover` 下 200 步仅需 4 s、0 报错。
+4. **`RoverControl` 云端显示地图与 3D 路面 QA**：`rover_display.py` 严格复刻 `build_campus_tiles.py` 与 `NavigationController.resolve()` 契约（WGS84 北向重投影 + 512px `.webp` 金字塔，往返误差 `0.0001 m`）；`qa.dsm.road` 升级为对比 IR 实际路面高程，兼容纵坡/减速带/凹陷坑洞路面。

@@ -79,7 +79,7 @@ def run_qa(world_dir, dataset_dir) -> dict:
         # (raised grass islands legitimately differ from the bare heightfield)
         from shapely import transform as shp_transform
         from rasterio.features import rasterize as _rast
-        from ..ir.geometry import node_footprint
+        from ..ir.geometry import node_footprint, node_z_range
         m2 = gr.map_frame_matrix()[:2, :2]
         ox_, oy_ = gr.origin_utm
 
@@ -89,21 +89,27 @@ def run_qa(world_dir, dataset_dir) -> dict:
             return out
 
         coverage = np.zeros((H, W), bool)
+        road_expected = np.full((H, W), np.nan, dtype=np.float32)
         for n in world.nodes:
             if n.geometry is None or n.geometry.kind == "heightfield" or n.semantic is None:
                 continue
             fp = node_footprint(world, n)
             if fp is None or fp.is_empty:
                 continue
-            coverage |= _rast([(shp_transform(fp, _to_utm), 1)], out_shape=(H, W),
-                              transform=tf, fill=0, dtype=np.uint8).astype(bool)
+            rmask = _rast([(shp_transform(fp, _to_utm), 1)], out_shape=(H, W),
+                          transform=tf, fill=0, dtype=np.uint8).astype(bool)
+            coverage |= rmask
+            if n.semantic.cls == "road":
+                zr = node_z_range(world, n)
+                if zr is not None:
+                    road_expected[rmask] = float(zr[1])
         m_grass = (sem[rows, cols] == grass_id) & ~coverage[rows, cols]
         err_t = float(np.max(np.abs(dsm[rows, cols][m_grass] - truth[m_grass]))) if m_grass.any() else 0.0
         add("qa.dsm.terrain", err_t < 0.15, f"DSM vs IR terrain max err {err_t:.4f} m (<0.15)")
         road_id = world.ontology.by_id()["road"].stencil
-        m_road = sem[rows, cols] == road_id
-        err_r = float(np.max(np.abs(dsm[rows, cols][m_road]))) if m_road.any() else 0.0
-        add("qa.dsm.road", err_r < 0.05, f"DSM on road pixels max |z| {err_r:.4f} m (<0.05)")
+        m_road = (sem[rows, cols] == road_id) & np.isfinite(road_expected[rows, cols])
+        err_r = float(np.max(np.abs(dsm[rows, cols][m_road] - road_expected[rows, cols][m_road]))) if m_road.any() else 0.0
+        add("qa.dsm.road", err_r < 0.05, f"DSM vs IR road elevation max err {err_r:.4f} m (<0.05)")
         metrics["dsm_terrain_max_err_m"] = err_t
         metrics["dsm_road_max_abs_m"] = err_r
         metrics["raster_shape"] = [H, W]

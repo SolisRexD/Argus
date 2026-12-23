@@ -1,0 +1,18 @@
+# Map C: Sloped & undulating road corridor with physical 3D speed bumps & recessed potholes (TerrainGrid 3.0 stress)
+kind: cross
+approach_len: 70.0
+lane_width: 3.5
+lanes_per_dir: 1
+speed_limit_mps: 6.94
+sidewalk_width: 3.0
+curb_width: 0.3
+curb_height: 0.15
+terrain_amp: 0.55
+terrain_margin: 10.0
+road_grade_amp: 1.0
+speed_bumps: 4
+potholes: 4
+buildings: [3, 5]
+trees: [6, 10]
+obstacles: [5, 8]
+georef: nwpu_changan

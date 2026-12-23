@@ -1,0 +1,55 @@
+{
+  "milestone": "M4c-InvincibleRover-Compat",
+  "date": "2026-12-23",
+  "target_stack": "InvincibleRover Gazebo Harmonic (lab-09-dyy) + ROS 2 Humble pathplanning/perception/vehicle-drivers/RoverControl (rover-sim-humble + lab-35-public)",
+  "maps": [
+    {
+      "id": "rover_campus_grid",
+      "category": "A: Multi-block campus/industrial-park expansion",
+      "config": "configs/generators/rover_campus_grid.yaml",
+      "nodes": 828,
+      "lanes": 152,
+      "qa_passed": true,
+      "lanelet_hausdorff_m": 0.00006,
+      "wsl_lanelet2_following_edges": 136,
+      "wsl_lanelet2_areas": 48,
+      "wsl_patrol_routed": "4/4",
+      "wsl_gazebo_200_steps_product1_rover": "PASS (0 errors, 4s)",
+      "rover_display_tiles_webp": 9,
+      "rover_display_to_map_max_err_m": 0.0001
+    },
+    {
+      "id": "rover_narrow_roundabout",
+      "category": "B: Narrow-lane & roundabout planning/clearance stress (2.30 m lane vs 1.813 m CAD width)",
+      "config": "configs/generators/rover_narrow_roundabout.yaml",
+      "lanes": 16,
+      "qa_passed": true,
+      "lanelet_hausdorff_m": 0.00006,
+      "wsl_lanelet2_following_edges": 16,
+      "wsl_lanelet2_areas": 4,
+      "wsl_patrol_routed": "4/4",
+      "wsl_gazebo_200_steps_product1_rover": "PASS (0 errors, 3-4s)",
+      "rover_display_tiles_webp": 17,
+      "rover_display_to_map_max_err_m": 0.0001
+    },
+    {
+      "id": "rover_terrain_traversability",
+      "category": "C: 3D road grades (5.56%) + physical 3D speed bumps + recessed 11 cm potholes (TerrainGrid 3.0 stress)",
+      "config": "configs/generators/rover_terrain_traversability.yaml",
+      "nodes": 418,
+      "lanes": 20,
+      "qa_passed": true,
+      "lanelet_hausdorff_m": 0.00005,
+      "wsl_lanelet2_following_edges": 16,
+      "wsl_lanelet2_areas": 4,
+      "wsl_patrol_routed": "4/4",
+      "wsl_gazebo_200_steps_product1_rover": "PASS (0 errors, 4s)",
+      "rover_display_tiles_webp": 21,
+      "rover_display_to_map_max_err_m": 0.0001,
+      "physical_hazards": 12,
+      "grade_segments": 8,
+      "max_grade_pct": 5.56
+    }
+  ],
+  "verification_script": ".agent-workbench/tools/verify_rover_sim_wsl.sh"
+}

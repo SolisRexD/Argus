@@ -127,7 +127,10 @@ def lane_polygon(lane) -> Polygon:
 def lane_boundaries(lane) -> tuple[np.ndarray, np.ndarray]:
     """Left/right boundary polylines offset from the centerline (world XY, z kept)."""
     pts = np.asarray(lane.centerline, float)
-    tan = np.gradient(pts[:, :2], axis=0)
+    # 2nd-order endpoint differences recover exact analytical tangents on quadratic Bezier turns
+    # so junction boundary corners meet adjacent straight lanes to <1 mm.
+    order = 2 if len(pts) >= 3 else 1
+    tan = np.gradient(pts[:, :2], axis=0, edge_order=order)
     tan /= np.linalg.norm(tan, axis=1, keepdims=True)
     nor = np.column_stack([-tan[:, 1], tan[:, 0]])  # left normal (rot +90)
     left = pts.copy(); right = pts.copy()

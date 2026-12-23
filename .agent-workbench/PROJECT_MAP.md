@@ -75,3 +75,7 @@ E:\Argus
 - `generators/terrain.py`：升级为可组合 Patch DAG（`grid` / `track` / `legacy`）+ 3D 贴地任务与 `ClearanceOracle` 障碍避让。
 - `adapters/ue5/`：`mesh_export.py`（heightfield/prism 烘焙 RH Z-up cm OBJ + 平面 `vt` UV，对接 UE 5.8 Interchange 自动转 LH）、`strategy.py`（能力协商+法线绿通道翻转）、`build_ue_scene.py`（纯 stdlib+unreal，PBR/HDRI/多网格 glTF/3 套真值材质+同步着色器屏障）、`capture_ue_episode.py`（纯 stdlib+unreal，4 路同步采集）、`finalize.py`（离线将 UE5 raw PNG/EXR 转为标准 FlowEpisode）。
 - `datasets/exr.py` & `datasets/orthophoto.py`：NumPy 向量化 scanline/ZIP OpenEXR float32 读取器 + M4b 摄影级正射 GeoTIFF 发布边界（已由 UE 5.8.3 实测验证）。
+- **InvincibleRover Gazebo HIL 兼容扩展（2026-12-23）**：
+  - `adapters/gazebo.py`：`--profile rover_sim`（`AssetGeom` 支持、单 `static_world` DART 优化、双档 `*_product1_{kinematic,lidar}.sdf` + `rover_sim_bundle.json`）；
+  - `datasets/exporters/rover_display.py` & `rover_anchors.py`：`RoverControl` 云端 `display_map.json` + 512px `.webp` 瓦片金字塔 + `map_manifest.json` + `sim_scenario_anchors.json`（1:1 `product1` CAD 审计、出生点、巡逻路线、动态实体/地形干扰锚点）；
+  - `configs/generators/rover_{campus_grid,narrow_roundabout,terrain_traversability}.yaml`：三类扩展测试地图预设；`.agent-workbench/tools/verify_rover_sim_wsl.sh`：WSL2 Lanelet2 + Gazebo 8.15 一键实证脚本。

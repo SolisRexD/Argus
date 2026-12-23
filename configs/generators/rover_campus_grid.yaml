@@ -1,0 +1,16 @@
+# Map A: Multi-block campus / industrial-park expansion road network for InvincibleRover HIL
+nx: 3
+ny: 3
+block_size: [46.0, 42.0]
+jitter_m: 1.2
+lane_width: 3.5
+speed_limit_mps: 8.33
+sidewalk_width: 3.0
+curb_width: 0.3
+curb_height: 0.15
+terrain_amp: 0.15
+terrain_margin: 12.0
+parcel_depth: 1
+vegetation_per_block: 3
+props_per_block: 3
+georef: nwpu_changan

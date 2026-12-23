@@ -43,20 +43,93 @@ def export_lanelet2(world: WorldSpec, out_dir) -> list[Path]:
             ET.SubElement(el, "tag", {"k": k, "v": v})
         return i
 
-    def add_way(points, tags):
+    # Precompute lane boundaries and weld topological successor/predecessor endpoints
+    # via Union-Find so Lanelet2 C++ RoutingGraph::following() connects 100% of IR edges.
+    bounds: dict[str, tuple[list[tuple[float, float, float]], list[tuple[float, float, float]]]] = {}
+    for lane in rn.lanes:
+        lb, rb = lane_boundaries(lane)
+        bounds[lane.id] = ([tuple(map(float, p)) for p in lb], [tuple(map(float, p)) for p in rb])
+
+    parent: dict[tuple[str, str, str], tuple[str, str, str]] = {}
+
+    def find(k):
+        while parent.get(k, k) != k:
+            parent[k] = parent.get(parent[k], parent[k])
+            k = parent[k]
+        return k
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    for lane in rn.lanes:
+        for end in ("start", "end"):
+            for side in ("left", "right"):
+                parent.setdefault((lane.id, end, side), (lane.id, end, side))
+    by_id = {lane.id: lane for lane in rn.lanes}
+    for lane in rn.lanes:
+        for succ in lane.successors:
+            if succ not in by_id:
+                continue
+            c_end = lane.centerline[-1]
+            c_start = by_id[succ].centerline[0]
+            # Weld topological seam whenever centerlines meet (< 0.5 m);
+            # roundabout ring segments have intentional merge/diverge gaps.
+            if ((c_end[0] - c_start[0]) ** 2 + (c_end[1] - c_start[1]) ** 2) ** 0.5 < 0.5:
+                union((lane.id, "end", "left"), (succ, "start", "left"))
+                union((lane.id, "end", "right"), (succ, "start", "right"))
+
+    # Emit one shared OSM node per equivalence class (prefer non-junction straight road
+    # corner so junction Bezier turns snap cleanly with 0 centerline midpoint shift).
+    groups: dict[tuple[str, str, str], list[tuple[str, str, str]]] = {}
+    for k in parent:
+        groups.setdefault(find(k), []).append(k)
+    shared_node_id: dict[tuple[str, str, str], int] = {}
+    for root, members in groups.items():
+        if len(members) < 2:
+            continue
+        non_junc = [m for m in members if by_id[m[0]].junction is None]
+        chosen = non_junc if non_junc else members
+        pts = []
+        for lid, end, side in chosen:
+            arr = bounds[lid][0 if side == "left" else 1]
+            pts.append(arr[0 if end == "start" else -1])
+        mx = sum(p[0] for p in pts) / len(pts)
+        my = sum(p[1] for p in pts) / len(pts)
+        mz = sum(p[2] for p in pts) / len(pts)
+        shared_node_id[root] = add_node(mx, my, mz)
+
+    def add_way(points, tags, start_ref: int | None = None, end_ref: int | None = None):
         i = nid("way")
         el = ET.SubElement(osm, "way", {"id": str(i), "visible": "true"})
-        for x, y, z in points:
-            ET.SubElement(el, "nd", {"ref": str(add_node(x, y, z))})
+        n_pts = len(points)
+        for idx, (x, y, z) in enumerate(points):
+            if idx == 0 and start_ref is not None:
+                ref = start_ref
+            elif idx == n_pts - 1 and end_ref is not None:
+                ref = end_ref
+            else:
+                ref = add_node(x, y, z)
+            ET.SubElement(el, "nd", {"ref": str(ref)})
         for k, v in tags.items():
             ET.SubElement(el, "tag", {"k": k, "v": str(v)})
         return i
 
     for lane in rn.lanes:
-        left, right = lane_boundaries(lane)
-        lw = add_way(left, {"type": "line_thin", "subtype": "solid"})
-        rw = add_way(right, {"type": "line_thin",
-                             "subtype": "dashed" if lane.right_neighbor else "solid"})
+        left, right = bounds[lane.id]
+        lw = add_way(
+            left,
+            {"type": "line_thin", "subtype": "solid"},
+            start_ref=shared_node_id.get(find((lane.id, "start", "left"))),
+            end_ref=shared_node_id.get(find((lane.id, "end", "left"))),
+        )
+        rw = add_way(
+            right,
+            {"type": "line_thin", "subtype": "dashed" if lane.right_neighbor else "solid"},
+            start_ref=shared_node_id.get(find((lane.id, "start", "right"))),
+            end_ref=shared_node_id.get(find((lane.id, "end", "right"))),
+        )
         i = nid("rel")
         el = ET.SubElement(osm, "relation", {"id": str(i), "visible": "true"})
         ET.SubElement(el, "member", {"type": "way", "ref": str(lw), "role": "left"})

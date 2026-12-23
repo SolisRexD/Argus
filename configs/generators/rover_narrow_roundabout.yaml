@@ -1,0 +1,16 @@
+# Map B: Tight narrow-lane & roundabout planning/clearance stress map (product1 CAD width 1.813 m -> ~0.24 m/side)
+kind: roundabout
+approach_len: 60.0
+lane_width: 2.30
+lanes_per_dir: 1
+speed_limit_mps: 5.56
+sidewalk_width: 3.0
+curb_width: 0.3
+curb_height: 0.18
+roundabout_radius: 8.5
+terrain_amp: 0.20
+terrain_margin: 10.0
+buildings: [3, 6]
+trees: [6, 10]
+obstacles: [4, 7]
+georef: nwpu_changan

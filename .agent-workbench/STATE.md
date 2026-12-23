@@ -42,3 +42,10 @@
   - 经 `adapters/ue5/finalize.py` 落地 FlowEpisode（`datasets/urban_demo_ue5_episode`），独立 `argus qa --episode` **100% PASS**：`bad_frames=0/4`、`depth_alignment=1.0000`（全部 4 帧）、`visibility_crosscheck=2/2`（`median=1.77`）、`asset_masks=17/17`、CustomStencil 与 HDR Instance 跨流像素一致率 `0.9996–1.0000`、明亮日光 RGB（`mean=161–170`）；
   - 真实 UE 5.8 Nadir RGB 经 `publish_photographic_ortho()` 输出 5 cm/px `EPSG:32649` GeoTIFF（`datasets/urban_demo_ue5_ortho/ortho.tif`，`ARGUS_ORTHO_SOURCE=ue5_photographic`）；
   - 实测捕获并根因修复 7 项 UE 5.8 底层坑位（见 `DECISIONS.md` 与 `verification/m4b_ue58.json`）。
+
+- 2026-12-23（追加12）：**InvincibleRover Gazebo HIL 兼容地图扩展包完成**：
+  - 对齐实车仿真联调契约（`lab-09-dyy` Gazebo Harmonic + `rover-sim-humble` `pathplanning`/`aiv_static_traversability_ros` + `lab-35-public` `RoverControl` 云端地图）：
+    - `GazeboAdapter` 新增 `--profile rover_sim`：支持 `AssetGeom`、visual-only 路面标线、OGRE2 语义配色、单 `static_world` 合并静态连杆（去除静态占位 `ego`、地形降采样 ≤129×129，DART 启动与 200 步耗时从 >120 s 降至 4 s）以及双档 `<slug>_product1_{kinematic,lidar}.sdf`；
+    - `lanelet2.py` 新增拓扑 Union-Find 端点焊缝；`urban.py` 修正 C1 相切贝塞尔转弯与转弯禁区避让；`road.py` 补齐环岛 30° 环口连接段（360° 全闭环）并支持 3D 纵坡、物理减速带与 11 cm 凹陷坑洞；
+    - 新增 `rover_display.py`（WGS84 北向重投影 + 512×512 `.webp` 瓦片金字塔 + `display_map.json` + `map_manifest.json`）与 `rover_anchors.py`（`product1` 1:1 CAD 车宽审计、入站出生点、多车道巡逻路线、动态实体/干扰锚点）；
+  - 产出 3 类扩展测试地图（`rover_campus_grid` / `rover_narrow_roundabout` / `rover_terrain_traversability`），全部通过 `validate` + 独立 QA（Hausdorff ≤ `0.00006 m`）+ WSL2 `ros-jazzy-lanelet2` `RoutingGraph`（3 张图巡逻路线全部 `4/4` 连通）+ WSL2 Gazebo 8.15 挂载 1:1 `product1_rover` 200 步 DART 冒烟（0 错，3–4 s）+ `RoverControl` 坐标往返（≤ `0.1 mm`）。

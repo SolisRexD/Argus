@@ -95,7 +95,8 @@ def preview(world_dir: Path, port: int = 8020, no_browser: bool = False,
 @app.command("compile")
 def compile_cmd(world_dir: Path, engine: str = typer.Argument(None),
                 engine_opt: str = typer.Option(None, "--engine"), out: Path = typer.Option(Path("build")),
-                bundle_assets: bool = typer.Option(False, "--bundle-assets")):
+                bundle_assets: bool = typer.Option(False, "--bundle-assets"),
+                profile: str = typer.Option("default", "--profile", help="Adapter profile (e.g. rover_sim for gazebo)")):
     """Compile IR to a native engine project / build kit (pure Python)."""
     engine = engine_opt or engine
     if not engine:
@@ -104,6 +105,8 @@ def compile_cmd(world_dir: Path, engine: str = typer.Argument(None),
     ad = get_adapter(engine)
     if engine in ("blender", "ue5"):
         _echo(ad.compile(w, world_dir, out, bundle_assets=bundle_assets))
+    elif engine == "gazebo":
+        _echo(ad.compile(w, world_dir, out, profile=profile))
     else:
         _echo(ad.compile(w, world_dir, out))
 
