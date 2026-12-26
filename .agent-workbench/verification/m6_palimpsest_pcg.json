@@ -1,0 +1,1822 @@
+{
+  "milestone": "M6 · Hydrology, tensor roads and palimpsest settlements",
+  "verified_on": "2026-12-26",
+  "baseline": "ea0a4c2",
+  "git_tree_before_state_and_report": "7b6d2917d0982c0abce8e646ad7edece9af8192b",
+  "pytest": {
+    "command": "uv run pytest -q -o addopts= --tb=short -ra",
+    "baseline": 146,
+    "added": 37,
+    "passed": 183,
+    "failed": 0,
+    "skipped": 0,
+    "duration_s": 532.28
+  },
+  "scope": {
+    "host": "Windows / local WSL2 Ubuntu-24.04",
+    "gazebo": "8.15.0",
+    "ros_jazzy_lanelet2": "1.2.3-1noble.20261105.161621",
+    "ue5": "offline compile only (manifest, actors and mesh references)",
+    "formats": [
+      "lanelet2",
+      "geotiff",
+      "occupancy",
+      "rover_display",
+      "rover_anchors"
+    ],
+    "gsd_m": 0.3,
+    "preview_index": "worlds/index.html",
+    "preview_worlds": 20,
+    "top": [
+      "river_valley_town_800m",
+      "mountain_village_750m",
+      "palimpsest_campus_800m"
+    ]
+  },
+  "procedure": {
+    "per_preset": [
+      "uv run argus generate palimpsest_world --config configs/generators/{name}.yaml --seed 42 --out worlds/{name}",
+      "uv run argus validate worlds/{name}",
+      "uv run argus export worlds/{name} --formats lanelet2,geotiff,occupancy,rover_display,rover_anchors --gsd 0.3 --out datasets/{name}",
+      "uv run argus qa worlds/{name} datasets/{name}",
+      "uv run argus compile worlds/{name} --engine gazebo --profile rover_sim --out build/{name}",
+      "uv run argus compile worlds/{name} --engine ue5 --out build/{name}",
+      "uv run argus preview worlds/{name} --build-only"
+    ],
+    "wsl": "wsl -d Ubuntu-24.04 -- bash .agent-workbench/tools/verify_rover_sim_wsl.sh river_valley_town_800m mountain_village_750m palimpsest_campus_800m",
+    "exit_code": 0,
+    "stdout": [
+      "Gazebo 8.15.0 / ros-jazzy-lanelet2\t1.2.3-1noble.20261105.161621",
+      "=== 1. WSL2 Lanelet2 RoutingGraph Verification ===",
+      "LANELET2_OK river_valley_town_800m         lanes=590 following_edges=812 areas=184 patrol_routed=4/4",
+      "LANELET2_OK mountain_village_750m          lanes=278 following_edges=372 areas=92 patrol_routed=4/4",
+      "LANELET2_OK palimpsest_campus_800m         lanes=426 following_edges=592 areas=130 patrol_routed=4/4",
+      "=== 2. WSL2 Gazebo Harmonic 8.15 DART Physics Smoke (1:1 product1_rover) ===",
+      "GZ_PASS river_valley_town_800m (0 errors, 200 DART steps with 1:1 product1_rover in 11s)",
+      "GZ_PASS mountain_village_750m (0 errors, 200 DART steps with 1:1 product1_rover in 7s)",
+      "GZ_PASS palimpsest_campus_800m (0 errors, 200 DART steps with 1:1 product1_rover in 8s)"
+    ],
+    "reference": "docs/rfc/RFC-0006-hydrology-tensor-palimpsest-pcg.md",
+    "gates": "argus validate + argus qa; thresholds: argus.qa.palimpsest.check_palimpsest (13 groups); all warnings/errors preserved in dataset qa_report.json.",
+    "mesh_probe": "argus.qa.causal.measure_meshes: serialized DTM, preview HTML payload (reverse rows) and rover_sim terrain.obj (inverse map transform and checked face indexing); max of triangular and bilinear heights. Per mesh: all original L/C/R lane vertices plus <=0.5 m resampling. Independently sample every main/tributary centreline at <=0.5 m.",
+    "bridge_probe": "argus.qa.water.measure_water: minimum asphalt minus water elevation over clipped pairs of actual nonvertical road and water triangles. Cross-check against all marked edges and spans.",
+    "relief_probe": "argus.qa.causal.measure_relief: qa.palimpsest.relief.features from original OBJ; physics_obj from inverse-transformed rover_sim road OBJs. Detrend camber for pit depth, compare longitudinal profile with paired nominal lanes for corrugation height, sign reversals and active spacing.",
+    "rover_probe": "Maximum horizontal WGS84 round-trip error for all published display anchors in metres.",
+    "ecology": "SE distances are the observed group mean differences divided by their combined standard error, not counts of independent forests.",
+    "timing": "Gazebo seconds include startup and 200 headless DART steps; not a rendering or sustained RTF benchmark."
+  },
+  "reproduction": {
+    "method": "pytest-generated worlds versus CLI outputs. Same configured world ID (organic test fixture metadata normalized), content_hash + every attachment SHA256. Legacy causal references are the existing M5 seed 42 worlds; organic baselines regenerated from git archive ea0a4c2, not stale pre-carve files.",
+    "output": {
+      "causal_campus_800m": {
+        "world_hash": "60d772f3c56b50d1ebfe9574fb9ead29936a2c75ff65853649ef39d5adb5bbd3",
+        "baseline": "60d772f3c56b50d1ebfe9574fb9ead29936a2c75ff65853649ef39d5adb5bbd3",
+        "hash_equal": true,
+        "attachments": 220,
+        "payloads_equal": true
+      },
+      "causal_hilltown_700m": {
+        "world_hash": "3bb80cc9a448e9793ebe64f53a83e9289eeeb6c30440b3b3b83dc214ba338645",
+        "baseline": "3bb80cc9a448e9793ebe64f53a83e9289eeeb6c30440b3b3b83dc214ba338645",
+        "hash_equal": true,
+        "attachments": 114,
+        "payloads_equal": true
+      },
+      "causal_proving_ground_600m": {
+        "world_hash": "6dff1811331bf903ae1f1955b0939b95d4acb4807457940ed07725152efbdfdb",
+        "baseline": "6dff1811331bf903ae1f1955b0939b95d4acb4807457940ed07725152efbdfdb",
+        "hash_equal": true,
+        "attachments": 270,
+        "payloads_equal": true
+      },
+      "organic_campus_hills": {
+        "world_hash": "78fd249dc7cddda8855528476d6c6fbdd9cbdd0e0c04a71a19b56fa04fed80f6",
+        "baseline": "78fd249dc7cddda8855528476d6c6fbdd9cbdd0e0c04a71a19b56fa04fed80f6",
+        "hash_equal": true,
+        "attachments": 59,
+        "payloads_equal": true,
+        "seed": 404
+      },
+      "organic_mountain_pass": {
+        "world_hash": "20d5c5adef32d5324ffd01a2d2960a5f167aa2a798e634e82ee3d889d686aaa9",
+        "baseline": "20d5c5adef32d5324ffd01a2d2960a5f167aa2a798e634e82ee3d889d686aaa9",
+        "hash_equal": true,
+        "attachments": 42,
+        "payloads_equal": true,
+        "seed": 505
+      },
+      "river_valley_town_800m": {
+        "world_hash": "dda37ee667b6d4c5a549c9ccce158cea6cccac81eeb8030db2f0ec5780daa4fe",
+        "baseline": "dda37ee667b6d4c5a549c9ccce158cea6cccac81eeb8030db2f0ec5780daa4fe",
+        "hash_equal": true,
+        "attachments": 2096,
+        "payloads_equal": true
+      },
+      "mountain_village_750m": {
+        "world_hash": "e70f5eb056562a2f1230b4581e266cc364550f84ddf4197bc3347a7fa308e7a4",
+        "baseline": "e70f5eb056562a2f1230b4581e266cc364550f84ddf4197bc3347a7fa308e7a4",
+        "hash_equal": true,
+        "attachments": 1577,
+        "payloads_equal": true
+      },
+      "palimpsest_campus_800m": {
+        "world_hash": "d8102bcc5330a307f86d983eb704acc7ce1ede730eace34f307c5e6de822c97a",
+        "baseline": "d8102bcc5330a307f86d983eb704acc7ce1ede730eace34f307c5e6de822c97a",
+        "hash_equal": true,
+        "attachments": 1785,
+        "payloads_equal": true
+      }
+    }
+  },
+  "topology_only_other_seeds": {
+    "town_7": {
+      "core": [
+        150.1614398337023,
+        43.50177646824066
+      ],
+      "axis_yaw": 0.04193983340336982,
+      "edges": 89,
+      "bridges": 5,
+      "nonlinear": 0.8640117076846263
+    },
+    "village_7": {
+      "core": [
+        -126.19481963819649,
+        -22.574079614229944
+      ],
+      "axis_yaw": 0.09501510777396358,
+      "edges": 46,
+      "bridges": 4,
+      "nonlinear": 0.9084472889244379
+    },
+    "campus_7": {
+      "core": [
+        21.808765316678144,
+        39.522067895595
+      ],
+      "axis_yaw": 0.06597127681028321,
+      "edges": 54,
+      "bridges": 5,
+      "nonlinear": 0.846095759908473
+    },
+    "town_43": {
+      "core": [
+        91.5350337094986,
+        -27.813890266831955
+      ],
+      "axis_yaw": 0.050925661791692556,
+      "edges": 82,
+      "bridges": 6,
+      "nonlinear": 0.8326178485051888
+    },
+    "village_43": {
+      "core": [
+        -115.26437375612501,
+        -67.86010655413568
+      ],
+      "axis_yaw": -0.07250763357685745,
+      "edges": 49,
+      "bridges": 4,
+      "nonlinear": 0.9377362449631566
+    },
+    "campus_43": {
+      "core": [
+        92.71058456297499,
+        -103.87178129910883
+      ],
+      "axis_yaw": 0.1727831553162632,
+      "edges": 65,
+      "bridges": 5,
+      "nonlinear": 0.8677439591982327
+    }
+  },
+  "worlds": {
+    "river_valley_town_800m": {
+      "seed": 42,
+      "packed_nodes": 3999,
+      "mesh_batches": 29,
+      "physics_meshes": 182,
+      "config": "configs/generators/river_valley_town_800m.yaml",
+      "world_hash": "dda37ee667b6d4c5a549c9ccce158cea6cccac81eeb8030db2f0ec5780daa4fe",
+      "nodes": 5584,
+      "lanes": 590,
+      "junctions": 60,
+      "elevation_range_m": [
+        -1.79,
+        42.37
+      ],
+      "extent_m": 800,
+      "axis_origin": [
+        84.49243800747627,
+        -24.697838988419164
+      ],
+      "axis_yaw_rad": -0.09502337748392581,
+      "edge_sources": {
+        "astar": 18,
+        "ford": 3,
+        "major": 36,
+        "minor": 35
+      },
+      "blocks": 33,
+      "building_types": {
+        "streetwall": 191,
+        "townhouse": 99,
+        "landmark": 1
+      },
+      "max_grade_by_class": {
+        "arterial": 0.07999999999999863,
+        "boulevard": 0.009351883026393764,
+        "narrow_lane": 0.09499983830438702,
+        "street": 0.06999614922628815
+      },
+      "ue5_offline_actors": 5563,
+      "tiles": 44,
+      "validate_errors": 0,
+      "qa_passed": true,
+      "gates": [
+        "max terrain slope 0.668",
+        "DTM carve check done (worst intrusion 0.000 m)",
+        "clearance checked for 590 lanes",
+        "centerline elevation sampled at 1 m on all lanes",
+        "lane graph ok (590 lanes, 1 component(s))",
+        "georef round trip max error 2.60e-08 m",
+        "centerline samples on free pixels: 17143/17143"
+      ],
+      "qa": {
+        "dsm_terrain_max_err_m": 0.0003511799355067069,
+        "dsm_road_max_abs_m": 0,
+        "raster_shape": [
+          2739,
+          2739
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.00043554364806938715,
+        "lanelet_georef_max_err_m": 0.00005536311118703452,
+        "occupancy_bad_samples": 0,
+        "palimpsest": {
+          "theme": "town",
+          "water": {
+            "channel_samples": 2911,
+            "dry_samples": 0,
+            "min_depth_m": 1.3105690240859986,
+            "max_stage_error_m": 0.0017416402990324542,
+            "deck_clearance_m": {
+              "road_t1": 1.9855523156805834,
+              "road_t18": 1.9792823235743202,
+              "road_t19": 1.9736747018553715,
+              "road_t20": 1.9776218181260465,
+              "road_t22": 2.0209409974789567
+            },
+            "min_clearance_m": 1.9736747018553715,
+            "spans_match": true,
+            "through": true,
+            "tributaries": 1,
+            "lakes": 0,
+            "shoreline_error_m2": 0.00581850137126491,
+            "sinuosity": 1.3232327210729997,
+            "wavelength_widths": 11.220931102440504,
+            "floodplain_widths": 5.055028017851935,
+            "bridges": 5,
+            "rails_match": true,
+            "elevation_range_m": 44.49310302734375,
+            "dtm_range_m": 44.159542083740234
+          },
+          "network": {
+            "junctions": 60,
+            "edges": 92,
+            "blocks": 33,
+            "connected": true,
+            "min_degree": 2,
+            "planar": true,
+            "min_length_m": 38.34152521917949,
+            "min_angle_deg": 49.03203685529413,
+            "road_m": 7126.607262528046,
+            "curved_fraction": 0.874861230798608,
+            "length_by_source_m": {
+              "astar": 1776.6376480374654,
+              "ford": 219.20782505195038,
+              "major": 2481.4509782541277,
+              "minor": 2649.3108111845027
+            },
+            "max_grade_by_class": {
+              "arterial": 0.08000000000000013,
+              "boulevard": 0.009810826727076595,
+              "narrow_lane": 0.09500000000000072,
+              "street": 0.07000000000000071
+            },
+            "max_trunk_depression_m": 0.000009200000000486597,
+            "core_xy": [
+              84.49243800747627,
+              -24.697838988419164
+            ],
+            "core_offset_m": 88.02815078794453,
+            "core_on_graph": true,
+            "gateways": 4,
+            "bank_distance_m": 14.284590539444887,
+            "lake_distances_m": []
+          },
+          "architecture": {
+            "buildings": 291,
+            "built_blocks": 33,
+            "mean_per_block": 8.818181818181818,
+            "independent": true,
+            "frontage_range_m": [
+              9.999999999999947,
+              17.997458556276506
+            ],
+            "foundation_min_m": 2.509205913543701,
+            "median_frontage_error_deg": 0.0019683537519992614,
+            "height_std_m": 2.1252350822899184,
+            "median_hw": 0.7417584125527973,
+            "roof_counts": {
+              "stepped": 40,
+              "gable": 128,
+              "hip": 123
+            },
+            "wall_colors": 6,
+            "roof_colors": 5,
+            "plaza_short_sides_m": [
+              22,
+              22
+            ]
+          },
+          "ecology": {
+            "vegetation": 1200,
+            "natural": 884,
+            "habitats": {
+              "riparian": {
+                "count": 159,
+                "mean_distance_m": 7.992365813684246,
+                "max_distance_m": 16.975903110691434,
+                "mean_z_m": 3.9553007621027203,
+                "mean_slope": 0.245631545629445,
+                "mean_moisture": 0.9343125603078347
+              },
+              "broadleaf": {
+                "count": 371,
+                "mean_distance_m": 138.71961940150032,
+                "max_distance_m": 239.4613129396774,
+                "mean_z_m": 9.29390212865811,
+                "mean_slope": 0.1135095557553783,
+                "mean_moisture": 0.23661332278868272
+              },
+              "conifer": {
+                "count": 354,
+                "mean_distance_m": 246.35826314039153,
+                "max_distance_m": 359.57873120026073,
+                "mean_z_m": 30.48718562898153,
+                "mean_slope": 0.35257110892838617,
+                "mean_moisture": 0.10900521608958638
+              }
+            },
+            "shore_distance_se": 40.672578124064316,
+            "conifer_z_se": 64.05623867954785,
+            "conifer_slope_se": 39.161035489691415
+          },
+          "parking": {
+            "parked": 14,
+            "capacity": 20,
+            "occupancy": 0.7,
+            "max_yaw_deg": 3.179236107907442,
+            "sizes": 3,
+            "paints": 6
+          },
+          "relief": {
+            "features": {
+              "t6": {
+                "kind": "speed_hump",
+                "height_m": 0.0647649025559014,
+                "max_step_m": 0.13581099366399307,
+                "road_class": "boulevard"
+              },
+              "t7": {
+                "kind": "speed_hump",
+                "height_m": 0.0649316375400435,
+                "max_step_m": 0.13425227074429813,
+                "road_class": "boulevard"
+              },
+              "t8": {
+                "kind": "speed_hump",
+                "height_m": 0.06497984323892059,
+                "max_step_m": 0.1353662528106625,
+                "road_class": "boulevard"
+              },
+              "t9": {
+                "kind": "speed_hump",
+                "height_m": 0.0649865431091805,
+                "max_step_m": 0.13475300701654191,
+                "road_class": "boulevard"
+              },
+              "t10": {
+                "kind": "speed_hump",
+                "height_m": 0.06490091371150575,
+                "max_step_m": 0.13581025771273758,
+                "road_class": "boulevard"
+              },
+              "t11": {
+                "kind": "speed_hump",
+                "height_m": 0.06492289198898948,
+                "max_step_m": 0.13337251965828756,
+                "road_class": "boulevard"
+              },
+              "t12": {
+                "kind": "speed_hump",
+                "height_m": 0.06495118506874054,
+                "max_step_m": 0.13485940271259977,
+                "road_class": "boulevard"
+              },
+              "t13": {
+                "kind": "speed_hump",
+                "height_m": 0.06489334045504425,
+                "max_step_m": 0.13472354100155393,
+                "road_class": "boulevard"
+              },
+              "t23": {
+                "kind": "pothole",
+                "depth_m": 0.1031411999999996,
+                "max_step_m": 0.1342416783267808,
+                "road_class": "narrow_lane"
+              },
+              "t29": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06524622787975343,
+                "reversals": 15,
+                "max_step_m": 0.13562631971708328,
+                "road_class": "narrow_lane"
+              },
+              "t35": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06524288542729906,
+                "reversals": 15,
+                "max_step_m": 0.1356453290755013,
+                "road_class": "narrow_lane"
+              },
+              "t43": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.0652040132005034,
+                "reversals": 15,
+                "max_step_m": 0.13585823861658497,
+                "road_class": "narrow_lane"
+              },
+              "t47": {
+                "kind": "pothole",
+                "depth_m": 0.10734119999999958,
+                "max_step_m": 0.13374863176871798,
+                "road_class": "narrow_lane"
+              },
+              "t52": {
+                "kind": "pothole",
+                "depth_m": 0.10930119999999999,
+                "max_step_m": 0.13635127648839074,
+                "road_class": "narrow_lane"
+              },
+              "t57": {
+                "kind": "pothole",
+                "depth_m": 0.09885120000000036,
+                "max_step_m": 0.13613000000000852,
+                "road_class": "narrow_lane"
+              },
+              "t58": {
+                "kind": "pothole",
+                "depth_m": 0.10129119999999947,
+                "max_step_m": 0.13441278250226674,
+                "road_class": "narrow_lane"
+              },
+              "t61": {
+                "kind": "pothole",
+                "depth_m": 0.10611119999999996,
+                "max_step_m": 0.13586221144969102,
+                "road_class": "narrow_lane"
+              },
+              "t66": {
+                "kind": "pothole",
+                "depth_m": 0.09934120000000046,
+                "max_step_m": 0.13497583376293676,
+                "road_class": "narrow_lane"
+              },
+              "t85": {
+                "kind": "pothole",
+                "depth_m": 0.09801119999999974,
+                "max_step_m": 0.13447517242970974,
+                "road_class": "narrow_lane"
+              },
+              "t86": {
+                "kind": "pothole",
+                "depth_m": 0.10051119999999969,
+                "max_step_m": 0.1355244940960887,
+                "road_class": "narrow_lane"
+              },
+              "t90": {
+                "kind": "pothole",
+                "depth_m": 0.0951812000000003,
+                "max_step_m": 0.13450000000000273,
+                "road_class": "narrow_lane"
+              }
+            },
+            "trunk_defects": 0,
+            "potholes": 10,
+            "washboards": 3
+          }
+        },
+        "rover_roundtrip_m": 0.0006850580390717071
+      },
+      "meshes": {
+        "ir": {
+          "samples": 146869,
+          "penetrations": 0,
+          "min_clearance_m": 0.11404615748629965,
+          "shape": [
+            513,
+            513
+          ],
+          "channel_samples": 2911,
+          "dry_samples": 0,
+          "min_channel_depth_m": 1.3105690240859986
+        },
+        "preview": {
+          "samples": 146869,
+          "penetrations": 0,
+          "min_clearance_m": 0.29798585326319715,
+          "shape": [
+            257,
+            257
+          ],
+          "channel_samples": 2911,
+          "dry_samples": 0,
+          "min_channel_depth_m": 1.0819942739654425
+        },
+        "gazebo": {
+          "samples": 146869,
+          "penetrations": 0,
+          "min_clearance_m": 0.305976993474923,
+          "shape": [
+            129,
+            129
+          ],
+          "channel_samples": 2911,
+          "dry_samples": 0,
+          "min_channel_depth_m": 0.13119898409639497
+        }
+      },
+      "physics_obj": {
+        "t6": {
+          "kind": "speed_hump",
+          "height_m": 0.06476490336810681,
+          "max_step_m": 0.13581278139693254,
+          "road_class": "boulevard"
+        },
+        "t7": {
+          "kind": "speed_hump",
+          "height_m": 0.06493164961495124,
+          "max_step_m": 0.13425496574092932,
+          "road_class": "boulevard"
+        },
+        "t8": {
+          "kind": "speed_hump",
+          "height_m": 0.06497984564909709,
+          "max_step_m": 0.13537401954898165,
+          "road_class": "boulevard"
+        },
+        "t9": {
+          "kind": "speed_hump",
+          "height_m": 0.06498654739397836,
+          "max_step_m": 0.13475598785153942,
+          "road_class": "boulevard"
+        },
+        "t10": {
+          "kind": "speed_hump",
+          "height_m": 0.064900916322431,
+          "max_step_m": 0.13581674183244807,
+          "road_class": "boulevard"
+        },
+        "t11": {
+          "kind": "speed_hump",
+          "height_m": 0.06492289353142011,
+          "max_step_m": 0.133368517268595,
+          "road_class": "boulevard"
+        },
+        "t12": {
+          "kind": "speed_hump",
+          "height_m": 0.06495118124284627,
+          "max_step_m": 0.13486137119842034,
+          "road_class": "boulevard"
+        },
+        "t13": {
+          "kind": "speed_hump",
+          "height_m": 0.06489332970709683,
+          "max_step_m": 0.13472710255482845,
+          "road_class": "boulevard"
+        },
+        "t23": {
+          "kind": "pothole",
+          "depth_m": 0.1031411999999996,
+          "max_step_m": 0.13424347565324268,
+          "road_class": "narrow_lane"
+        },
+        "t29": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06524623855677003,
+          "reversals": 15,
+          "max_step_m": 0.13563294772200862,
+          "road_class": "narrow_lane"
+        },
+        "t35": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.0652428906378617,
+          "reversals": 15,
+          "max_step_m": 0.13564975191947326,
+          "road_class": "narrow_lane"
+        },
+        "t43": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06520389115643699,
+          "reversals": 15,
+          "max_step_m": 0.13586378098624863,
+          "road_class": "narrow_lane"
+        },
+        "t47": {
+          "kind": "pothole",
+          "depth_m": 0.10734119999999958,
+          "max_step_m": 0.133757022374418,
+          "road_class": "narrow_lane"
+        },
+        "t52": {
+          "kind": "pothole",
+          "depth_m": 0.10930119999999999,
+          "max_step_m": 0.13635375209127432,
+          "road_class": "narrow_lane"
+        },
+        "t57": {
+          "kind": "pothole",
+          "depth_m": 0.09885120000000036,
+          "max_step_m": 0.13613546070513394,
+          "road_class": "narrow_lane"
+        },
+        "t58": {
+          "kind": "pothole",
+          "depth_m": 0.10129119999999947,
+          "max_step_m": 0.13441690886675417,
+          "road_class": "narrow_lane"
+        },
+        "t61": {
+          "kind": "pothole",
+          "depth_m": 0.10611119999999996,
+          "max_step_m": 0.1358681220770137,
+          "road_class": "narrow_lane"
+        },
+        "t66": {
+          "kind": "pothole",
+          "depth_m": 0.09934120000000046,
+          "max_step_m": 0.13498286837350548,
+          "road_class": "narrow_lane"
+        },
+        "t85": {
+          "kind": "pothole",
+          "depth_m": 0.09801119999999974,
+          "max_step_m": 0.1344771446164188,
+          "road_class": "narrow_lane"
+        },
+        "t86": {
+          "kind": "pothole",
+          "depth_m": 0.10051119999999969,
+          "max_step_m": 0.13552969103515267,
+          "road_class": "narrow_lane"
+        },
+        "t90": {
+          "kind": "pothole",
+          "depth_m": 0.0951812000000003,
+          "max_step_m": 0.1345051835084874,
+          "road_class": "narrow_lane"
+        }
+      },
+      "sha256": {
+        "configs/generators/river_valley_town_800m.yaml": "68a8ca93e52bb18615dbcdaf804872ae463382dbb2e6ec9318b38c8c378173a6",
+        "worlds/river_valley_town_800m/manifest.json": "5fc4b0f548ee76b689770b612c0198ade2817a23173486c0a7249885efdacc4e",
+        "worlds/river_valley_town_800m/preview/index.html": "ac669855dec4e69ddf57c65282d00900eb51d49f1134c36bbc80ba8326590545",
+        "worlds/river_valley_town_800m/preview/app.js": "dc250cc0bc0ac998e3ccc7889b74b7950228b9ea566469c33c61fd16240219a6",
+        "datasets/river_valley_town_800m/lanelet2_map.osm": "a872598558f28513f79043c9716885c7ab6fc197b9bdbbd9eb841b2b0275b458",
+        "datasets/river_valley_town_800m/sim_scenario_anchors.json": "4128a94ba860ef1a9b8d681449871c85edf6e87bc2abeee5074d879ad97f17c9",
+        "datasets/river_valley_town_800m/qa_report.json": "998dbb2ae09b7a8e404fe38eddee1c6090cf05c02f8d30845114834f2065dda0",
+        "datasets/river_valley_town_800m/ortho.tif": "0bd718abacd5ed057cb7613c69204e8e6bd9abf4de027bf2c225425917bbb87b",
+        "datasets/river_valley_town_800m/dsm.tif": "47ab431c09b398b51e52aebfff1aba0ac846729c46c0d017642fa0191cce2b3d",
+        "datasets/river_valley_town_800m/semantic_ortho.tif": "20004294a8c6c0fc8b0863832f1108136e69400997fbe0e93de11f770744a373",
+        "build/river_valley_town_800m/gazebo/river_valley_town_800m_product1_kinematic.sdf": "3adcb1a734576cd475e9070dfe18da9d10b8358db250206873defb35ee3e9f44",
+        "build/river_valley_town_800m/gazebo/river_valley_town_800m_physics/model.sdf": "ba81476bb1a5295a254b15155d336590e9eae290fd2876ec694264ec8784e7c0",
+        "build/river_valley_town_800m/gazebo/river_valley_town_800m_physics/batch_index.json": "b0458932a7cd92a2e167abcda626d97692a320f2e26b2473d88ea62982ca27d7",
+        "build/river_valley_town_800m/gazebo/river_valley_town_800m_physics/meshes/terrain.obj": "0a51a65713a8bf8a01cbbb6d73b5a0425ba3ed44efd5ab6f1037800f5ede504c",
+        "build/river_valley_town_800m/ue5/ue_manifest.json": "a7e1b5503b629054c8c546bf18f2e9bbff3b4d8e0f087a3a022b35a99f21f9d8"
+      },
+      "lanelet2": {
+        "drivable": 590,
+        "following_edges": 812,
+        "areas": 184,
+        "routed": 4,
+        "patrol_routes": 4
+      },
+      "gazebo": {
+        "profile": "rover_sim",
+        "model": "product1_rover (1:1, kinematic)",
+        "steps": 200,
+        "elapsed_s": 11,
+        "source": "~/.gz/sim/log/2026-12-26T16:22:59.80224777/server_console.log",
+        "sha256": "b6937988d7e9fff1e57739860986e736cd8422e70e44aa141798878a90cb417d",
+        "head": "(2026-12-26T16:22:59.81030124) (2026-12-26T16:22:59.81045032) [Msg] Gazebo Sim Server v8.15.0",
+        "dart": [
+          "(2026-12-26T16:23:03.659593183) (2026-12-26T16:23:03.659614694) [Dbg] [Physics.cc:1004] Loaded [gz::physics::dartsim::Plugin] from library [/opt/ros/jazzy/opt/gz_physics_vendor/lib/gz-physics-7/engine-plugins/libgz-physics-dartsim-plugin.so]"
+        ],
+        "rover": [
+          "(2026-12-26T16:23:03.729843686) (2026-12-26T16:23:03.729855548) [Msg] AckermannSteering subscribing to twist messages on [/product1/cmd_vel]"
+        ],
+        "errors": 0
+      },
+      "physics_obj_summary": {
+        "potholes": 10,
+        "depth_range_m": [
+          0.0951812000000003,
+          0.10930119999999999
+        ],
+        "washboards": 3,
+        "minimum_peak_to_peak_m": 0.06520389115643699,
+        "maximum_washboard_step_m": 0.13586378098624863,
+        "trunk_defects": 0
+      }
+    },
+    "mountain_village_750m": {
+      "seed": 42,
+      "packed_nodes": 2822,
+      "mesh_batches": 29,
+      "physics_meshes": 108,
+      "config": "configs/generators/mountain_village_750m.yaml",
+      "world_hash": "e70f5eb056562a2f1230b4581e266cc364550f84ddf4197bc3347a7fa308e7a4",
+      "nodes": 3638,
+      "lanes": 278,
+      "junctions": 32,
+      "elevation_range_m": [
+        -1.86,
+        61.17
+      ],
+      "extent_m": 750,
+      "axis_origin": [
+        180.56254042731072,
+        -44.559321674796394
+      ],
+      "axis_yaw_rad": 0.18554228046610327,
+      "edge_sources": {
+        "astar": 12,
+        "ford": 2,
+        "major": 12,
+        "minor": 14,
+        "pass_astar": 6
+      },
+      "blocks": 15,
+      "building_types": {
+        "homestead": 107,
+        "landmark": 1
+      },
+      "max_grade_by_class": {
+        "arterial": 0.07999999999999961,
+        "boulevard": 0.00918321632643982,
+        "narrow_lane": 0.0949998223853501
+      },
+      "ue5_offline_actors": 3621,
+      "tiles": 44,
+      "validate_errors": 0,
+      "qa_passed": true,
+      "gates": [
+        "max terrain slope 0.829",
+        "DTM carve check done (worst intrusion 0.000 m)",
+        "clearance checked for 278 lanes",
+        "centerline elevation sampled at 1 m on all lanes",
+        "lane graph ok (278 lanes, 1 component(s))",
+        "georef round trip max error 2.60e-08 m",
+        "centerline samples on free pixels: 12477/12477"
+      ],
+      "qa": {
+        "dsm_terrain_max_err_m": 0.0003529311676970792,
+        "dsm_road_max_abs_m": 0,
+        "raster_shape": [
+          2569,
+          2569
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.0010730320622773398,
+        "lanelet_georef_max_err_m": 0.000054969812197214196,
+        "occupancy_bad_samples": 0,
+        "palimpsest": {
+          "theme": "village",
+          "water": {
+            "channel_samples": 2500,
+            "dry_samples": 0,
+            "min_depth_m": 1.0798741733177253,
+            "max_stage_error_m": 0.0020602299796621537,
+            "deck_clearance_m": {
+              "road_t1": 1.997018281457276,
+              "road_t12": 2.0099070099433205,
+              "road_t13": 2.0053425896281754,
+              "road_t15": 2.0113371809858176
+            },
+            "min_clearance_m": 1.997018281457276,
+            "spans_match": true,
+            "through": true,
+            "tributaries": 1,
+            "lakes": 0,
+            "shoreline_error_m2": 0.0049820441105435705,
+            "sinuosity": 1.1822930753818621,
+            "wavelength_widths": 11.220931102440504,
+            "floodplain_widths": 5.055028017851935,
+            "bridges": 4,
+            "rails_match": true,
+            "elevation_range_m": 63.56845474243164,
+            "dtm_range_m": 63.03006362915039
+          },
+          "network": {
+            "junctions": 32,
+            "edges": 46,
+            "blocks": 15,
+            "connected": true,
+            "min_degree": 2,
+            "planar": true,
+            "min_length_m": 54.39342796553109,
+            "min_angle_deg": 57.67442345801446,
+            "road_m": 5619.332365496643,
+            "curved_fraction": 0.9061470877098456,
+            "length_by_source_m": {
+              "astar": 1449.8002248444307,
+              "ford": 111.60522203816352,
+              "major": 1413.3328025557632,
+              "minor": 1131.5797244351065,
+              "pass_astar": 1513.014391623179
+            },
+            "max_grade_by_class": {
+              "arterial": 0.08000000000000033,
+              "boulevard": 0.009295742824393148,
+              "narrow_lane": 0.09500000000000237
+            },
+            "max_trunk_depression_m": 0.000009200000000486597,
+            "core_xy": [
+              180.56254042731072,
+              -44.559321674796394
+            ],
+            "core_offset_m": 185.97947239865533,
+            "core_on_graph": true,
+            "gateways": 4,
+            "bank_distance_m": 14.639768400556969,
+            "lake_distances_m": []
+          },
+          "architecture": {
+            "buildings": 108,
+            "built_blocks": 15,
+            "mean_per_block": 7.2,
+            "independent": true,
+            "frontage_range_m": [
+              11.999999999999988,
+              21.998576613975317
+            ],
+            "foundation_min_m": 2.5467256069183346,
+            "median_frontage_error_deg": 0.0004569294004147332,
+            "height_std_m": 1.6501924319128722,
+            "median_hw": 0.33278769340767433,
+            "roof_counts": {
+              "hip": 52,
+              "gable": 55,
+              "stepped": 1
+            },
+            "wall_colors": 6,
+            "roof_colors": 5,
+            "plaza_short_sides_m": [
+              22
+            ]
+          },
+          "ecology": {
+            "vegetation": 1070,
+            "natural": 1069,
+            "habitats": {
+              "riparian": {
+                "count": 192,
+                "mean_distance_m": 8.537482843543062,
+                "max_distance_m": 17.985700544638448,
+                "mean_z_m": 4.3997251956822465,
+                "mean_slope": 0.25301077544524647,
+                "mean_moisture": 0.9139932355257342
+              },
+              "broadleaf": {
+                "count": 310,
+                "mean_distance_m": 135.5554530823839,
+                "max_distance_m": 242.60577867289433,
+                "mean_z_m": 9.891486153053426,
+                "mean_slope": 0.14133614383129403,
+                "mean_moisture": 0.2356153613120181
+              },
+              "conifer": {
+                "count": 567,
+                "mean_distance_m": 263.57687818371363,
+                "max_distance_m": 377.6830008052009,
+                "mean_z_m": 41.84714943014756,
+                "mean_slope": 0.4240787315433695,
+                "mean_moisture": 0.0806925236678275
+              }
+            },
+            "shore_distance_se": 39.348050241875036,
+            "conifer_z_se": 69.10185625066119,
+            "conifer_slope_se": 44.03015634208922
+          },
+          "parking": {
+            "parked": 7,
+            "capacity": 10,
+            "occupancy": 0.7,
+            "max_yaw_deg": 2.491401971826781,
+            "sizes": 3,
+            "paints": 6
+          },
+          "relief": {
+            "features": {
+              "t4": {
+                "kind": "speed_hump",
+                "height_m": 0.06496676256786404,
+                "max_step_m": 0.1361572862537983,
+                "road_class": "boulevard"
+              },
+              "t6": {
+                "kind": "speed_hump",
+                "height_m": 0.06500186687713061,
+                "max_step_m": 0.13609688791445684,
+                "road_class": "boulevard"
+              },
+              "t7": {
+                "kind": "speed_hump",
+                "height_m": 0.06499848093938221,
+                "max_step_m": 0.1345296168135448,
+                "road_class": "boulevard"
+              },
+              "t8": {
+                "kind": "speed_hump",
+                "height_m": 0.06476386807687762,
+                "max_step_m": 0.13573110071018846,
+                "road_class": "boulevard"
+              },
+              "t9": {
+                "kind": "speed_hump",
+                "height_m": 0.06476432533329168,
+                "max_step_m": 0.1356796027411562,
+                "road_class": "boulevard"
+              },
+              "t10": {
+                "kind": "speed_hump",
+                "height_m": 0.06484020678459679,
+                "max_step_m": 0.13525458698320314,
+                "road_class": "boulevard"
+              },
+              "t11": {
+                "kind": "speed_hump",
+                "height_m": 0.06499785090126409,
+                "max_step_m": 0.1350530403212229,
+                "road_class": "boulevard"
+              },
+              "t14": {
+                "kind": "pothole",
+                "depth_m": 0.10947119999999977,
+                "max_step_m": 0.13613632726053027,
+                "road_class": "narrow_lane"
+              },
+              "t16": {
+                "kind": "pothole",
+                "depth_m": 0.0949312,
+                "max_step_m": 0.13532780349950002,
+                "road_class": "narrow_lane"
+              },
+              "t19": {
+                "kind": "pothole",
+                "depth_m": 0.10313120000000042,
+                "max_step_m": 0.136177024861027,
+                "road_class": "narrow_lane"
+              },
+              "t20": {
+                "kind": "pothole",
+                "depth_m": 0.10587119999999972,
+                "max_step_m": 0.1352524609757637,
+                "road_class": "narrow_lane"
+              },
+              "t21": {
+                "kind": "pothole",
+                "depth_m": 0.10884120000000008,
+                "max_step_m": 0.135726964159673,
+                "road_class": "narrow_lane"
+              },
+              "t22": {
+                "kind": "pothole",
+                "depth_m": 0.10570119999999994,
+                "max_step_m": 0.13556794053170051,
+                "road_class": "narrow_lane"
+              },
+              "t24": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06752047792396443,
+                "reversals": 15,
+                "max_step_m": 0.1355456247910638,
+                "road_class": "narrow_lane"
+              },
+              "t25": {
+                "kind": "pothole",
+                "depth_m": 0.10393120000000033,
+                "max_step_m": 0.13523404970640485,
+                "road_class": "narrow_lane"
+              },
+              "t41": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06513284101285421,
+                "reversals": 15,
+                "max_step_m": 0.1361316175618299,
+                "road_class": "narrow_lane"
+              },
+              "t43": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06514692943483524,
+                "reversals": 15,
+                "max_step_m": 0.13606384751284395,
+                "road_class": "narrow_lane"
+              }
+            },
+            "trunk_defects": 0,
+            "potholes": 7,
+            "washboards": 3
+          }
+        },
+        "rover_roundtrip_m": 0.0006539604769131968
+      },
+      "meshes": {
+        "ir": {
+          "samples": 103961,
+          "penetrations": 0,
+          "min_clearance_m": 0.12459920909622246,
+          "shape": [
+            513,
+            513
+          ],
+          "channel_samples": 2500,
+          "dry_samples": 0,
+          "min_channel_depth_m": 1.038902460919069
+        },
+        "preview": {
+          "samples": 103961,
+          "penetrations": 0,
+          "min_clearance_m": 0.2998825259133473,
+          "shape": [
+            257,
+            257
+          ],
+          "channel_samples": 2500,
+          "dry_samples": 0,
+          "min_channel_depth_m": 0.5084588091250337
+        },
+        "gazebo": {
+          "samples": 103961,
+          "penetrations": 0,
+          "min_clearance_m": 0.30588555588359956,
+          "shape": [
+            129,
+            129
+          ],
+          "channel_samples": 2500,
+          "dry_samples": 0,
+          "min_channel_depth_m": 0.11996024319719467
+        }
+      },
+      "physics_obj": {
+        "t4": {
+          "kind": "speed_hump",
+          "height_m": 0.06496677245095839,
+          "max_step_m": 0.1361542909029687,
+          "road_class": "boulevard"
+        },
+        "t6": {
+          "kind": "speed_hump",
+          "height_m": 0.06500184686522781,
+          "max_step_m": 0.13609895985424458,
+          "road_class": "boulevard"
+        },
+        "t7": {
+          "kind": "speed_hump",
+          "height_m": 0.06499849026942073,
+          "max_step_m": 0.13453356895806579,
+          "road_class": "boulevard"
+        },
+        "t8": {
+          "kind": "speed_hump",
+          "height_m": 0.0647638661256118,
+          "max_step_m": 0.13573321415338135,
+          "road_class": "boulevard"
+        },
+        "t9": {
+          "kind": "speed_hump",
+          "height_m": 0.06476435905630229,
+          "max_step_m": 0.13568193588007027,
+          "road_class": "boulevard"
+        },
+        "t10": {
+          "kind": "speed_hump",
+          "height_m": 0.06484020901724996,
+          "max_step_m": 0.13525957732610117,
+          "road_class": "boulevard"
+        },
+        "t11": {
+          "kind": "speed_hump",
+          "height_m": 0.06499784981080925,
+          "max_step_m": 0.13505810754202585,
+          "road_class": "boulevard"
+        },
+        "t14": {
+          "kind": "pothole",
+          "depth_m": 0.10947119999999977,
+          "max_step_m": 0.13614071888649448,
+          "road_class": "narrow_lane"
+        },
+        "t16": {
+          "kind": "pothole",
+          "depth_m": 0.0949312,
+          "max_step_m": 0.13533175380542417,
+          "road_class": "narrow_lane"
+        },
+        "t19": {
+          "kind": "pothole",
+          "depth_m": 0.10313120000000042,
+          "max_step_m": 0.13617473850516149,
+          "road_class": "narrow_lane"
+        },
+        "t20": {
+          "kind": "pothole",
+          "depth_m": 0.10587119999999972,
+          "max_step_m": 0.1352576585652372,
+          "road_class": "narrow_lane"
+        },
+        "t21": {
+          "kind": "pothole",
+          "depth_m": 0.10884120000000008,
+          "max_step_m": 0.13573051002627778,
+          "road_class": "narrow_lane"
+        },
+        "t22": {
+          "kind": "pothole",
+          "depth_m": 0.10570119999999994,
+          "max_step_m": 0.13557536867989484,
+          "road_class": "narrow_lane"
+        },
+        "t24": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.0675204784556862,
+          "reversals": 15,
+          "max_step_m": 0.13554881231623028,
+          "road_class": "narrow_lane"
+        },
+        "t25": {
+          "kind": "pothole",
+          "depth_m": 0.10393120000000033,
+          "max_step_m": 0.13523644476510555,
+          "road_class": "narrow_lane"
+        },
+        "t41": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06513333785133035,
+          "reversals": 15,
+          "max_step_m": 0.13613418590335868,
+          "road_class": "narrow_lane"
+        },
+        "t43": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06514696989099278,
+          "reversals": 15,
+          "max_step_m": 0.136061696160084,
+          "road_class": "narrow_lane"
+        }
+      },
+      "sha256": {
+        "configs/generators/mountain_village_750m.yaml": "d41710c5a73197547558ecc05f04c5a107cece6a01c1c54293eac9d7012a17f8",
+        "worlds/mountain_village_750m/manifest.json": "456d2e26ec071b405a059e6ced88bc53d192d3801b9e7bc0b497087fda9dc9e1",
+        "worlds/mountain_village_750m/preview/index.html": "3fd5a2013b8b0ea96fc6050dcf55992d449a2b47ba5da4e39b72e20fd208e561",
+        "worlds/mountain_village_750m/preview/app.js": "dc250cc0bc0ac998e3ccc7889b74b7950228b9ea566469c33c61fd16240219a6",
+        "datasets/mountain_village_750m/lanelet2_map.osm": "94d62792e562454f7517ccb91b4d7fe19b5ccda34b215b85709ef7d1859132eb",
+        "datasets/mountain_village_750m/sim_scenario_anchors.json": "650c4398d5c345d3233569f2999b00aa430e8559fa5a38517c0b5de875418733",
+        "datasets/mountain_village_750m/qa_report.json": "c11d009a9a52937aaae075d44263e3c58f47d5df7acbd792b83e689b1bbe08c2",
+        "datasets/mountain_village_750m/ortho.tif": "4c79577cb5900d7a17b450d2b438a9e994767f1282d5f03449788f8f5a533be5",
+        "datasets/mountain_village_750m/dsm.tif": "2eb880300c945c516a277c6f305f68339453d3522120e31db669557d474335a2",
+        "datasets/mountain_village_750m/semantic_ortho.tif": "7481f6bf34afcb3df666fc3c088bdb9e75f05a3abda8488b0b141c0153ec5700",
+        "build/mountain_village_750m/gazebo/mountain_village_750m_product1_kinematic.sdf": "ce7c89be2254bcc71601ce851cfcba55c71865312f92b11723274b8f30751e74",
+        "build/mountain_village_750m/gazebo/mountain_village_750m_physics/model.sdf": "b692e6c1b99cfd831b4283fa625d4290b9586bd2e76d61c4ff85d0eb066af98c",
+        "build/mountain_village_750m/gazebo/mountain_village_750m_physics/batch_index.json": "d2e3acdc11f6a4f7d83b30d3c918146985667a0952ecbf77ea5776cc1bd5f1fa",
+        "build/mountain_village_750m/gazebo/mountain_village_750m_physics/meshes/terrain.obj": "6bb8637dcb328cfa3d635c068e18a15254b30ad9e1f89ff9f707d47342167e90",
+        "build/mountain_village_750m/ue5/ue_manifest.json": "8914c0e0910006366a3a10cdda67e772f47138cdf15605078291a0d9b330177a"
+      },
+      "lanelet2": {
+        "drivable": 278,
+        "following_edges": 372,
+        "areas": 92,
+        "routed": 4,
+        "patrol_routes": 4
+      },
+      "gazebo": {
+        "profile": "rover_sim",
+        "model": "product1_rover (1:1, kinematic)",
+        "steps": 200,
+        "elapsed_s": 7,
+        "source": "~/.gz/sim/log/2026-12-26T16:23:09.588419247/server_console.log",
+        "sha256": "c33b705c9020ea8005600486b063f0127f1a60c996324d73e0019087151403d8",
+        "head": "(2026-12-26T16:23:09.590697382) (2026-12-26T16:23:09.590715536) [Msg] Gazebo Sim Server v8.15.0",
+        "dart": [
+          "(2026-12-26T16:23:11.352293274) (2026-12-26T16:23:11.352310275) [Dbg] [Physics.cc:1004] Loaded [gz::physics::dartsim::Plugin] from library [/opt/ros/jazzy/opt/gz_physics_vendor/lib/gz-physics-7/engine-plugins/libgz-physics-dartsim-plugin.so]"
+        ],
+        "rover": [
+          "(2026-12-26T16:23:11.458828533) (2026-12-26T16:23:11.458842749) [Msg] AckermannSteering subscribing to twist messages on [/product1/cmd_vel]"
+        ],
+        "errors": 0
+      },
+      "physics_obj_summary": {
+        "potholes": 7,
+        "depth_range_m": [
+          0.0949312,
+          0.10947119999999977
+        ],
+        "washboards": 3,
+        "minimum_peak_to_peak_m": 0.06513333785133035,
+        "maximum_washboard_step_m": 0.13613418590335868,
+        "trunk_defects": 0
+      }
+    },
+    "palimpsest_campus_800m": {
+      "seed": 42,
+      "packed_nodes": 3365,
+      "mesh_batches": 29,
+      "physics_meshes": 137,
+      "config": "configs/generators/palimpsest_campus_800m.yaml",
+      "world_hash": "d8102bcc5330a307f86d983eb704acc7ce1ede730eace34f307c5e6de822c97a",
+      "nodes": 4597,
+      "lanes": 426,
+      "junctions": 42,
+      "elevation_range_m": [
+        -1.77,
+        36.74
+      ],
+      "extent_m": 800,
+      "axis_origin": [
+        -4.637594645817861,
+        -53.28649287766667
+      ],
+      "axis_yaw_rad": -0.07837258008458599,
+      "edge_sources": {
+        "astar": 15,
+        "ford": 4,
+        "major": 21,
+        "minor": 25
+      },
+      "blocks": 24,
+      "building_types": {
+        "courtyard": 29,
+        "residence": 124,
+        "landmark": 1
+      },
+      "max_grade_by_class": {
+        "arterial": 0.07999999999999897,
+        "boulevard": 0.04994480738973753,
+        "narrow_lane": 0.09499999999999685,
+        "street": 0.06999524173332752
+      },
+      "ue5_offline_actors": 4574,
+      "tiles": 44,
+      "validate_errors": 0,
+      "qa_passed": true,
+      "gates": [
+        "max terrain slope 0.663",
+        "DTM carve check done (worst intrusion 0.000 m)",
+        "clearance checked for 426 lanes",
+        "centerline elevation sampled at 1 m on all lanes",
+        "lane graph ok (426 lanes, 1 component(s))",
+        "georef round trip max error 2.60e-08 m",
+        "centerline samples on free pixels: 15295/15295"
+      ],
+      "qa": {
+        "dsm_terrain_max_err_m": 0.00027111208073904436,
+        "dsm_road_max_abs_m": 0,
+        "raster_shape": [
+          2739,
+          2739
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.0005077423007112744,
+        "lanelet_georef_max_err_m": 0.00005533868446150336,
+        "occupancy_bad_samples": 0,
+        "palimpsest": {
+          "theme": "campus",
+          "water": {
+            "channel_samples": 2886,
+            "dry_samples": 0,
+            "min_depth_m": 1.3105690240859986,
+            "max_stage_error_m": 0.002189352586404958,
+            "deck_clearance_m": {
+              "road_t1": 1.9835473222197797,
+              "road_t15": 1.977108692999901,
+              "road_t16": 1.9845922071913933,
+              "road_t17": 1.9777951176652668,
+              "road_t18": 1.983016952696118,
+              "road_t19": 2.3063760328634024
+            },
+            "min_clearance_m": 1.977108692999901,
+            "spans_match": true,
+            "through": true,
+            "tributaries": 1,
+            "lakes": 1,
+            "shoreline_error_m2": 0.005635271382910672,
+            "sinuosity": 1.3232326802314358,
+            "wavelength_widths": 11.220931102440504,
+            "floodplain_widths": 5.243192276549949,
+            "bridges": 6,
+            "rails_match": true,
+            "elevation_range_m": 38.87886047363281,
+            "dtm_range_m": 38.50587463378906
+          },
+          "network": {
+            "junctions": 42,
+            "edges": 65,
+            "blocks": 24,
+            "connected": true,
+            "min_degree": 2,
+            "planar": true,
+            "min_length_m": 64.26461703364612,
+            "min_angle_deg": 46.56968285289573,
+            "road_m": 6471.087170413061,
+            "curved_fraction": 0.8569599018430438,
+            "length_by_source_m": {
+              "astar": 1673.1702995086125,
+              "ford": 288.69281692187985,
+              "major": 2225.9506585445693,
+              "minor": 2283.273395438
+            },
+            "max_grade_by_class": {
+              "arterial": 0.08000000000000027,
+              "boulevard": 0.0500000000000004,
+              "narrow_lane": 0.0950000000000017,
+              "street": 0.07000000000000145
+            },
+            "max_trunk_depression_m": 0.000009200000000042508,
+            "core_xy": [
+              -4.637594645817861,
+              -53.28649287766667
+            ],
+            "core_offset_m": 53.48792019980342,
+            "core_on_graph": true,
+            "gateways": 4,
+            "bank_distance_m": 14.3023437556163,
+            "lake_distances_m": [
+              14.913740379894161
+            ]
+          },
+          "architecture": {
+            "buildings": 154,
+            "built_blocks": 23,
+            "mean_per_block": 6.695652173913044,
+            "independent": true,
+            "frontage_range_m": [
+              14.999999999999948,
+              59.99999999999997
+            ],
+            "foundation_min_m": 2.465262269973755,
+            "median_frontage_error_deg": 0.0010740738497799717,
+            "height_std_m": 2.6682458539979335,
+            "median_hw": 0.6979250551116098,
+            "roof_counts": {
+              "stepped": 37,
+              "hip": 56,
+              "gable": 61
+            },
+            "wall_colors": 6,
+            "roof_colors": 5,
+            "plaza_short_sides_m": [
+              22,
+              22,
+              22
+            ]
+          },
+          "ecology": {
+            "vegetation": 1200,
+            "natural": 866,
+            "habitats": {
+              "riparian": {
+                "count": 156,
+                "mean_distance_m": 8.085159167654997,
+                "max_distance_m": 17.832628654036057,
+                "mean_z_m": 3.7485611932403518,
+                "mean_slope": 0.21228454252380055,
+                "mean_moisture": 0.9210257303170528
+              },
+              "broadleaf": {
+                "count": 364,
+                "mean_distance_m": 142.04344943644065,
+                "max_distance_m": 245.78264232488317,
+                "mean_z_m": 8.470465714537998,
+                "mean_slope": 0.10097181786797108,
+                "mean_moisture": 0.2115159174701866
+              },
+              "conifer": {
+                "count": 346,
+                "mean_distance_m": 255.9389900407013,
+                "max_distance_m": 359.83890743213135,
+                "mean_z_m": 25.328150410327105,
+                "mean_slope": 0.30082256924872436,
+                "mean_moisture": 0.08064978780093632
+              }
+            },
+            "shore_distance_se": 47.43646554927785,
+            "conifer_z_se": 56.57899106537931,
+            "conifer_slope_se": 43.89104848998612
+          },
+          "parking": {
+            "parked": 14,
+            "capacity": 20,
+            "occupancy": 0.7,
+            "max_yaw_deg": 3.179236107907442,
+            "sizes": 3,
+            "paints": 6
+          },
+          "relief": {
+            "features": {
+              "t4": {
+                "kind": "speed_hump",
+                "height_m": 0.06479256441755155,
+                "max_step_m": 0.13537661430246395,
+                "road_class": "boulevard"
+              },
+              "t5": {
+                "kind": "speed_hump",
+                "height_m": 0.06487801083635159,
+                "max_step_m": 0.13478418379025747,
+                "road_class": "boulevard"
+              },
+              "t6": {
+                "kind": "speed_hump",
+                "height_m": 0.0650028627611281,
+                "max_step_m": 0.134518855183952,
+                "road_class": "boulevard"
+              },
+              "t7": {
+                "kind": "speed_hump",
+                "height_m": 0.06495688188057702,
+                "max_step_m": 0.1359516726634915,
+                "road_class": "boulevard"
+              },
+              "t8": {
+                "kind": "speed_hump",
+                "height_m": 0.06488640271559554,
+                "max_step_m": 0.13559378820580115,
+                "road_class": "boulevard"
+              },
+              "t9": {
+                "kind": "speed_hump",
+                "height_m": 0.06471637834988142,
+                "max_step_m": 0.135751068135761,
+                "road_class": "boulevard"
+              },
+              "t10": {
+                "kind": "speed_hump",
+                "height_m": 0.06499880722940032,
+                "max_step_m": 0.13454910070305992,
+                "road_class": "boulevard"
+              },
+              "t21": {
+                "kind": "pothole",
+                "depth_m": 0.0962512000000002,
+                "max_step_m": 0.13591740322711843,
+                "road_class": "narrow_lane"
+              },
+              "t23": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06751840078582028,
+                "reversals": 15,
+                "max_step_m": 0.1355042707814107,
+                "road_class": "narrow_lane"
+              },
+              "t26": {
+                "kind": "speed_hump",
+                "height_m": 0.06482667386685703,
+                "max_step_m": 0.1351896834081714,
+                "road_class": "boulevard"
+              },
+              "t28": {
+                "kind": "pothole",
+                "depth_m": 0.10240760000000115,
+                "max_step_m": 0.13518390621668175,
+                "road_class": "narrow_lane"
+              },
+              "t30": {
+                "kind": "speed_hump",
+                "height_m": 0.0647508724382071,
+                "max_step_m": 0.13624123788339482,
+                "road_class": "boulevard"
+              },
+              "t33": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06527019422771829,
+                "reversals": 13,
+                "max_step_m": 0.13554535218884212,
+                "road_class": "narrow_lane"
+              },
+              "t34": {
+                "kind": "speed_hump",
+                "height_m": 0.06486458392874006,
+                "max_step_m": 0.13483235108830982,
+                "road_class": "boulevard"
+              },
+              "t35": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06753345848340064,
+                "reversals": 15,
+                "max_step_m": 0.13574499769786996,
+                "road_class": "narrow_lane"
+              },
+              "t36": {
+                "kind": "pothole",
+                "depth_m": 0.10896119999999998,
+                "max_step_m": 0.13541020641000046,
+                "road_class": "narrow_lane"
+              },
+              "t37": {
+                "kind": "pothole",
+                "depth_m": 0.10448120000000216,
+                "max_step_m": 0.13522135815026104,
+                "road_class": "narrow_lane"
+              },
+              "t38": {
+                "kind": "pothole",
+                "depth_m": 0.09383119999999989,
+                "max_step_m": 0.1356543758969977,
+                "road_class": "narrow_lane"
+              },
+              "t39": {
+                "kind": "pothole",
+                "depth_m": 0.10505359999999975,
+                "max_step_m": 0.1360983515697285,
+                "road_class": "narrow_lane"
+              },
+              "t40": {
+                "kind": "pothole",
+                "depth_m": 0.10373120000000036,
+                "max_step_m": 0.13525280958265284,
+                "road_class": "narrow_lane"
+              },
+              "t41": {
+                "kind": "pothole",
+                "depth_m": 0.10682120000000017,
+                "max_step_m": 0.13432583816974386,
+                "road_class": "narrow_lane"
+              },
+              "t61": {
+                "kind": "pothole",
+                "depth_m": 0.10104120000000005,
+                "max_step_m": 0.13521377481602315,
+                "road_class": "narrow_lane"
+              },
+              "t63": {
+                "kind": "pothole",
+                "depth_m": 0.10524120000000003,
+                "max_step_m": 0.1358556546486085,
+                "road_class": "narrow_lane"
+              }
+            },
+            "trunk_defects": 0,
+            "potholes": 10,
+            "washboards": 3
+          }
+        },
+        "rover_roundtrip_m": 0.0006970770853331505
+      },
+      "meshes": {
+        "ir": {
+          "samples": 130641,
+          "penetrations": 0,
+          "min_clearance_m": 0.10858001450640709,
+          "shape": [
+            513,
+            513
+          ],
+          "channel_samples": 2886,
+          "dry_samples": 0,
+          "min_channel_depth_m": 1.3105690240859986
+        },
+        "preview": {
+          "samples": 130641,
+          "penetrations": 0,
+          "min_clearance_m": 0.2986858178044731,
+          "shape": [
+            257,
+            257
+          ],
+          "channel_samples": 2886,
+          "dry_samples": 0,
+          "min_channel_depth_m": 0.8801629553425867
+        },
+        "gazebo": {
+          "samples": 130641,
+          "penetrations": 0,
+          "min_clearance_m": 0.3000106280780157,
+          "shape": [
+            129,
+            129
+          ],
+          "channel_samples": 2886,
+          "dry_samples": 0,
+          "min_channel_depth_m": 0.09934458833030835
+        }
+      },
+      "physics_obj": {
+        "t4": {
+          "kind": "speed_hump",
+          "height_m": 0.06479257011903838,
+          "max_step_m": 0.13538060051870815,
+          "road_class": "boulevard"
+        },
+        "t5": {
+          "kind": "speed_hump",
+          "height_m": 0.06487802779624241,
+          "max_step_m": 0.13479340142932195,
+          "road_class": "boulevard"
+        },
+        "t6": {
+          "kind": "speed_hump",
+          "height_m": 0.06500286510378572,
+          "max_step_m": 0.13451761254779626,
+          "road_class": "boulevard"
+        },
+        "t7": {
+          "kind": "speed_hump",
+          "height_m": 0.0649568765147075,
+          "max_step_m": 0.13595392156216413,
+          "road_class": "boulevard"
+        },
+        "t8": {
+          "kind": "speed_hump",
+          "height_m": 0.06488642506715481,
+          "max_step_m": 0.1355969904732781,
+          "road_class": "boulevard"
+        },
+        "t9": {
+          "kind": "speed_hump",
+          "height_m": 0.06471637766430449,
+          "max_step_m": 0.1357587896766752,
+          "road_class": "boulevard"
+        },
+        "t10": {
+          "kind": "speed_hump",
+          "height_m": 0.06499881736141822,
+          "max_step_m": 0.1345503523035756,
+          "road_class": "boulevard"
+        },
+        "t21": {
+          "kind": "pothole",
+          "depth_m": 0.0962512000000002,
+          "max_step_m": 0.13591967793568216,
+          "road_class": "narrow_lane"
+        },
+        "t23": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06751840520542629,
+          "reversals": 15,
+          "max_step_m": 0.1355078714989304,
+          "road_class": "narrow_lane"
+        },
+        "t26": {
+          "kind": "speed_hump",
+          "height_m": 0.06482665234691476,
+          "max_step_m": 0.1351937913178478,
+          "road_class": "boulevard"
+        },
+        "t28": {
+          "kind": "pothole",
+          "depth_m": 0.10240760000000115,
+          "max_step_m": 0.13518784320893928,
+          "road_class": "narrow_lane"
+        },
+        "t30": {
+          "kind": "speed_hump",
+          "height_m": 0.06475109642171262,
+          "max_step_m": 0.1362414930578364,
+          "road_class": "boulevard"
+        },
+        "t33": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06527015126141222,
+          "reversals": 13,
+          "max_step_m": 0.13555310441230972,
+          "road_class": "narrow_lane"
+        },
+        "t34": {
+          "kind": "speed_hump",
+          "height_m": 0.06486445293993892,
+          "max_step_m": 0.1348377272813206,
+          "road_class": "boulevard"
+        },
+        "t35": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.0675334269510568,
+          "reversals": 15,
+          "max_step_m": 0.13574494397298054,
+          "road_class": "narrow_lane"
+        },
+        "t36": {
+          "kind": "pothole",
+          "depth_m": 0.10896119999999998,
+          "max_step_m": 0.13541785978535614,
+          "road_class": "narrow_lane"
+        },
+        "t37": {
+          "kind": "pothole",
+          "depth_m": 0.10448120000000216,
+          "max_step_m": 0.1352240711611188,
+          "road_class": "narrow_lane"
+        },
+        "t38": {
+          "kind": "pothole",
+          "depth_m": 0.09383119999999989,
+          "max_step_m": 0.13566002474521355,
+          "road_class": "narrow_lane"
+        },
+        "t39": {
+          "kind": "pothole",
+          "depth_m": 0.10505359999999975,
+          "max_step_m": 0.13610645922664588,
+          "road_class": "narrow_lane"
+        },
+        "t40": {
+          "kind": "pothole",
+          "depth_m": 0.10373120000000036,
+          "max_step_m": 0.13525568851810732,
+          "road_class": "narrow_lane"
+        },
+        "t41": {
+          "kind": "pothole",
+          "depth_m": 0.10682120000000017,
+          "max_step_m": 0.13432575299195548,
+          "road_class": "narrow_lane"
+        },
+        "t61": {
+          "kind": "pothole",
+          "depth_m": 0.10104120000000005,
+          "max_step_m": 0.13521703323642242,
+          "road_class": "narrow_lane"
+        },
+        "t63": {
+          "kind": "pothole",
+          "depth_m": 0.10524120000000003,
+          "max_step_m": 0.13585852469870474,
+          "road_class": "narrow_lane"
+        }
+      },
+      "sha256": {
+        "configs/generators/palimpsest_campus_800m.yaml": "add059ce60319054d1ca4b935ba189eacf5e1f980bd37a1d5b50a5e931e71c43",
+        "worlds/palimpsest_campus_800m/manifest.json": "23e884701b8db796b2c7aaa6ce520b8c7daaee17d0cf036310bb87a75b2a87db",
+        "worlds/palimpsest_campus_800m/preview/index.html": "8336f13e130f0c905cfe4d2e176623de7f752be9b80de102a098b025f80de7e2",
+        "worlds/palimpsest_campus_800m/preview/app.js": "dc250cc0bc0ac998e3ccc7889b74b7950228b9ea566469c33c61fd16240219a6",
+        "datasets/palimpsest_campus_800m/lanelet2_map.osm": "f679004995cb95f7db14462c050dd5fc3392e9f25667ac33c27904097ae9064f",
+        "datasets/palimpsest_campus_800m/sim_scenario_anchors.json": "f3cf75a32a470b1944dd89c52eb660be1ac347b6fbd836d9633a6191a32f5b6d",
+        "datasets/palimpsest_campus_800m/qa_report.json": "efabedb7f9e83f809782dddd31c7d6b94667fa3844869fc6529726b8171f94d3",
+        "datasets/palimpsest_campus_800m/ortho.tif": "2f256bdc1f0e4dbd663c1c4b86a5c9145d427f222637d47ac3a9d63d43191b40",
+        "datasets/palimpsest_campus_800m/dsm.tif": "b5006026feba398cbe3f2c5e774f166a49cb326c97366c17e92413fc3bc4193d",
+        "datasets/palimpsest_campus_800m/semantic_ortho.tif": "a7522460c1226dfa8172bba5d2472b44d342c1a29295a24e5308192cda5de4f9",
+        "build/palimpsest_campus_800m/gazebo/palimpsest_campus_800m_product1_kinematic.sdf": "8556ee48b9a490bc9a5f42eb8456295be0d05d06742d40b6284b3a6df03da7cd",
+        "build/palimpsest_campus_800m/gazebo/palimpsest_campus_800m_physics/model.sdf": "5c66f7f1a85b0560132671947c6fd4452ca749e213fa381fddd78a2542052861",
+        "build/palimpsest_campus_800m/gazebo/palimpsest_campus_800m_physics/batch_index.json": "89c7da71567197805030096c643abac595736dfab9fc9f58821455742c69e54d",
+        "build/palimpsest_campus_800m/gazebo/palimpsest_campus_800m_physics/meshes/terrain.obj": "90c661e455aff19d5e889e16669528846057a61cfcb96e50498a0fc3d2113877",
+        "build/palimpsest_campus_800m/ue5/ue_manifest.json": "e4def31212abc369704be10c0dac542f8f5c5340b7223e99baddbce870382e36"
+      },
+      "lanelet2": {
+        "drivable": 426,
+        "following_edges": 592,
+        "areas": 130,
+        "routed": 4,
+        "patrol_routes": 4
+      },
+      "gazebo": {
+        "profile": "rover_sim",
+        "model": "product1_rover (1:1, kinematic)",
+        "steps": 200,
+        "elapsed_s": 8,
+        "source": "~/.gz/sim/log/2026-12-26T16:23:16.291017893/server_console.log",
+        "sha256": "4b68df09948992f8b454575b81d8504f380fe63cba47e67a620f14058db3983c",
+        "head": "(2026-12-26T16:23:16.291833526) (2026-12-26T16:23:16.291848955) [Msg] Gazebo Sim Server v8.15.0",
+        "dart": [
+          "(2026-12-26T16:23:19.354354466) (2026-12-26T16:23:19.354368502) [Dbg] [Physics.cc:1004] Loaded [gz::physics::dartsim::Plugin] from library [/opt/ros/jazzy/opt/gz_physics_vendor/lib/gz-physics-7/engine-plugins/libgz-physics-dartsim-plugin.so]"
+        ],
+        "rover": [
+          "(2026-12-26T16:23:19.407898391) (2026-12-26T16:23:19.407915292) [Msg] AckermannSteering subscribing to twist messages on [/product1/cmd_vel]"
+        ],
+        "errors": 0
+      },
+      "physics_obj_summary": {
+        "potholes": 10,
+        "depth_range_m": [
+          0.09383119999999989,
+          0.10896119999999998
+        ],
+        "washboards": 3,
+        "minimum_peak_to_peak_m": 0.06527015126141222,
+        "maximum_washboard_step_m": 0.13574494397298054,
+        "trunk_defects": 0
+      }
+    }
+  }
+}

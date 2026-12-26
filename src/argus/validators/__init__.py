@@ -135,7 +135,7 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
         if n.semantic is None:
             continue
         if (n.semantic.cls not in CLEARANCE_CLASSES and
-                not ({"municipal", "parked", "ecology", "roadwork"} & set(n.tags))):
+                not ({"municipal", "parked", "ecology", "roadwork", "vegetation", "bridge_rail"} & set(n.tags))):
             continue
         fp, zr = footprints[n.id], zranges[n.id]
         if fp is None or zr is None or lane_tree is None:

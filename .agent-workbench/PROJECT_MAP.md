@@ -90,3 +90,10 @@ E:\Argus
 - `pcg/causal_types.py` → `site_planner.plan_site` → `hybrid_road.build_hybrid_graph(..., split_zones=True)` → `site_grammar.generate_site_grammar` → `vignettes.generate_vignettes`。输入字段与节点 ID 不依赖引擎。
 - `pcg/road_assembly.sweep_network` 在 L2 和 L3 之间执行，与 organic_road 共用 `spline_road`。返回 RoadScene（车道、网格、附件、填挖后 terrain_z）；finish 组装标准 WorldSpec。
 - `qa/causal.py`：世界实测、三网格、物理路面和坐标回读。覆盖 `tests/test_{site_planner,hybrid_road,site_grammar,vignettes,causal_world}.py`。实测证据 `verification/m5_causal_pcg.json`。
+
+## M6 · 水文地貌与叠层聚落（2026-12-26）
+
+- 规则与契约：`docs/research/GEOGRAPHY_AND_URBAN_PCG_MANUAL.md`、`docs/rfc/RFC-0006-hydrology-tensor-palimpsest-pcg.md`；`pcg/causal_types.py` 的 BiomeGrid、HydrologyField、BridgeSpan、TensorEdge/Graph、LotParcel 不改变 M5 序列化。
+- 入口 `generators/palimpsest_world.py`，预设 `configs/generators/{river_valley_town_800m,mountain_village_750m,palimpsest_campus_800m}.yaml`。生成顺序：`pcg/hydrology.build_hydrology` → `tensor_road.build_tensor_graph` → `road_assembly.sweep_network`（含桥面、栏杆）→ `hydrology.add_water` → `parcel_architecture.build_architecture` → `ecology_streetscape.populate_ecology`。输出标准 road_network + palimpsest 扩展。
+- `ir/geometry.terrain_lod` 供离线预览及 Gazebo 共用；`preview/static/app.js` 按湿度/高程着色与实例化；`adapters/gazebo.py` 中 *_physics/meshes/batch_*.obj 与 batch_index.json 为紧凑静态包，road_*.obj 单独可测。
+- `qa/palimpsest.py` 的 measure_palimpsest / check_palimpsest 接入 run_qa；`qa/water.measure_water` 核验水面与桥面，`qa/causal.measure_meshes` 和 measure_relief 支持物理 OBJ 复核。测试见 `tests/test_{hydrology,tensor_road,parcel_architecture,ecology_streetscape,palimpsest_world,water_clearance}.py`。复现命令、产物指纹及 WSL 日志证据见 `verification/m6_palimpsest_pcg.json`。

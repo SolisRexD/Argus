@@ -1,0 +1,8 @@
+# A narrow valley floor with dispersed homesteads and steep forested passes.
+theme: village
+extent_m: 750
+river_width_m: 8
+relief_m: 55
+tributaries: 1
+lake: false
+georef: nwpu_changan

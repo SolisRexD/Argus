@@ -1,0 +1,355 @@
+"""R4: subdivide *swept* street frontages, then build on the deeded land.
+
+ENU metres. In a lot frame +X is the street tangent, +Y points into the
+block. The origin is the kerb + sidewalk red line, NOT the spline centre.
+One lot = one principal wall. Roofs, wings and outbuildings are not lots.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import random
+
+import numpy as np
+from shapely import STRtree
+from shapely.geometry import LineString, Point, Polygon, box
+
+from ..ir.core import Material
+from ..ir.geometry import lane_polygon
+from ..utils import derived_seed
+from .causal_types import HydrologyField, LotParcel, TensorEdge, TensorGraph
+from .road_assembly import RoadScene
+
+
+_WALL = {
+    "wall_lime": (.88, .83, .72), "wall_ochre": (.76, .62, .47),
+    "wall_sand": (.83, .74, .60), "wall_clay": (.73, .48, .39),
+    "wall_ash": (.67, .64, .59), "wall_chalk": (.90, .87, .81),
+}
+_TILE = {
+    "roof_brick": (.62, .25, .16), "roof_slate": (.29, .36, .40),
+    "roof_terracotta": (.72, .36, .22), "roof_pewter": (.43, .42, .40),
+}
+_PAVING = {"roof_flat": (.65, .64, .59), "yard_stone": (.69, .62, .53),
+           "plaza_stone": (.78, .72, .64)}
+
+
+def _divide(start, length, low, high, rng):
+    """Recursive edge-parallel subdivision. Both children must remain splittable."""
+    count = max(math.ceil(length / high), round(length / ((low + high) * .5)))
+    count = min(count, math.floor(length / low))
+    if count <= 0:
+        return
+    length = min(length, count * high)
+
+    def cut(x, span, n):
+        if n == 1:
+            yield x + span / 2, span
+            return
+        a, b = n // 2, (n + 1) // 2
+        split = rng.uniform(max(a * low, span - b * high), min(a * high, span - b * low))
+        yield from cut(x, split, a)
+        yield from cut(x + split, span - split, b)
+
+    yield from cut(start, length, count)
+
+
+@dataclass
+class _Site:
+    block: str
+    edge: TensorEdge
+    origin: np.ndarray
+    axis: np.ndarray
+    half_street: float
+    width: float
+    depth: float
+    inset: float
+    polygon: Polygon
+    base: float
+    grade: float
+
+    @property
+    def yaw(self):
+        return math.atan2(self.axis[1], self.axis[0])
+
+    def xy(self, x, y):
+        a, b = self.axis
+        return self.origin + (a * x - b * y, b * x + a * y)
+
+
+def _raster_window(data, origin, dx, polygon):
+    """All grid vertices incident on the rotated plot, including the rim.
+
+    Bounding the bilinear interpolant by the actual cell vertices avoids
+    missing a hill between sample points or a protrusion under paving.
+    """
+    xmin, ymin, xmax, ymax = polygon.bounds
+    ox, oy = origin
+    i, j = max(0, math.floor((xmin - ox) / dx)), max(0, math.floor((ymin - oy) / dx))
+    part = data[j:math.ceil((ymax - oy) / dx) + 1, i:math.ceil((xmax - ox) / dx) + 1]
+    y, x = np.indices(part.shape)
+    x, y = ox + (i + x) * dx, oy + (j + y) * dx
+    corners = np.asarray(polygon.exterior.coords)[:4]
+    cx, cy = corners.mean(axis=0)
+    keep = np.ones_like(part, dtype=bool)
+    # Expand each face by the projection of a full grid cell: this covers
+    # interpolation neighbours *and* the half-cell Gate 1 raster convention.
+    for u, v in corners[[1, 3]] - corners[0]:
+        keep &= np.abs((x - cx) * u + (y - cy) * v) <= (u*u + v*v)/2 + dx*(abs(u) + abs(v))
+    return part[keep]
+
+
+class _Survey:
+    """Reserve complete OBBs (including forecourt), not just wall centres."""
+
+    def __init__(self, scene, field, graph):
+        self.scene, self.grid = scene, field.grid
+        self.domain = box(*self.grid.bounds[0], *self.grid.bounds[1])
+        self.ids = sorted(graph.blocks)
+        self.blocks = STRtree([Polygon(graph.blocks[k]).buffer(0) for k in self.ids])
+        self.reserved = {k: [] for k in self.ids}
+        self.lines = {}
+        keepout = [field.water.buffer(1.5)]
+        for edge in graph.edges:
+            pts, widths = scene.edge_geoms[edge.edge_id]
+            line = LineString(pts[:, :2])
+            arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1))]
+            self.lines[edge.edge_id] = line, arc, widths
+            keepout.append(line.buffer(min(widths) + edge.curb_width_m + edge.sidewalk_width_m))
+        keepout.extend(lane_polygon(lane) for lane in scene.lanes.values())
+        for node in scene.nodes:
+            if node.semantic.cls in ("road", "curb_border", "sidewalk") and node.geometry:
+                if node.geometry.kind == "mesh" and node.geometry.footprint:
+                    keepout.append(Polygon(node.geometry.footprint).buffer(0))
+        self.keepout = STRtree(keepout)
+
+    def reserve(self, edge, s, side, sizes):
+        line, arc, widths = self.lines[edge.edge_id]
+        # Local tangent measured on the SAME trimmed curve as the two lanes.
+        t = np.array(line.interpolate(s + .8).coords[0]) - line.interpolate(s - .8).coords[0]
+        t *= side / np.linalg.norm(t)
+        n = np.array([-t[1], t[0]])
+        half = float(np.interp(s, arc, widths) + edge.curb_width_m + edge.sidewalk_width_m)
+        origin = line.interpolate(s).coords[0] + half * n
+        for w, d, inset in sizes:
+            front = origin + inset * n
+            left, right = front - w/2*t, front + w/2*t
+            plot = Polygon([left, right, right + d*n, left + d*n])
+            if not self.domain.covers(plot) or self.keepout.query(plot, predicate="intersects").size:
+                continue
+            hits = self.blocks.query(plot, predicate="within")
+            if not hits.size:
+                continue
+            block = self.ids[min(hits)]
+            if any(plot.intersects(p) for p in self.reserved[block]):
+                continue
+            slope = _raster_window(self.grid.slope, self.grid.origin, self.grid.dx, plot)
+            if slope.max() >= .14:
+                continue
+            sc = self.scene
+            z = _raster_window(sc.heightfield, (sc.xmin, sc.ymin), sc.dx, plot)
+            if np.ptp(z) > 3.2:
+                continue
+            self.reserved[block].append(plot)
+            return _Site(block, edge, origin, t, half, w, d, inset, plot,
+                         float(z.min()) - 2.25, float(z.max()) + .10)
+        return None
+
+
+def _plazas(scene, survey, graph, theme):
+    """Claim bridgeheads and arterial junctions before splitting private lots."""
+    endpoints = []
+    for edge in graph.edges:
+        line = survey.lines[edge.edge_id][0]
+        for start, nid in ((True, edge.u), (False, edge.v)):
+            distance = math.dist(graph.core, graph.nodes[nid])
+            priority = 0 if edge.is_bridge else 1 if edge.road_class in ("arterial", "boulevard") else 2
+            endpoints.append((priority, distance, edge.edge_id, start, edge, line))
+    centers = []
+    for _, _, _, start, edge, line in sorted(endpoints):
+        target = {"town": 2, "campus": 3, "village": 1}[theme]
+        if len(centers) == target:
+            break
+        station = min(line.length/2, 14.)
+        s = station if start else line.length - station
+        if any(line.interpolate(s).distance(p) < 85 for p in centers):
+            continue
+        for side in (1, -1):
+            p = survey.reserve(edge, s, side, [(25, 22, .7), (20, 18, 1.3), (18, 18, 2.)])
+            if p:
+                xy = p.xy(0, p.inset + p.depth/2)
+                scene.add_box(f"plaza_{len(centers)}", *xy, p.grade, p.width, p.depth,
+                              p.grade - p.base, "sidewalk", yaw=p.yaw, mat="plaza_stone", tags=["plaza"])
+                centers.append(Point(xy))
+                break
+    return centers
+
+
+def _subdivide(survey, graph, theme, seed):
+    """Larger teaching parcels first. Remaining frontages get smaller urban infill."""
+    result = []
+    for large in ([True, False] if theme == "campus" else [False]):
+        for edge in sorted(graph.edges, key=lambda e: (
+                e.road_class not in ("boulevard", "street"), e.edge_id)):
+            line = survey.lines[edge.edge_id][0]
+            if large and (line.distance(Point(graph.core)) > 230 or edge.road_class == "narrow_lane"):
+                continue
+            for side in (1, -1):
+                rng = random.Random(derived_seed(seed, "frontage", edge.edge_id, side, large))
+                lo, hi = (35, 60) if large else {"town": (10, 18), "village": (12, 22),
+                                                "campus": (15, 22)}[theme]
+                for s, span in _divide(1., line.length - 2, lo + .6, hi + .6, rng):
+                    if theme == "village":
+                        # Farmsteads thin out along the road away from the village.
+                        dist = line.interpolate(s).distance(Point(graph.core))
+                        if rng.random() > .30 + .48 * math.exp(-dist/110):
+                            continue
+                    w = max(lo, span - .6)
+                    d = rng.uniform(29, 37) if large else rng.uniform(18, 25)
+                    min_d = 25 if large else 16
+                    site = survey.reserve(edge, s, side, [
+                        (w, d, .35), (max(lo, w*.88), max(min_d, d*.85), .65), (lo, min_d, 1.15)])
+                    if site:
+                        result.append(site)
+    return result
+
+
+def _pitched_roof(scene, site, nid, y, w, d, eaves, top, kind, material):
+    """Closed ridge solid. End triangles are vertical for gables; hips rake in."""
+    corners = [site.xy(x, yy) for x, yy in
+               [(-w/2, y), (w/2, y), (w/2, y+d), (-w/2, y+d)]]
+    run = w/2 if kind == "gable" else w*.24
+    vertices = [(*p, eaves) for p in corners] + [(*site.xy(x, y + d/2), top) for x in (-run, run)]
+    triangles = [(0, 2, 1), (0, 3, 2), (0, 1, 5), (0, 5, 4),
+                 (1, 2, 5), (2, 3, 4), (2, 4, 5), (3, 0, 4)]
+    scene.add_mesh_node(nid, np.asarray(vertices), np.asarray(triangles), "building", material,
+                        fp_pts=[tuple(p) for p in corners], tags=["roof", kind, material])
+
+
+def _building(scene, p, index, kind, roof, wall, height, setback, rng):
+    """CGA-style local splits: plinth / occupied mass / crown + forecourt."""
+    lot_id = f"lot_{index}"
+    body, crown = lot_id + "_body", lot_id + "_roof"
+    pad = setback - p.inset
+    width = p.width * (rng.uniform(.84, .94) if kind == "streetwall" else .76)
+    available = p.depth - pad - .45
+    quad = kind == "courtyard" or (kind == "landmark" and p.width >= 35)
+    depth = available * (.46 if quad else .72 if kind == "homestead" else .86)
+    if roof == "stepped":
+        rise = 2.65 if height >= 10 else 1.35
+    else:
+        # Farmhouses share a local tile pitch regardless of storey count.
+        rise = min(1.25, depth*.15) if kind == "homestead" else min(height*.26, width*.17, 2.45)
+    top = p.grade + height
+    eaves = top - rise
+
+    def part(role, x, y, w, d, low, high, mat, cls="building", tags=()):
+        scene.add_box(f"{lot_id}_{role}", *p.xy(x, y + d/2), high, w, d, high - low,
+                      cls, yaw=p.yaw, mat=mat, tags=[role, *tags])
+        scene.nodes[-1].semantic.attributes.update(lot_id=lot_id, building_id=body)
+
+    part("court", 0., p.inset, p.width - .16, pad, p.base, p.grade, "yard_stone", "sidewalk",
+         ["farmyard" if kind == "homestead" else "forecourt"])
+    part("body", 0., setback, width, depth, p.base, eaves, wall,
+         tags=["building_body", kind, wall])
+    scene.nodes[-1].semantic.attributes.update(
+        block_id=p.block, edge_id=p.edge.edge_id, grade_z_m=p.grade, roof_id=crown,
+        foundation_z_m=p.base, height_m=height, fronting_yaw=p.yaw)
+    if roof == "stepped":
+        # Recessed upper floor, parapet around an open flat deck, entrance canopy.
+        rw, rd, y = width*.72, depth*.70, setback + depth*.15
+        part("recess", 0, y, rw, rd, eaves, top-.42, wall)
+        part("roof", 0, y, rw, .20, top-.42, top, "roof_flat", tags=["stepped", "parapet"])
+        part("parapet_back", 0, y+rd-.20, rw, .20, top-.42, top, "roof_flat")
+        for sign in (-1, 1):
+            part(f"parapet_{sign}", sign*(rw/2-.10), y+.20, .20, rd-.40, top-.42, top, "roof_flat")
+        shade = min(pad*.9, 2.4)
+        part("canopy", 0, setback-shade, width*.42, shade, p.grade+2.7, p.grade+2.95, "roof_flat")
+    else:
+        _pitched_roof(scene, p, crown, setback, width, depth, eaves, top, roof, rng.choice(list(_TILE)))
+        scene.nodes[-1].semantic.attributes.update(lot_id=lot_id, building_id=body)
+        porch = min(1.65, pad*.95)
+        part("porch", 0, setback-porch, width*.45, porch, p.grade, p.grade+.24, "yard_stone")
+    if quad:
+        for sign in (-1, 1):
+            part(f"wing_{sign}", sign*width*.37, setback+depth, width*.26, available-depth,
+                 p.base, eaves-1.2, wall)
+        part("atrium", 0, setback+depth, width*.48, available-depth,
+             p.base, p.grade, "yard_stone", "sidewalk", ["courtyard"])
+    if kind == "homestead":
+        part("annex", width*.32, setback+depth, width*.36, available-depth, p.base,
+             p.grade+2.65, wall)
+        part("garden_wall", -.47*p.width, p.inset, .18, pad + depth, p.base, p.grade+1., wall, "fence")
+    return LotParcel(lot_id=lot_id, block_id=p.block, edge_id=p.edge.edge_id,
+                     polygon=list(p.polygon.exterior.coords)[:-1], fronting_yaw=p.yaw,
+                     frontage_m=p.width, depth_m=p.depth, setback_m=setback,
+                     street_width_m=2*(p.half_street + setback), building_id=body,
+                     height_m=height, roof=roof, kind=kind)
+
+
+def build_architecture(scene: RoadScene, field: HydrologyField, graph: TensorGraph,
+                       cfg: dict, seed: int) -> list[LotParcel]:
+    """Populate legal plots only; unbuildable blocks remain available for ecology."""
+    theme = cfg["theme"]
+    survey = _Survey(scene, field, graph)
+    centers = _plazas(scene, survey, graph, theme)
+    sites = _subdivide(survey, graph, theme, seed)
+    if not sites and not centers:
+        return []
+    for key, color in (_WALL | _TILE | _PAVING).items():
+        scene.extra_materials[key] = Material(id=key, base_color=color)
+    focus = centers[0] if centers else Point(graph.core)
+    landmark = min(sites, key=lambda p: p.polygon.distance(focus), default=None)
+    # One real building line per street on BOTH banks. Even with staggered
+    # frontages, measuring across the section gives exactly 2*(ROW/2 + setback).
+    limits = {"town": (1., 1.9), "village": (4.05, 5.15), "campus": (3.5, 5.65)}
+    setbacks = {e.edge_id: random.Random(derived_seed(seed, "setback", e.edge_id)).uniform(*limits[theme])
+                for e in graph.edges}
+    for p in sites:
+        setbacks[p.edge.edge_id] = max(setbacks[p.edge.edge_id], p.inset + .48)
+    # Stratify the rural one/two-storey mix even for small settlements.
+    # Put lower cottages preferentially on narrow lanes.
+    if theme == "village":
+        order = random.Random(derived_seed(seed, "homesteads"))
+        homes = [i for i, p in enumerate(sites) if p is not landmark]
+        homes.sort(key=lambda i: sites[i].half_street + order.uniform(-1., 1.))
+        cottages = set(homes[:round(len(homes)*.41)])
+    lots = []
+    last_row = {}
+    for i, p in enumerate(sites):
+        rng = random.Random(derived_seed(seed, "massing", p.block, p.edge.edge_id, p.origin.tolist()))
+        wall = rng.choice(list(_WALL))
+        roof = rng.choice(["gable", "hip"])
+        setback = setbacks[p.edge.edge_id]
+        if theme == "town":
+            kind = "streetwall" if p.edge.road_class != "narrow_lane" else "townhouse"
+            # Neighbouring occupied floors step up/down, not a white-noise skyline.
+            key = p.block, p.edge.edge_id
+            previous, paint = last_row.get(key, (None, None))
+            choices = [h for h in (6.5, 8.55, 10.8, 12.95)
+                       if previous is None or 1.5 <= abs(h - previous) <= 4.5]
+            # Prefer a storey count appropriate to this street's actual width.
+            target = .76 * 2 * (p.half_street + setback)
+            height = rng.choices(choices, weights=[1/(1 + ((h-target)/2.2)**2) for h in choices])[0]
+            if wall == paint:
+                wall = rng.choice([m for m in _WALL if m != paint])
+            if kind == "streetwall" and height >= 10 and rng.random() < .25:
+                roof = "stepped"
+            last_row[key] = height, wall
+        elif theme == "village":
+            kind = "homestead"
+            height = rng.uniform(4., 4.12) if i in cottages else rng.uniform(7.32, 7.5)
+        else:
+            kind = "courtyard" if p.width >= 35 else "residence"
+            if kind == "courtyard":
+                height = rng.choice([12., 15., 18., 21.])
+                roof = "stepped"
+            else:
+                height = rng.choice([11., 13.5, 16.4]) if p.half_street > 5 else rng.choice([11., 13.5])
+                if p.edge.road_class == "boulevard":
+                    roof = "stepped"
+        if p is landmark:
+            kind, roof = "landmark", "stepped"
+            height = {"town": 13., "campus": 22., "village": 7.5}[theme]
+        lots.append(_building(scene, p, i, kind, roof, wall, height, setback, rng))
+    return lots

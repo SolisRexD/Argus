@@ -1,0 +1,8 @@
+# Paired riverbank streets, old-town frontages and wooded outer terraces.
+theme: town
+extent_m: 800
+river_width_m: 18
+relief_m: 36
+tributaries: 1
+lake: false
+georef: nwpu_changan

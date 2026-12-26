@@ -1,0 +1,8 @@
+# A drowned river bend beside a planned terrace and older waterfront roads.
+theme: campus
+extent_m: 800
+river_width_m: 16
+relief_m: 32
+tributaries: 1
+lake: true
+georef: nwpu_changan

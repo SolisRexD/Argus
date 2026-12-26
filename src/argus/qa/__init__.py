@@ -100,11 +100,18 @@ def run_qa(world_dir, dataset_dir) -> dict:
                 verts, faces = mesh_world_vertices(world, n, world_dir)
                 v_utm = verts.copy()
                 v_utm[:, :2] = _to_utm(verts[:, :2])
-                z_top = rasterize_mesh_top_z(v_utm, faces, xs_utm_q, ys_utm_q)
+                # Independent full-resolution coverage; restrict memory writes to
+                # the mesh AABB instead of clearing an entire city per canopy.
+                lo, hi = v_utm[:, :2].min(axis=0), v_utm[:, :2].max(axis=0)
+                c0, c1 = np.searchsorted(xs_utm_q, [lo[0], hi[0]])
+                r0, r1 = np.searchsorted(-ys_utm_q, [-hi[1], -lo[1]])
+                r = slice(max(0, r0-1), r1+2)
+                c = slice(max(0, c0-1), c1+2)
+                z_top = rasterize_mesh_top_z(v_utm, faces, xs_utm_q[c], ys_utm_q[r])
                 rmask = np.isfinite(z_top)
-                coverage |= rmask
+                coverage[r, c] |= rmask
                 if n.semantic.cls == "road":
-                    road_expected[rmask] = z_top[rmask]
+                    road_expected[r, c][rmask] = z_top[rmask]
                 continue
             fp = node_footprint(world, n)
             if fp is None or fp.is_empty:
@@ -232,7 +239,7 @@ def run_qa(world_dir, dataset_dir) -> dict:
         add("qa.occupancy", False, "missing occupancy grid")
 
     if "hybrid_graph" in world.extensions:
-        from .causal import measure_causal, rover_roundtrip
+        from .causal import measure_causal
         try:
             m = measure_causal(world)
             metrics["causal"] = m
@@ -244,13 +251,28 @@ def run_qa(world_dir, dataset_dir) -> dict:
                 f"{m['misplaced_rough']} misplaced physical road defects")
             add("qa.causal.parking", .6 <= m["parking_fraction"] <= .8 and m["parking_max_yaw_deg"] <= 3,
                 f"occupied bays {m['parked']}/{m['parking_bays']}, max yaw {m['parking_max_yaw_deg']:.3f} deg")
-            if ((dataset_dir / "rover_display/display_map.json").is_file() and
-                    (dataset_dir / "sim_scenario_anchors.json").is_file()):
-                err = rover_roundtrip(dataset_dir)
-                metrics["rover_roundtrip_m"] = err
-                add("qa.rover.display", err < .001, f"max anchor WGS84 recovery error {err:.7f} m")
         except (KeyError, ValueError) as exc:
             add("qa.causal.contract", False, str(exc))
+
+    if "palimpsest" in world.extensions:
+        from .palimpsest import measure_palimpsest, check_palimpsest
+        try:
+            m = measure_palimpsest(world, world_dir)
+            metrics["palimpsest"] = m
+            for key, ok in check_palimpsest(m).items():
+                add(f"qa.palimpsest.{key}", ok, f"{key}: {'PASS' if ok else 'FAIL'} (see metrics.palimpsest)")
+        except (KeyError, ValueError, OSError) as exc:
+            add("qa.palimpsest.contract", False, str(exc))
+
+    if ((dataset_dir / "rover_display/display_map.json").is_file() and
+            (dataset_dir / "sim_scenario_anchors.json").is_file()):
+        from .causal import rover_roundtrip
+        try:
+            err = rover_roundtrip(dataset_dir)
+            metrics["rover_roundtrip_m"] = err
+            add("qa.rover.display", err < .001, f"max anchor WGS84 recovery error {err:.7f} m")
+        except (KeyError, ValueError) as exc:
+            add("qa.rover.display", False, str(exc))
 
     # 5. report
     errors = [f for f in findings if f.severity == "error"]

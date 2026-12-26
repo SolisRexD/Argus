@@ -1,0 +1,37 @@
+"""Assemble a hydrology-first settlement from the shared PCG kernels."""
+from __future__ import annotations
+
+from ..ir.core import WorldSpec
+from ..ir.extensions import RoadObject
+from ..pcg.ecology_streetscape import populate_ecology
+from ..pcg.hydrology import add_water, build_hydrology
+from ..pcg.parcel_architecture import build_architecture
+from ..pcg.road_assembly import sweep_network
+from ..pcg.tensor_road import build_tensor_graph
+
+
+DEFAULTS = dict(theme="town", extent_m=800, river_width_m=18, relief_m=36,
+                tributaries=1, lake=False, georef="nwpu_changan",
+                max_grade=.095, max_banking_deg=3.5, terrain_margin=0.,
+                shoulder_m=16., carve_m=.30)
+
+
+def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tuple[WorldSpec, dict, dict]:
+    cfg = {**DEFAULTS, **config}
+    field = build_hydrology(cfg, seed)
+    graph = build_tensor_graph(field, cfg, seed)
+    scene = sweep_network(graph.nodes, graph.edges, field, cfg, bounds=field.grid.bounds,
+                          refine_relief=True, bridges=graph.bridges)
+    add_water(scene, field)
+    lots = build_architecture(scene, field, graph, cfg, seed)
+    populate_ecology(scene, field, graph, lots, cfg, seed)
+    scene.obstacle_refs.extend(RoadObject(node_ref=n.id) for n in scene.nodes
+                               if n.semantic.cls == "obstacle")
+    world, attachments, provenance = scene.finish(
+        cfg, seed, world_id, generator="argus.palimpsest_world", name=f"{cfg['theme']}_{seed}")
+    world.materials.extend(scene.extra_materials.values())
+    world.extensions["palimpsest"] = {
+        "theme": cfg["theme"], "hydrology": field.publish(attachments),
+        "graph": graph.publish(), "lots": [lot.model_dump(mode="json") for lot in lots],
+    }
+    return world, attachments, provenance

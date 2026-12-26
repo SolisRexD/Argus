@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 
 from ..ir.core import WorldSpec
-from ..ir.geometry import (chain_scale, downsample_heightfield_carve_safe, effective_geometry,
+from ..ir.geometry import (chain_scale, effective_geometry,
                            lane_boundaries, mesh_world_vertices, node_footprint, node_z_range,
-                           paved_heightfield_mask)
+                           terrain_lod)
 from ..utils import atomic_write
 
 STATIC = Path(__file__).parent / "static"
@@ -25,6 +25,8 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
         shutil.copyfile(STATIC / "vendor" / f, out / "vendor" / f)
     shutil.copyfile(STATIC / "app.js", out / "app.js")
     onto = {c.id: {"color": list(c.color), "stencil": c.stencil} for c in world.ontology.classes}
+    site = world.extensions.get("palimpsest")
+    colors = {m.id: m.base_color for m in world.materials} if site else {}
     nodes, heightfield, obstacles = [], None, []
     xs, ys = [], []
     for n in world.nodes:
@@ -35,18 +37,22 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
         if g.kind == "heightfield":
             h = np.load(world_dir / g.file)
             stride = max(1, (max(h.shape) - 1) // 256)
-            if stride > 1:
-                pmask = paved_heightfield_mask(world, n, world_dir)
-                h_disp = downsample_heightfield_carve_safe(h, stride, pmask)
-            else:
-                h_disp = h
+            h_disp = terrain_lod(world, n, world_dir, h, stride)
             # PlaneGeometry vertices run north->south; flip row order so terrain matches ENU (+Y north).
             heightfield = {"data": [round(float(v), 3) for v in h_disp[::-1].ravel()],
                            "rows": int(h_disp.shape[0]), "cols": int(h_disp.shape[1]),
                            "size": list(g.size), "t": t.tolist()}
+            if site:
+                grid = site["hydrology"]["grid"]
+                moisture = np.load(world_dir / grid["layers"]["moisture"], allow_pickle=False)
+                if (moisture.shape != h.shape or not np.allclose(grid["origin"], t[:2]-np.array(g.size)/2)
+                        or not np.allclose(grid["dx"]*(np.array(h.shape[::-1])-1), g.size)):
+                    raise ValueError("biome raster and DTM must share an ENU lattice")
+                heightfield["moisture"] = [round(float(v), 3) for v in moisture[::stride, ::stride][::-1].ravel()]
             fp = node_footprint(world, n)
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])
             continue
+        style = {"color": colors[n.material]} if n.material in colors else {}
         if g.kind == "mesh":
             verts, faces = mesh_world_vertices(world, n, world_dir)
             geom = {
@@ -56,7 +62,7 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
             }
             nodes.append({"id": n.id, "cls": n.semantic.cls if n.semantic else "prop",
                           "tags": list(n.tags or []), "t": [0.0, 0.0, 0.0], "q": [1.0, 0.0, 0.0, 0.0],
-                          "s": [1.0, 1.0, 1.0], "geom": geom})
+                          "s": [1.0, 1.0, 1.0], "geom": geom, **style})
             if len(verts):
                 xs += [float(verts[:, 0].min()), float(verts[:, 0].max())]
                 ys += [float(verts[:, 1].min()), float(verts[:, 1].max())]
@@ -74,7 +80,7 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
                         holes=[[list(p) for p in h] for h in g.holes], height=g.height)
         sc = chain_scale(world, n).tolist()
         nodes.append({"id": n.id, "cls": n.semantic.cls if n.semantic else "prop",
-                      "tags": list(n.tags or []), "t": t.tolist(), "q": q.tolist(), "s": sc, "geom": geom})
+                      "tags": list(n.tags or []), "t": t.tolist(), "q": q.tolist(), "s": sc, "geom": geom, **style})
         fp = node_footprint(world, n)
         if fp is not None:
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])

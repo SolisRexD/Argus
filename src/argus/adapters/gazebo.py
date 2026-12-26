@@ -19,9 +19,8 @@ from pathlib import Path
 import numpy as np
 
 from ..ir.georef import GeoRef
-from ..ir.geometry import (chain_scale, downsample_heightfield_carve_safe, effective_geometry,
-                           heightfield_grid, mesh_world_vertices, paved_heightfield_mask,
-                           write_obj_mesh)
+from ..ir.geometry import (chain_scale, effective_geometry, heightfield_grid,
+                           mesh_world_vertices, terrain_lod, write_obj_mesh)
 from ..utils import atomic_write, quat_from_yaw, quat_mul, quat_to_matrix
 from .base import Capabilities, EngineAdapter, negotiate
 
@@ -47,10 +46,43 @@ CLASS_RGBA = {
 }
 VISUAL_ONLY_CLASSES = {"road_marking", "crosswalk"}
 
+# Outward-wound unit box for visual paint; collision boxes stay analytic.
+_CORNERS = .5 * np.array([[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+                          [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]])
+_FACES = np.array([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
+                   [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5],
+                   [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
+
 
 def _slug(name: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9_]+", "_", name).strip("_").lower()
     return s or "argus_world"
+
+
+def _batch_meshes(groups, directory):
+    """One static mesh per surface/physics combination, without welding or decimation.
+
+    Keep source triangle ranges so instance IDs can still be recovered. The
+    full-fidelity, one-link-per-object model remains available alongside it.
+    """
+    index, links = {}, []
+    for i, ((cls, rgba, mu, visual_only), parts) in enumerate(groups.items()):
+        key = f"batch_{cls}_{i}"
+        vertices, triangles = [], []
+        nv = nf = 0
+        for node_id, xyz, faces in parts:
+            vertices.append(xyz)
+            triangles.append(faces + nv)
+            index[node_id] = {"mesh": key, "first_face": nf, "face_count": len(faces)}
+            nv += len(xyz)
+            nf += len(faces)
+        data = write_obj_mesh(np.vstack(vertices), np.vstack(triangles))
+        atomic_write(directory / "meshes" / f"{key}.obj", data)
+        geom = f"<geometry><mesh><uri>model://{{MODEL}}/meshes/{key}.obj</uri></mesh></geometry>"
+        links.append((key, "0 0 0 0 0 0", geom, None if visual_only else geom, mu, rgba))
+    if index:
+        atomic_write(directory / "batch_index.json", json.dumps(index, indent=2))
+    return links
 
 
 def _select_spawn_pose(world, m3: np.ndarray, heading_frame_deg: float) -> dict:
@@ -122,6 +154,9 @@ class GazeboAdapter(EngineAdapter):
         terrain_obj_text: str | None = None
         terrain_obj_rover_text: str | None = None
         mesh_objs: dict[str, str] = {}
+        # Thousands of separate forest / roof OBJ opens dominate DrvFS startup.
+        compact = profile == "rover_sim" and "palimpsest" in world.extensions
+        groups, batched = {}, set()
         for n in world.nodes:
             g = effective_geometry(world, n)
             if g is None:
@@ -134,14 +169,13 @@ class GazeboAdapter(EngineAdapter):
                    " ".join(f"{v:.6f}" for v in _quat_to_rpy(qm))
             cls = n.semantic.cls if n.semantic is not None else "prop"
             rgba = _node_rgba(world, n, cls)
-            visual_only = cls in VISUAL_ONLY_CLASSES
+            visual_only = cls in VISUAL_ONLY_CLASSES or (n.physics is not None and n.physics.collision == "none")
             if g.kind == "heightfield":
                 h, xmin, ymin, dx, dy = heightfield_grid(world, n, world_dir)
                 terrain_obj_text = _terrain_obj(h, xmin, ymin, dx, dy, m3)
                 stride = max(1, (max(h.shape) - 1) // 128)
                 if stride > 1:
-                    pmask = paved_heightfield_mask(world, n, world_dir)
-                    h_rover = downsample_heightfield_carve_safe(h, stride, pmask)
+                    h_rover = terrain_lod(world, n, world_dir, h, stride)
                     terrain_obj_rover_text = _terrain_obj(h_rover, xmin, ymin, dx * stride, dy * stride, m3)
                 else:
                     terrain_obj_rover_text = terrain_obj_text
@@ -153,11 +187,19 @@ class GazeboAdapter(EngineAdapter):
                 verts_map = (m3 @ verts_enu.T).T
                 fname = f"{_slug(n.id)}.obj"
                 mesh_objs[fname] = write_obj_mesh(verts_map, faces, header=f"# Argus Gazebo mesh {n.id} (map frame)")
+                if compact and cls != "road":
+                    mu = n.physics.friction if n.physics else .85
+                    groups.setdefault((cls, rgba, mu, visual_only), []).append((n.id, verts_map, faces))
+                    batched.add(n.id)
                 geom = f"<geometry><mesh><uri>model://{{MODEL}}/meshes/{fname}</uri><scale>1 1 1</scale></mesh></geometry>"
                 links_template.append((n.id, "0 0 0 0 0 0", geom, None if visual_only else geom,
                                        n.physics.friction if n.physics else 0.85, rgba))
             elif g.kind == "primitive" and g.shape == "box":
                 sx, sy, sz = g.size[0] * s[0], g.size[1] * s[1], g.size[2] * s[2]
+                if compact and cls in VISUAL_ONLY_CLASSES:
+                    xyz = (_CORNERS * [sx, sy, sz]) @ quat_to_matrix(qm).T + tm
+                    groups.setdefault((cls, rgba, 0., True), []).append((n.id, xyz, _FACES))
+                    batched.add(n.id)
                 geom = f"<geometry><box><size>{sx:.4f} {sy:.4f} {sz:.4f}</size></box></geometry>"
                 links_template.append((n.id, pose, geom, None if visual_only else geom,
                                        n.physics.friction if n.physics else 0.8, rgba))
@@ -188,14 +230,16 @@ class GazeboAdapter(EngineAdapter):
             t_obj = terrain_obj_rover_text if consolidated else terrain_obj_text
             if t_obj is not None:
                 atomic_write(target_dir / "meshes" / "terrain.obj", t_obj)
+            packed = {_slug(k)+".obj" for k in batched} if consolidated else set()
             for fname, obj_txt in mesh_objs.items():
-                atomic_write(target_dir / "meshes" / fname, obj_txt)
+                if fname not in packed:
+                    atomic_write(target_dir / "meshes" / fname, obj_txt)
             if consolidated:
                 # Single static link for high-RTF DART physics; omit static placeholder 'ego' box
                 # because the dynamic 1:1 product1_rover model is spawned separately.
                 parts = []
-                for lid, pose, vg, cg, mu, rgba in links_template:
-                    if lid == "ego":
+                for lid, pose, vg, cg, mu, rgba in links_template + _batch_meshes(groups, target_dir):
+                    if lid == "ego" or lid in batched:
                         continue
                     r, g_, b_, a_ = rgba
                     mat_xml = (f"<material><ambient>{r:.3f} {g_:.3f} {b_:.3f} {a_:.2f}</ambient>"

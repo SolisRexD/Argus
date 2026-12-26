@@ -27,7 +27,8 @@ SURFACE_COLORS = {"water": (49, 125, 163), "plaza": (198, 184, 166),
 # painter order: later burns overwrite earlier ones
 ORDER = {"sidewalk": 1, "curb_border": 2, "grass": 3, "road": 4, "road_marking": 5,
          "crosswalk": 6, "building": 7, "tree": 8, "obstacle": 9, "traffic_sign": 10,
-         "lamp": 8, "flowerbed": 7, "bush": 8, "vehicle": 11, "pedestrian": 12, "prop": 7, "bench": 7, "fence": 7}
+         "lamp": 8, "flowerbed": 7, "bush": 8, "vehicle": 11, "pedestrian": 12, "prop": 7, "bench": 7, "fence": 7,
+         "bridge": 7}
 
 
 def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: float = 2.0) -> dict:
@@ -61,8 +62,14 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
     dsm = dtm.copy()
     onto = world.ontology.by_id()
     sem = np.full((H, W), onto["grass"].stencil, dtype=np.uint8)
-    swatch = np.zeros((H, W), dtype=np.uint8)
+    swatch = np.zeros((H, W), dtype=np.uint16)
     color_ids = {tag: i for i, tag in enumerate(SURFACE_COLORS, 1)}
+    colors = list(SURFACE_COLORS.values())
+    material_ids = {}
+    if "palimpsest" in world.extensions:
+        for m in world.materials:
+            colors.append(np.clip(np.round(np.array(m.base_color)*255), 0, 255))
+            material_ids[m.id] = len(colors)
     m2 = gr.map_frame_matrix()[:2, :2]
     ox, oy = gr.origin_utm
 
@@ -84,7 +91,8 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
         return r, c
 
     nodes = [n for n in world.nodes if n.semantic is not None and n.semantic.cls in ORDER]
-    nodes.sort(key=lambda n: ORDER[n.semantic.cls])
+    # Water under a bridge is not an obstacle on the deck. Paint it before any paving.
+    nodes.sort(key=lambda n: 0 if "water" in n.tags else ORDER[n.semantic.cls])
     for n in nodes:
         if n.geometry is not None and n.geometry.kind == "mesh":
             verts, faces = mesh_world_vertices(world, n, world_dir)
@@ -110,7 +118,10 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
         sem[r, c][mask] = onto[n.semantic.cls].stencil
         # Use the same painter order. A vehicle over a parking slab keeps its own color.
         tag = next((t for t in n.tags if t in color_ids), None)
-        swatch[r, c][mask] = 0 if n.semantic.cls == "vehicle" else color_ids.get(tag, 0)
+        tint = 0 if n.semantic.cls == "vehicle" else color_ids.get(tag, 0)
+        if n.semantic.cls in ("building", "tree", "bush", "vehicle") and n.material in material_ids:
+            tint = material_ids[n.material]
+        swatch[r, c][mask] = tint
         patch = dsm[r, c]
         if n.semantic.cls in ("road", "sidewalk", "curb_border", "grass", "road_marking", "crosswalk"):
             patch[mask] = height
@@ -139,8 +150,8 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
         if cls in onto:
             viz_palette[onto[cls].stencil] = col
     rgb = viz_palette[sem]
-    for tag, idx in color_ids.items():
-        rgb[swatch == idx] = SURFACE_COLORS[tag]
+    tinted = swatch != 0
+    rgb[tinted] = np.asarray(colors, dtype=np.uint8)[swatch[tinted]-1]
     ortho = np.clip(rgb.astype(np.float32) * shade[..., None], 0, 255).astype(np.uint8)
     return {"transform": tf, "crs": f"EPSG:{world.georef.epsg}", "shape": (H, W), "gsd": g,
             "semantic": sem, "dsm": dsm.astype(np.float32), "dtm": dtm.astype(np.float32),

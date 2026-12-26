@@ -64,7 +64,7 @@ const NATURAL_COLORS = {
   prop: [148, 144, 138],
 };
 
-function makeMatSet(cls, tags = []) {
+function makeMatSet(cls, tags = [], color = null) {
   const sc = onto[cls] ? onto[cls].color : [200, 200, 200];
   let nc = NATURAL_COLORS[cls] || sc;
   if (tags.includes('speed_bump')) nc = [235, 186, 26];
@@ -77,7 +77,12 @@ function makeMatSet(cls, tags = []) {
   else if (tags.includes('shrub')) nc = NATURAL_COLORS.shrub;
   else if (tags.includes('rock')) nc = NATURAL_COLORS.rock;
   else if (tags.includes('cone')) nc = NATURAL_COLORS.cone;
-  const nat = new THREE.MeshLambertMaterial({ color: new THREE.Color(nc[0] / 255, nc[1] / 255, nc[2] / 255), side: THREE.DoubleSide });
+  // Palette RGB triples are display values. Passing them as linear would wash
+  // out slate, brick, dark pine needles and the individual vehicle paints.
+  const surface = color ? new THREE.Color().setRGB(...color, THREE.SRGBColorSpace)
+                        : new THREE.Color(nc[0] / 255, nc[1] / 255, nc[2] / 255);
+  const nat = new THREE.MeshLambertMaterial({ color: surface, side: THREE.DoubleSide,
+    flatShading: !!color && (tags.includes('roof') || tags.includes('vegetation')) });
   const sem = new THREE.MeshLambertMaterial({ color: new THREE.Color(sc[0] / 255, sc[1] / 255, sc[2] / 255), side: THREE.DoubleSide });
   const neu = new THREE.MeshLambertMaterial({ color: 0x9aa0a6, side: THREE.DoubleSide });
   return { nat, sem, neu };
@@ -93,9 +98,52 @@ function place(mesh, n, mats) {
   }
   groups.world.add(mesh);
 }
+// Thousands of R4/R6 parts, but only a few dozen palettes. Mesh vertices
+// are already in world ENU; boxes retain their individual TRS via instancing.
+const batches = new Map();
+for (const n of P.nodes) {
+  const shape = n.geom.shape;
+  if (!n.color || (shape !== 'mesh' && shape !== 'box')) continue;
+  const key = [shape, n.cls, ...n.color].join(':');
+  if (!batches.has(key)) batches.set(key, []);
+  batches.get(key).push(n);
+}
+const unit = new THREE.BoxGeometry();
+for (const nodes of batches.values()) {
+  const n = nodes[0];
+  const mats = makeMatSet(n.cls, n.tags, n.color);
+  let batch;
+  if (n.geom.shape === 'box') {
+    batch = new THREE.InstancedMesh(unit, mats.nat, nodes.length);
+    const pose = new THREE.Object3D();
+    nodes.forEach(({ geom, t, q, s }, i) => {
+      pose.position.set(...t);
+      pose.quaternion.set(q[1], q[2], q[3], q[0]);
+      pose.scale.set(...geom.size).multiply(new THREE.Vector3(...s));
+      pose.updateMatrix();
+      batch.setMatrixAt(i, pose.matrix);
+    });
+  } else {
+    const positions = new Float32Array(nodes.reduce((a, v) => a + v.geom.verts.length, 0));
+    const indices = [];
+    let offset = 0;
+    for (const { geom } of nodes) {
+      positions.set(geom.verts, offset);
+      for (const index of geom.faces) indices.push(index + offset / 3);
+      offset += geom.verts.length;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    batch = new THREE.Mesh(geo, mats.nat);
+  }
+  place(batch, {t: [0, 0, 0], q: [1, 0, 0, 0], cls: n.cls}, mats);
+}
 for (const n of P.nodes) {
   const g = n.geom;
-  const mats = makeMatSet(n.cls, n.tags || []);
+  if (n.color && (g.shape === 'mesh' || g.shape === 'box')) continue;
+  const mats = makeMatSet(n.cls, n.tags || [], n.color);
   if (g.shape === 'cylinder' && n.cls === 'tree' &&
       (n.tags.includes('street_tree') || n.tags.includes('ecology'))) {
     // Fit trunk and crown inside the conservative IR collision envelope.
@@ -152,8 +200,22 @@ if (P.heightfield) {
   // Subtle elevation tinting in natural mode so hills, ridges, and basins pop clearly.
   const cols = new Float32Array(hf.data.length * 3);
   const dz = Math.max(zmax - zmin, 0.5);
+  const grass = new THREE.Color(0x9ca868), floodplain = new THREE.Color(0x529259);
+  const forest = new THREE.Color(0x365f4c), scree = new THREE.Color(0x89837b);
+  const tint = new THREE.Color();
   for (let i = 0; i < hf.data.length; i++) {
     const u = Math.max(0, Math.min(1, (hf.data[i] - zmin) / dz));
+    if (hf.moisture) {
+      // Same north-first vertex order as the DTM. Expose dry, steep ridges
+      // as scree rather than painting the entire upper third grey.
+      const moisture = hf.moisture[i];
+      const steep = 1 - geo.attributes.normal.getZ(i);
+      tint.copy(grass).lerp(floodplain, moisture)
+        .lerp(forest, THREE.MathUtils.smoothstep(u, .14, .84))
+        .lerp(scree, (1 - moisture) * THREE.MathUtils.smoothstep(steep, .065, .18))
+        .toArray(cols, i * 3);
+      continue;
+    }
     cols[i * 3 + 0] = 0.28 + 0.24 * u;
     cols[i * 3 + 1] = 0.48 + 0.14 * (1 - Math.abs(u - 0.45));
     cols[i * 3 + 2] = 0.24 + 0.08 * u;
@@ -207,8 +269,8 @@ function toggle(label, group, checked = true) {
   cb.onchange = () => group.visible = cb.checked;
   el.append(cb, label); ui.appendChild(el);
 }
-toggle('Lane boundaries (L yellow / R cyan)', groups.lanes);
-toggle('Centerline direction arrows', groups.arrows);
+toggle('Lane boundaries (L yellow / R cyan)', groups.lanes, !P.heightfield?.moisture);
+toggle('Centerline direction arrows', groups.arrows, !P.heightfield?.moisture);
 toggle('Non-road obstacle envelopes', groups.obstacles, false);
 if (P.indoor) {
   const roomMat = new THREE.LineBasicMaterial({ color: 0x66ccff });

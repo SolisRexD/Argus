@@ -111,22 +111,38 @@ def measure_meshes(world, world_dir, preview_dir, gazebo_dir) -> dict:
     pts = np.vstack([p for lane in world.road_network().lanes
                      for line in (*lane_boundaries(lane), np.asarray(lane.centerline))
                      for p in (line, resample_polyline(line, .5))])
-    x, y, road = pts.T
+    site = world.extensions.get("palimpsest")
+    if site:
+        hydro = site["hydrology"]
+        channels = np.vstack([resample_polyline(line, .5)
+                              for line in [hydro["main"], *hydro["tributaries"]]])
+        x, y, reference = np.vstack([pts, channels]).T
+    else:
+        x, y, reference = pts.T
 
     def probe(z, xmin, ymin, dx, dy):
         rows, cols = z.shape
         u, v = (x-xmin)/dx, (y-ymin)/dy
-        if not (np.isfinite(z).all() and 0 <= u.min() <= u.max() < cols-1
-                and 0 <= v.min() <= v.max() < rows-1):
+        if not (np.isfinite(z).all() and 0 <= u[:len(pts)].min() <= u[:len(pts)].max() < cols-1
+                and 0 <= v[:len(pts)].min() <= v[:len(pts)].max() < rows-1):
             raise ValueError("invalid terrain or lane outside grid")
+        # River mouths lie exactly on the last row/column. Evaluate the
+        # containing border triangles, allowing for OBJ rounding in map XY.
+        u, v = np.clip(u, 0, cols-1-1e-9), np.clip(v, 0, rows-1-1e-9)
         i, j = u.astype(int), v.astype(int)
         a, b = u-i, v-j
         triangles = ((1-np.maximum(a, b))*z[j, i] + np.minimum(a, b)*z[j+1, i+1]
                      + np.maximum(0, a-b)*z[j, i+1] + np.maximum(0, b-a)*z[j+1, i])
         bilinear = sample_heightfield(z, xmin, ymin, dx, dy, x, y)
-        margin = road - np.maximum(triangles, bilinear)
-        return dict(samples=len(pts), penetrations=int((margin <= 0).sum()),
-                    min_clearance_m=float(margin.min()), shape=[rows, cols])
+        margins = reference - np.maximum(triangles, bilinear)
+        road = margins[:len(pts)]
+        result = dict(samples=len(pts), penetrations=int((road <= 0).sum()),
+                      min_clearance_m=float(road.min()), shape=[rows, cols])
+        if site:
+            water = margins[len(pts):]
+            result.update(channel_samples=len(water), dry_samples=int((water <= 0).sum()),
+                          min_channel_depth_m=float(water.min()))
+        return result
 
     hf = next(n for n in world.nodes if n.geometry and n.geometry.kind == "heightfield")
     ir = probe(*heightfield_grid(world, hf, world_dir))
@@ -180,32 +196,60 @@ def rover_roundtrip(dataset_dir) -> float:
     return max(errors(json.loads((ds/"sim_scenario_anchors.json").read_text("utf8"))))
 
 
-def measure_relief(world, world_dir):
-    """Recover relief from serialized ribbon vertices, independent of the modifier amplitudes."""
+def measure_relief(world, world_dir, gazebo_dir=None):
+    """Recover relief from IR or map-frame physics ribbons, ignoring authored amplitudes."""
     lanes = {lane.id: np.asarray(lane.centerline) for lane in world.road_network().lanes}
+    graph = (world.extensions["palimpsest"]["graph"] if "palimpsest" in world.extensions
+             else world.extensions["hybrid_graph"])
+    if gazebo_dir is not None:
+        mesh_dir, = Path(gazebo_dir).glob("*_physics/meshes")
+        to_enu = np.linalg.inv(GeoRef(world.georef).map_frame_matrix())
+
+    def stations(points):
+        return np.r_[0., np.linalg.norm(np.diff(points[:, :2], axis=0), axis=1).cumsum()]
+
     results = {}
-    for edge in world.extensions["hybrid_graph"]["edges"]:
-        if not edge["hazards"]:
+    for edge in graph["edges"]:
+        mods = edge.get("surface_mods", [])
+        hazards = edge.get("hazards", [m["kind"] for m in mods])
+        if not hazards:
             continue
         key = edge["edge_id"]
+        if len(hazards) != 1:
+            raise ValueError(f"{key}: expected one isolated surface feature per measured ribbon")
         base = (lanes[key+"_fwd"] + lanes[key+"_bwd"][::-1]) / 2
-        verts, _ = load_obj_mesh(Path(world_dir) / world.node("road_"+key).geometry.file)
+        if gazebo_dir is None:
+            verts, _ = load_obj_mesh(Path(world_dir) / world.node("road_"+key).geometry.file)
+        else:
+            verts, _ = load_obj_mesh(mesh_dir / f"road_{key.lower()}.obj")
+            verts = verts @ to_enu.T
         # Ribbon layout: nine surface samples per station, then two rows of side skirts.
+        if len(verts) % 11 or len(verts) < 22:
+            raise ValueError(f"{key}: invalid ribbon")
         top = verts[:len(verts)//11*9].reshape(-1, 9, 3)
-        def stations(points):
-            return np.r_[0., np.linalg.norm(np.diff(points[:, :2], axis=0), axis=1).cumsum()]
+        arc = stations(top[:, 4])
+        s = stations(base)
+        if not np.allclose(top[:, 4, :2], np.column_stack([np.interp(arc, s, a) for a in base[:, :2].T]),
+                           rtol=0, atol=.001):
+            raise ValueError(f"{key}: OBJ and both lanes disagree on centreline")
         z = top[:, :, 2]
-        dz = z[:, 4] - np.interp(stations(top[:, 4]), stations(base), base[:, 2])
-        if "washboard" in edge["hazards"]:
+        dz = z[:, 4] - np.interp(arc, s, base[:, 2])
+        if "washboard" in hazards:
             # Sign changes verify multiple waves rather than a single ridge.
             wave = dz[abs(dz) > .005]
             results[key] = dict(kind="washboard", peak_to_peak_m=float(np.ptp(dz)),
                                 reversals=int(np.count_nonzero(np.diff(np.sign(wave)))))
-        if "speed_hump" in edge["hazards"]:
+        if "speed_hump" in hazards:
             results[key] = dict(kind="speed_hump", height_m=float(dz.max()))
-        if "pothole" in edge["hazards"]:
+        if "pothole" in hazards:
             # The bowl is under the right wheel at -52% half width.
             # Remove linear cross-slope and drainage crown on this half of the ribbon.
             depth = .52*z[:, 0] + .48*z[:, 4] - z[:, 2]
             results[key] = dict(kind="pothole", depth_m=float(depth.max()))
+        if mods:
+            center = mods[0]["s_frac"] * arc[-1]
+            half = mods[0]["length_m"] / 2
+            active = (arc[:-1] < center+half) & (arc[1:] > center-half)
+            results[key].update(max_step_m=float(np.diff(arc)[active].max()),
+                                road_class=edge["road_class"])
     return results

@@ -66,3 +66,10 @@
 - 三图 seed 42，0.3 m 导出 Lanelet2、GeoTIFF、occupancy、rover_display、rover_anchors。validate 零错误，QA PASS，Gazebo rover_sim 与 UE5 离线包齐全。预览台 `worlds/index.html` 共 17 图，新图置顶。生成目录按既有策略不入 Git。
 - 校园 / 小镇 / 测试场：规整道路长度占比 53.24% / 29.82% / 60.82%，建筑密度 106.25 / 122.45 / 175.00 栋/km²。核心硬化覆盖 51/51、21/21、54/54，临街偏差中位数约 0°，每图 1 个坑洞、1 段搓板，主轴 0。
 - IR / Preview / Gazebo 物理 OBJ 各自沿三图 99,512 / 62,472 / 112,398 个采样点零刺穿。Rover WGS84 最大回差 0.714 mm。仅使用本机 WSL2 Ubuntu-24.04，ROS Jazzy Lanelet2 逐图 4/4，Gazebo 8.15.0 DART + product1_rover 每图 200 步 0 错。详见 `.agent-workbench/verification/m5_causal_pcg.json`。
+
+## 2026-12-26 · Milestone 6 完成
+
+- 基线 `ea0a4c2`。按 RFC-0006 落地 `palimpsest_world`：连续河湖、汇水地貌、A* 与张量场 RK4、跨河桥、沿街细分、坡顶/退台建筑、生态林带、市政与物理路面。全量 `uv run pytest -q -o addopts= --tb=short -ra`：183 passed（146 + 37，无跳过，532.28 s）。两张 organic、三张 M5 与三张 M6 各自同参哈希及附件一致。
+- 河谷古镇 / 溪谷村落 / 山地校园，seed 42。三图 validate 零错误、QA PASS，导出 0.3 m 栅格、Lanelet2、occupancy、rover_display 与 rover_anchors，编译 Gazebo rover_sim 和 UE5 离线包。预览台 `worlds/index.html` 共 20 图，三张新图置顶。世界、数据集与构建产物不入 Git。
+- 高差 44.16 / 63.03 / 38.51 m，弯路占比 87.49% / 90.61% / 85.70%，桥 5 / 4 / 6 座，全图最小桥面净空 1.9737 m。建筑 291 / 108 / 154 栋，生态植被（含行道树）1200 / 1070 / 1200 株。物理 OBJ 实测坑洞 10 / 7 / 10 处、各 3 段搓板，主干道破损 0。
+- IR / Preview / Gazebo 每套网格逐图 146,869 / 103,961 / 130,641 次车道左中右采样，均 0 刺穿；主支流每套 2,911 / 2,500 / 2,886 个采样点均无干断。RoverControl 往返误差最大 0.6971 mm。本机 WSL2 Ubuntu-24.04 ROS Jazzy Lanelet2 逐图 4/4，Gazebo 8.15.0 + 1:1 product1_rover 每图 DART 200 步 0 错（含启动 11 / 7 / 8 s）。证据：`.agent-workbench/verification/m6_palimpsest_pcg.json`。

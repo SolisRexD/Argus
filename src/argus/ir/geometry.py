@@ -308,6 +308,41 @@ def downsample_heightfield_carve_safe(h: np.ndarray, stride: int, paved_mask: np
     return out
 
 
+def terrain_lod(world: WorldSpec, node: Node, world_dir, h: np.ndarray, stride: int) -> np.ndarray:
+    """Coarsen once for preview/physics, preserving roads and narrow watercourses."""
+    if stride <= 1:
+        return h
+    mask = paved_heightfield_mask(world, node, world_dir)
+    coarse = downsample_heightfield_carve_safe(h, stride, mask)
+    if "palimpsest" in world.extensions:
+        hydro = world.extensions["palimpsest"]["hydrology"]
+        grid = hydro["grid"]
+        _keep_channels_open(coarse, grid["origin"], stride * grid["dx"],
+                            [hydro["main"], *hydro["tributaries"]])
+    return coarse
+
+
+def _keep_channels_open(z, origin, step, channels):
+    """Prevent a diagonal between two dry banks from damming a sub-cell stream.
+
+    Lower only the incident cells by the missing headroom. Sharing the maximum
+    correction across stations avoids summing cuts, even at confluences.
+    """
+    x, y, stage = np.vstack([resample_polyline(line, .25) for line in channels]).T
+    u = np.clip((x-origin[0])/step, 0., z.shape[1]-1-1e-9)
+    v = np.clip((y-origin[1])/step, 0., z.shape[0]-1-1e-9)
+    i, j = u.astype(int), v.astype(int)
+    a, b = u-i, v-j
+    sw, se, nw, ne = z[j, i], z[j, i+1], z[j+1, i], z[j+1, i+1]
+    diagonal = sw + (ne-sw)*np.minimum(a, b) + (se-sw)*np.maximum(a-b, 0) + (nw-sw)*np.maximum(b-a, 0)
+    bilinear = (1-b)*((1-a)*sw+a*se) + b*((1-a)*nw+a*ne)
+    cut = np.maximum(diagonal, bilinear) - stage + .12
+    delta = np.zeros_like(z)
+    for dj, di in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        np.maximum.at(delta, (j+dj, i+di), cut)
+    z -= delta
+
+
 def quadratic_bezier(p0, p1, p2, step=0.5):
     p0, p1, p2 = map(lambda p: np.asarray(p, float), (p0, p1, p2))
     approx = np.linalg.norm(p1 - p0) + np.linalg.norm(p2 - p1)

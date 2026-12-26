@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from shapely.geometry import MultiPoint
+from shapely.geometry import LineString, MultiPoint, Point
 
 from .. import __version__
 from ..ir.core import (CameraIntrinsics, Environment, GeneratorInfo, Georef, HeightfieldGeom,
@@ -15,6 +15,7 @@ from ..ir.georef import PRESETS
 from ..ir.geometry import quadratic_bezier, sample_heightfield, resample_polyline, write_obj_mesh
 from ..ontology import default_ontology
 from ..utils import fingerprint, quat_from_yaw, quat_mul
+from .causal_types import BridgeSpan, HydrologyField
 from .spline_road import (RoadEdgeSpec, TopographyField, _frame_and_curvature,
                           apply_cut_and_fill_dtm, build_flat_polygon_mesh, catmull_rom_chain,
                           drape_and_smooth_z, eval_width_profile, sweep_flank_strip,
@@ -34,6 +35,7 @@ class RoadScene:
 
     def __init__(self):
         self.nodes: list[Node] = []
+        self.extra_materials: dict[str, Material] = {}
         self.attachments = {}
         self.paved_meshes = []
         self.road_meshes = []
@@ -170,10 +172,58 @@ def _refine_surface(points, widths, arc, modifiers):
             np.interp(samples, arc, widths))
 
 
+_GRADE = {"arterial": .08, "boulevard": .05, "street": .07, "narrow_lane": .095}
+
+
+def _graded_profile(xy, z, arc, normal, width, grade, spans):
+    """Bound both lane grades, including the shorter inside lane on a bend.
+
+    Replace the submerged drape with a shallow arch.  Propagate minimum
+    elevations along both approaches using the available grade budget.
+    """
+    offset = normal * width[:, None] / 2
+    runs = [np.linalg.norm(np.diff(line, axis=0), axis=1) for line in (xy, xy-offset, xy+offset)]
+    budget = np.r_[0., np.cumsum(grade * np.minimum.reduce(runs))]
+    ends = z[[0, -1]].copy()
+    for span in spans:
+        station = LineString(xy).project(Point(span.center))
+        u = (arc - station) / (span.length_m / 2)
+        deck = span.water_z + span.clearance_m + .16 * (1 - u*u)
+        z = np.maximum(z, deck)
+    # Minimal grade-limited majorant of the target profile. Clip at the
+    # cones of the two pinned junctions to preserve exact lane continuity.
+    rising = np.maximum.accumulate(z + budget) - budget
+    falling = np.maximum.accumulate((z - budget)[::-1])[::-1] + budget
+    ceiling = np.minimum(ends[0] + budget, ends[1] + budget[-1] - budget)
+    if abs(ends[1] - ends[0]) > budget[-1] + 1e-8:
+        raise ValueError("insufficient approach run for junction elevation difference")
+    return np.minimum(np.maximum(rising, falling), ceiling)
+
+
+def _bridge_rails(scene, edge, points, widths, arc, spans):
+    """Two swept parapets, measured from the finished sidewalk, not the bed."""
+    for i, span in enumerate(spans):
+        station = LineString(points[:, :2]).project(Point(span.center))
+        start = max(0, np.searchsorted(arc, station - span.length_m/2) - 1)
+        stop = min(len(arc), np.searchsorted(arc, station + span.length_m/2) + 1)
+        outer = widths[start:stop] + edge.curb_width_m + edge.sidewalk_width_m
+        for side, name in ((1, "L"), (-1, "R")):
+            verts, faces, fp = sweep_flank_strip(
+                points[start:stop], outer - .16, outer, side,
+                edge.curb_height_m + .95, skirt_m=-edge.curb_height_m)
+            scene.add_mesh_node(f"rail_{edge.edge_id}_{i}_{name}", verts, faces, "fence",
+                                "concrete", fp_pts=fp, tags=["bridge_rail"])
+            scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "height_m": .95}
+
+
 def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[RoadEdgeSpec],
-                  topo: TopographyField, cfg: dict, *, bounds=None, refine_relief=False) -> RoadScene:
+                  topo: TopographyField | HydrologyField, cfg: dict, *, bounds=None,
+                  refine_relief=False, bridges: list[BridgeSpan] | None = None) -> RoadScene:
     """Sweep a planar graph. Optional bounds=((xmin,ymin),(xmax,ymax)) fix the DTM extent."""
     scene = RoadScene()
+    spans: dict[str, list[BridgeSpan]] = {}
+    for span in bridges or ():
+        spans.setdefault(span.edge_id, []).append(span)
     scene.edge_specs = edge_specs
     ir_nodes, attachments = scene.nodes, scene.attachments
     add_box, add_mesh_node = scene.add_box, scene.add_mesh_node
@@ -187,11 +237,13 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
     node_z: dict[str, float] = {k: topo.eval_scalar(p[0], p[1]) for k, p in topo_nodes.items()}
     # Lightly relax adjacent junction elevations so every edge respects max_grade effortlessly
     max_grade = float(cfg["max_grade"])
+    grades = {e.edge_id: min(max_grade, _GRADE[e.road_class]) if bridges is not None else max_grade
+              for e in edge_specs}
     for _ in range(12):
         for e in edge_specs:
             pu, pv = np.array(topo_nodes[e.u]), np.array(topo_nodes[e.v])
             dist = float(np.linalg.norm(pv - pu))
-            lim = max_grade * 0.65 * dist
+            lim = grades[e.edge_id] * 0.65 * dist
             dz = node_z[e.v] - node_z[e.u]
             if abs(dz) > lim:
                 shift = 0.5 * (abs(dz) - lim) * (1.0 if dz > 0 else -1.0)
@@ -228,10 +280,13 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
     for e in edge_specs:
         raw_2d = catmull_rom_chain(e.control_pts, step_m=1.5)
         pts_2d = trim_polyline_ends(raw_2d, node_r[e.u], node_r[e.v])
-        z_arr = drape_and_smooth_z(pts_2d, topo, node_z[e.u], node_z[e.v], max_grade=max_grade, flat_end_m=4.0)
-        pts_3d = np.column_stack([pts_2d, z_arr])
+        grade = grades[e.edge_id]
+        z_arr = drape_and_smooth_z(pts_2d, topo, node_z[e.u], node_z[e.v], max_grade=grade, flat_end_m=4.0)
         arc, tan, nor, _ = _frame_and_curvature(pts_2d)
         w_prof = eval_width_profile(arc, e.lane_width_m, e.pinch_mods)
+        if bridges is not None:
+            z_arr = _graded_profile(pts_2d, z_arr, arc, nor, w_prof, grade, spans.get(e.edge_id, ()))
+        pts_3d = np.column_stack([pts_2d, z_arr])
         edge_geoms[e.edge_id] = (pts_3d, w_prof)
 
         # Collect mouth corners for junction apron polygons
@@ -251,6 +306,9 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
         )
         add_mesh_node(f"road_{e.edge_id}", r_verts, r_faces, "road", "asphalt", fp_pts=r_fp, friction=0.9,
                       tags=[e.road_class] if refine_relief else None)
+        if e.edge_id in spans:
+            ir_nodes[-1].tags.append("bridge")
+            _bridge_rails(scene, e, pts_3d, w_prof, arc, spans[e.edge_id])
         for hi, hz in enumerate(e_haz):
             hazard_records.append({**hz, "edge_id": e.edge_id})
             tx, ty, tz = hz["t_enu"]
@@ -380,7 +438,8 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
         for ai, e in enumerate(inc_edges[nid]):
             pts_3d, w_prof = edge_geoms[e.edge_id]
             at_start = (e.u == nid)
-            idx = 1 if at_start else len(pts_3d) - 2
+            inset = 2 if bridges is not None else 1
+            idx = inset if at_start else len(pts_3d) - 1 - inset
             p_c = pts_3d[idx]
             p_n = pts_3d[idx + 1] if at_start else pts_3d[idx - 1]
             d2 = p_n[:2] - p_c[:2]; d2 /= max(float(np.linalg.norm(d2)), 1e-9)
@@ -427,6 +486,13 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
         shoulder_m=float(cfg["shoulder_m"]), carve_m=carve_eff,
         road_meshes=road_meshes,
     )
+    if bridges is not None:
+        # A bridge carries its load to the abutments, never an embankment
+        # across the river. Preserve all original submerged samples and the
+        # surrounding interpolation stencil; blend only on the dry banks.
+        distance = topo.grid.sample("water_dist", X, Y)
+        blend = np.clip((distance - 1.5 * dx) / 4.5, 0., 1.)
+        h_final = (h_base + (h_final - h_base) * blend**2 * (3 - 2*blend)).astype(np.float32)
     attachments["attachments/terrain.f32.npy"] = h_final
     ir_nodes.append(Node(
         id="terrain",

@@ -7,12 +7,17 @@ counter-clockwise order when they describe a filled region.
 """
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from typing import Literal
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from shapely.geometry.base import BaseGeometry
 
 from ..ir.core import Vec2, Vec3
+from ..ir.geometry import sample_heightfield
+from .spline_road import RoadEdgeSpec
 
 
 class CausalModel(BaseModel):
@@ -161,3 +166,119 @@ class VignetteAnchor(CausalModel):
     keepout_m: float = Field(default=0.0, ge=0)
     tags: list[str] = []
     provenance: dict = {}
+
+
+# M6 is an optional extension, not additional defaults on serialized M5 graphs.
+@dataclass
+class BiomeGrid:
+    """Pre-construction fields, [south→north, west→east], slope as a ratio."""
+
+    origin: Vec2
+    dx: float
+    elevation: np.ndarray
+    slope: np.ndarray
+    water_dist: np.ndarray
+    moisture: np.ndarray
+    catchment: np.ndarray
+
+    layers = ("elevation", "slope", "water_dist", "moisture", "catchment")
+
+    def __post_init__(self):
+        if self.dx <= 0 or self.elevation.ndim != 2 or min(self.elevation.shape) < 2:
+            raise ValueError("invalid biome raster extent")
+        for name in self.layers:
+            a = getattr(self, name)
+            if a.shape != self.elevation.shape or not np.isfinite(a).all():
+                raise ValueError(f"invalid biome raster: {name}")
+
+    @property
+    def bounds(self) -> tuple[Vec2, Vec2]:
+        x, y = self.origin
+        rows, cols = self.elevation.shape
+        return self.origin, (x + self.dx * (cols - 1), y + self.dx * (rows - 1))
+
+    def sample(self, name: str, x, y):
+        return sample_heightfield(getattr(self, name), *self.origin, self.dx, self.dx, x, y)
+
+    def publish(self, attachments: dict) -> dict:
+        paths = {key: f"attachments/biome/{key}.npy" for key in self.layers}
+        for name, path in paths.items():
+            attachments[path] = getattr(self, name).astype(np.float32)
+        return {"origin": self.origin, "dx": self.dx, "layers": paths}
+
+
+@dataclass
+class HydrologyField:
+    """Downstream XYZ polylines with water levels, full widths, and wet footprint."""
+
+    grid: BiomeGrid
+    main: list[Vec3]
+    width_m: float
+    water: BaseGeometry
+    tributaries: list[list[Vec3]] = field(default_factory=list)
+    tributary_widths_m: list[float] = field(default_factory=list)
+    lakes: list[list[Vec2]] = field(default_factory=list)
+    floodplain_m: float = 0.0
+    wavelength_m: float = 0.0
+
+    def eval(self, x, y):
+        return self.grid.sample("elevation", x, y)
+
+    def eval_scalar(self, x, y) -> float:
+        return float(self.eval(x, y))
+
+    def publish(self, attachments: dict) -> dict:
+        return dict(grid=self.grid.publish(attachments), main=self.main, width_m=self.width_m,
+                    tributaries=self.tributaries, tributary_widths_m=self.tributary_widths_m,
+                    lakes=self.lakes, floodplain_m=self.floodplain_m, wavelength_m=self.wavelength_m,
+                    water=self.water.__geo_interface__)
+
+
+class BridgeSpan(CausalModel):
+    """Wet crossing on an edge, centre in XY, full span including abutments."""
+
+    edge_id: str
+    center: Vec2
+    length_m: float = Field(gt=0)
+    water_z: float
+    clearance_m: float = Field(default=1.9, ge=1.5)
+
+
+@dataclass
+class TensorEdge(RoadEdgeSpec):
+    is_bridge: bool = False
+    source: str = "major"
+
+
+@dataclass
+class TensorGraph:
+    nodes: dict[str, Vec2]
+    edges: list[TensorEdge]
+    core: Vec2
+    axis_yaw: float
+    gateways: list[Vec2] = field(default_factory=list)
+    bridges: list[BridgeSpan] = field(default_factory=list)
+    blocks: dict[str, list[Vec2]] = field(default_factory=dict)
+
+    def publish(self) -> dict:
+        return dict(nodes=self.nodes, edges=[asdict(e) for e in self.edges],
+                    core=self.core, axis_yaw=self.axis_yaw, gateways=self.gateways,
+                    bridges=[b.model_dump(mode="json") for b in self.bridges], blocks=self.blocks)
+
+
+class LotParcel(CausalModel):
+    """One independent principal volume, never individual roof parts or wings."""
+
+    lot_id: str
+    block_id: str
+    edge_id: str
+    polygon: list[Vec2] = Field(min_length=3)
+    fronting_yaw: float
+    frontage_m: float = Field(gt=0)
+    depth_m: float = Field(gt=0)
+    setback_m: float = Field(ge=0)
+    street_width_m: float = Field(gt=0)
+    building_id: str
+    height_m: float = Field(gt=0)
+    roof: Literal["gable", "hip", "stepped"]
+    kind: str
