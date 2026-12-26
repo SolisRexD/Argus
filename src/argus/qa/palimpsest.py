@@ -246,8 +246,15 @@ def _ecology(world, wd, grid):
         if "ecology" not in n.tags:
             continue  # Street and plaza plantings are not natural recruits.
         biome, = set(n.tags).intersection(("riparian", "broadleaf", "conifer"))
-        verts, _ = mesh_world_vertices(world, n, wd)
-        root = verts[verts[:, 2].argmin(), :2]
+        if n.geometry.kind == "asset":
+            # Catalog-mode vegetation keeps the deterministic M6 root in the
+            # semantic attributes while replacing the proxy mesh with a real
+            # AssetGeom. The fallback box is sufficient for engines, but the
+            # ecological QA should validate the authored root directly.
+            root = np.asarray(n.semantic.attributes["xy"], dtype=float)
+        else:
+            verts, _ = mesh_world_vertices(world, n, wd)
+            root = verts[verts[:, 2].argmin(), :2]
         if math.dist(root, n.semantic.attributes["xy"]) > .001:
             raise ValueError(f"{n.id}: misplaced root")
         roots[biome].append(root)

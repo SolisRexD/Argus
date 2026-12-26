@@ -16,7 +16,14 @@ EAL = unreal.EditorAssetLibrary
 EAA = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 LES = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 MEL = unreal.MaterialEditingLibrary
-MAP_PATH = "/Game/Argus/Maps/ArgusWorld"
+def _map_path() -> str:
+    """Keep M7 maps isolated while retaining the M4b fallback name."""
+    world_id = str(M.get("world_id") or "ArgusWorld")
+    safe = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in world_id)
+    return f"/Game/Argus/Maps/{safe or 'ArgusWorld'}"
+
+
+MAP_PATH = _map_path()
 
 
 def vec(a):
@@ -133,7 +140,12 @@ def import_gltf_mesh(aid: str, cache: dict):
     return meshes[0] if meshes else None
 
 
-def import_obj_mesh(actor_id: str, mesh_file: str):
+def import_obj_mesh(actor_id: str, mesh_file: str, mesh_cache=None):
+    # M7 may point many actors at one normalized OBJ. Cache by file path so UE
+    # imports the shared StaticMesh exactly once while each actor keeps its ID.
+    cache_key = str(mesh_file)
+    if mesh_cache is not None and cache_key in mesh_cache:
+        return mesh_cache[cache_key]
     source = ROOT / mesh_file
     if not source.is_file():
         unreal.log_warning(f"Argus: procedural OBJ {source} missing")
@@ -142,9 +154,14 @@ def import_obj_mesh(actor_id: str, mesh_file: str):
     if not os.environ.get("ARGUS_REIMPORT_PROCEDURAL"):
         existing = _first_asset_of(dest, unreal.StaticMesh)
         if existing is not None:
+            if mesh_cache is not None:
+                mesh_cache[cache_key] = existing
             return existing
     _import_file(source, dest, replace=True)
-    return _first_asset_of(dest, unreal.StaticMesh)
+    mesh = _first_asset_of(dest, unreal.StaticMesh)
+    if mesh_cache is not None:
+        mesh_cache[cache_key] = mesh
+    return mesh
 
 
 def import_texture(source: Path, dest_dir: str, is_normal=False, flip_green=False):
@@ -171,11 +188,16 @@ def build_pbr_materials():
         mid = mat_rec["id"]
         path = f"/Game/Argus/Materials/M_{mid}"
         if EAL.does_asset_exist(path):
-            built[mid] = EAL.load_asset(path)
-            continue
-        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            f"M_{mid}", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
-        )
+            asset = EAL.load_asset(path)
+            MEL.delete_all_material_expressions(asset)
+        else:
+            asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+                f"M_{mid}", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
+            )
+        try:
+            asset.set_editor_property("two_sided", True)
+        except Exception:
+            pass
         pbr_id = mat_rec.get("pbr_asset_id")
         channels = mat_rec.get("pbr_channels") or {}
         tex_root = ROOT / "assets" / pbr_id if pbr_id else None
@@ -191,14 +213,23 @@ def build_pbr_materials():
         if bc_path:
             tex = import_texture(bc_path, tex_dest)
             if tex:
-                node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, -180)
-                node.texture = tex
-                _connect_prop(node, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+                base_node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, -180)
+                base_node.texture = tex
+                _connect_prop(base_node, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
         else:
             c = mat_rec.get("base_color", [0.5, 0.5, 0.5])
-            node = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -380, -180)
-            node.set_editor_property("constant", unreal.LinearColor(float(c[0]), float(c[1]), float(c[2]), 1.0))
-            _connect_prop(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+            base_node = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -380, -180)
+            base_node.set_editor_property("constant", unreal.LinearColor(float(c[0]), float(c[1]), float(c[2]), 1.0))
+            _connect_prop(base_node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+        # A restrained emissive lift keeps large catalog facades readable in
+        # deep shadow while leaving the direct-sun response intact.
+        fill = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -120, -40)
+        fill.set_editor_property("r", 0.06)
+        lift = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 80, -120)
+        MEL.connect_material_expressions(base_node, "RGB" if bc_path else "", lift, "A")
+        MEL.connect_material_expressions(fill, "", lift, "B")
+        _connect_prop(lift, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
         r_path = _find_tex(channels.get("roughness"))
         if r_path:
@@ -228,6 +259,34 @@ def build_pbr_materials():
     return built
 
 
+def build_water_material():
+    """Build the M7 low-roughness water material from manifest parameters."""
+    cfg = M.get("water_material") or {}
+    path = "/Game/Argus/Materials/M_ArgusWater"
+    if EAL.does_asset_exist(path):
+        asset = EAL.load_asset(path)
+        MEL.delete_all_material_expressions(asset)
+    else:
+        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_ArgusWater", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
+        )
+    asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
+    asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    base = cfg.get("base_color", [0.05, 0.32, 0.38])
+    c = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -420, -120)
+    c.set_editor_property("constant", unreal.LinearColor(float(base[0]), float(base[1]), float(base[2]), 1.0))
+    _connect_prop(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -420, 40)
+    rough.set_editor_property("r", float(cfg.get("roughness", 0.08)))
+    _connect_prop(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    spec = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -420, 200)
+    spec.set_editor_property("r", float(cfg.get("specular", 0.85)))
+    _connect_prop(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(asset)
+    EAL.save_loaded_asset(asset)
+    return asset
+
+
 def apply_truth(actor, mesh_actor, material=None, components=None):
     mesh_actor.set_actor_label(f"Argus_{actor['id']}")
     comps = components or mesh_actor.get_components_by_class(unreal.StaticMeshComponent)
@@ -253,13 +312,13 @@ def apply_truth(actor, mesh_actor, material=None, components=None):
     ]
 
 
-def spawn_actor(rec, materials, mesh_cache):
+def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
     g = rec["geometry"]
     meshes = []
     baked = bool(rec.get("mesh_baked_world"))
     is_asset = rec["kind"] == "asset"
     if rec.get("mesh_file"):
-        m = import_obj_mesh(rec["id"], rec["mesh_file"])
+        m = import_obj_mesh(rec["id"], rec["mesh_file"], dedup_cache)
         if m:
             meshes = [m]
     elif is_asset:
@@ -308,6 +367,8 @@ def spawn_actor(rec, materials, mesh_cache):
             scale_vec = unreal.Vector(float(s[0]), float(s[1]), float(s[2]))
 
     mat = None if is_asset else materials.get(rec.get("material"))
+    if mat is None and ("water" in rec.get("tags", []) or rec.get("semantic_class") == "water"):
+        mat = materials.get("__water__")
     root_actor = None
     for idx, mesh in enumerate(meshes):
         actor = EAA.spawn_actor_from_class(unreal.StaticMeshActor, loc, orientation)
@@ -315,6 +376,12 @@ def spawn_actor(rec, materials, mesh_cache):
         if not baked:
             actor.set_actor_scale3d(scale_vec)
         apply_truth(rec, actor, material=mat)
+        if hidden:
+            try:
+                actor.set_actor_hidden_in_game(True)
+                actor.set_is_temporarily_hidden_in_editor(True)
+            except Exception:
+                pass
         if idx == 0:
             root_actor = actor
         else:
@@ -338,7 +405,9 @@ def spawn_environment():
         sky_comp.set_editor_property("real_time_capture", True)
     except Exception:
         pass
-    sky_comp.set_editor_property("intensity", 1.5)
+    # Fill direct-sun shadows with the catalog HDRI so large facades retain
+    # readable material color in photographic RGB captures.
+    sky_comp.set_editor_property("intensity", 3.0)
     if hdri_id and hdri_file:
         hits = list((ROOT / "assets" / hdri_id).rglob(hdri_file)) if (ROOT / "assets" / hdri_id).is_dir() else []
         if hits:
@@ -371,7 +440,7 @@ def spawn_environment():
             sun.light_component.set_editor_property("atmosphere_sun_light", True)
         except Exception:
             pass
-        sun.light_component.set_editor_property("intensity", 8.0)
+        sun.light_component.set_editor_property("intensity", 4.0)
         return
     cls_map = {
         "directional": unreal.DirectionalLight,
@@ -501,10 +570,34 @@ def _prepare_clean_level():
 def main():
     _prepare_clean_level()
     materials = build_pbr_materials()
+    materials["__water__"] = build_water_material()
     mesh_cache = {}
+    dedup_cache = {}
+    # Batches provide a single OBJ for static infrastructure. Actors still
+    # iterate independently, preserving stencil and instance truth.
+    batch_by_instance = {}
+    for batch in M.get("infra_batches", []):
+        mesh_file = batch.get("mesh_file") or batch.get("mesh_path") or batch.get("path")
+        if not mesh_file:
+            continue
+        for iid in batch.get("instance_ids", batch.get("source_node_ids", [])):
+            batch_by_instance[str(iid)] = mesh_file
     spawned = 0
     for rec in M["actors"]:
-        if spawn_actor(rec, materials, mesh_cache) is not None:
+        rec = dict(rec)
+        batch_mesh = batch_by_instance.get(str(rec.get("id")))
+        if batch_mesh:
+            # The representative is visible. Members remain real tagged UE
+            # actors for instance/stencil bookkeeping but are hidden so the
+            # merged world mesh is not rendered once per source node.
+            if rec.get("infra_batch_member") or not rec.get("mesh_file"):
+                rec["mesh_file"] = batch_mesh
+                rec["mesh_baked_world"] = True
+        if not rec.get("mesh_file") and batch_mesh:
+            rec["mesh_file"] = batch_by_instance[str(rec["id"])]
+            rec["mesh_baked_world"] = True
+        if spawn_actor(rec, materials, mesh_cache, dedup_cache,
+                       hidden=bool(rec.get("infra_batch_member"))) is not None:
             spawned += 1
     spawn_environment()
     build_semantic_pp_material()

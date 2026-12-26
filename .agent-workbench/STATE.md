@@ -73,3 +73,12 @@
 - 河谷古镇 / 溪谷村落 / 山地校园，seed 42。三图 validate 零错误、QA PASS，导出 0.3 m 栅格、Lanelet2、occupancy、rover_display 与 rover_anchors，编译 Gazebo rover_sim 和 UE5 离线包。预览台 `worlds/index.html` 共 20 图，三张新图置顶。世界、数据集与构建产物不入 Git。
 - 高差 44.16 / 63.03 / 38.51 m，弯路占比 87.49% / 90.61% / 85.70%，桥 5 / 4 / 6 座，全图最小桥面净空 1.9737 m。建筑 291 / 108 / 154 栋，生态植被（含行道树）1200 / 1070 / 1200 株。物理 OBJ 实测坑洞 10 / 7 / 10 处、各 3 段搓板，主干道破损 0。
 - IR / Preview / Gazebo 每套网格逐图 146,869 / 103,961 / 130,641 次车道左中右采样，均 0 刺穿；主支流每套 2,911 / 2,500 / 2,886 个采样点均无干断。RoverControl 往返误差最大 0.6971 mm。本机 WSL2 Ubuntu-24.04 ROS Jazzy Lanelet2 逐图 4/4，Gazebo 8.15.0 + 1:1 product1_rover 每图 DART 200 步 0 错（含启动 11 / 7 / 8 s）。证据：`.agent-workbench/verification/m6_palimpsest_pcg.json`。
+
+## 2026-12-26 - M7 UE5.8 palimpsest closure
+- `river_valley_town_800m_ue` catalog mode generated 5584 nodes with 1331 `AssetGeom`, 17 catalog refs, and `license_tier==cc0` policy. Proxy mode remains the default.
+- UE5 manifest `ue5_build_manifest/1.2` contains 5563 actors, 20 OBJ files, 16 normalized SHA-256 mesh entries, 4 infrastructure batches, and water material roughness 0.08/specular 0.85.
+- Local UE 5.8.3 single-process capture produced 8 frames. Episode QA passed with zero bad frames, 8/8 depth alignment gates, 20/20 oracle-visible glTF masks, and RGB means 114.60-198.58.
+- Photographic ortho is at `datasets/river_valley_town_800m_ue_ortho/ortho.tif` with EPSG:32649 and `ARGUS_ORTHO_SOURCE=ue5_photographic`.
+- Verification bundle is `.agent-workbench/verification/m7_ue58_palimpsest.json` and collage is `.agent-workbench/verification/m7_river_valley_ue58_collage.png`.
+- Second scene `palimpsest_campus_800m_ue` completed catalog generation, validate, and UE5 compile offline.
+- Full suite result is `190 passed`.

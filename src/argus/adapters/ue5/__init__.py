@@ -8,12 +8,13 @@ from pathlib import Path
 
 import numpy as np
 
-from ...ir.geometry import heightfield_grid
+from ...ir.geometry import heightfield_grid, load_obj_mesh, write_obj_mesh
 from ...ir.io import content_hash
 from ...ir.transforms import position, rotation
-from ...utils import atomic_write
+from ...utils import atomic_write, quat_from_yaw
 from ..base import Capabilities, EngineAdapter, negotiate
-from .mesh_export import export_heightfield_obj, export_prism_obj, safe_name
+from .mesh_export import (export_heightfield_obj, export_prism_obj, normalized_obj_sha256,
+                          safe_name, _merge_obj_text)
 from .strategy import _normal_flip, choose_strategy
 
 
@@ -123,6 +124,7 @@ class UE5Adapter(EngineAdapter):
             "stencil": world.ontology.by_id()[node.semantic.cls].stencil,
             "instance_id": node.semantic.instance_id,
             "material": node.material,
+            "tags": list(node.tags),
         }
         if g.kind == "heightfield":
             h, xmin, ymin, dx, dy = heightfield_grid(world, node, world_dir)
@@ -144,6 +146,165 @@ class UE5Adapter(EngineAdapter):
             rec.update(mesh_file=rel, mesh_baked_world=True,
                        mesh_stats={"vertices": int(len(verts_m)), "triangles": int(len(faces))})
         return rec
+
+    @staticmethod
+    def _is_infra(rec: dict) -> bool:
+        classes = {"road", "curb_border", "sidewalk", "crosswalk", "road_marking"}
+        return rec.get("semantic_class") in classes or "water" in set(rec.get("tags", []))
+
+    def _optimize_meshes(self, actors: list[dict], mesh_dir: Path) -> tuple[dict, list[dict]]:
+        """Deduplicate process meshes and batch static infrastructure.
+
+        Baked-world meshes retain their original actor records and instance IDs.
+        Batch metadata records the member mapping so the UE runtime can choose a
+        single static import for background infrastructure while preserving IR
+        truth for all members.
+        """
+        by_key: dict[tuple[str, str], list[dict]] = {}
+        for rec in actors:
+            if rec.get("mesh_file") and self._is_infra(rec):
+                by_key.setdefault((rec.get("semantic_class", ""), rec.get("material") or ""), []).append(rec)
+
+        infra_batches: list[dict] = []
+        consumed: set[Path] = set()
+        for (semantic, material), members in sorted(by_key.items()):
+            if len(members) < 2:
+                continue
+            paths = [mesh_dir / Path(m["mesh_file"]).name for m in members]
+            if not all(p.is_file() for p in paths):
+                continue
+            batch_id = safe_name(f"infra_{semantic}_{material or 'default'}")
+            out_path = mesh_dir / f"{batch_id}.obj"
+            stats = _merge_obj_text(paths, out_path)
+            member_ids = [m["id"] for m in members]
+            infra_batches.append({
+                "batch_id": batch_id,
+                "semantic_class": semantic,
+                "material": material,
+                "mesh_path": f"meshes/{out_path.name}",
+                "instance_ids": member_ids,
+                "source_node_ids": member_ids,
+                "mesh_stats": stats,
+            })
+            # Keep the first actor as the physical batch representative. Other
+            # records carry the mapping but do not cause duplicate geometry.
+            members[0]["mesh_file"] = f"meshes/{out_path.name}"
+            members[0]["infra_batch_id"] = batch_id
+            for member in members[1:]:
+                old = mesh_dir / Path(member["mesh_file"]).name
+                member["mesh_file"] = f"meshes/{out_path.name}"
+                member["infra_batch_id"] = batch_id
+                member["infra_batch_member"] = True
+                consumed.add(old)
+
+        for p in consumed:
+            if p.is_file():
+                p.unlink()
+
+        # M6 lot/rock/fence meshes are authored in world coordinates. Their
+        # different placements and dimensions would make every OBJ hash unique
+        # even when the underlying shape family is the same. Normalize the
+        # opt-in M7 families to a unit template and carry placement, size and
+        # heading on the Actor record. This preserves one truth Actor per node
+        # while allowing UE to import a small shared mesh pool.
+        groups: dict[tuple, list[dict]] = {}
+        for rec in actors:
+            if not rec.get("mesh_file") or rec.get("infra_batch_id"):
+                continue
+            tags = set(rec.get("tags", []))
+            if rec.get("id", "").startswith("lot_") and "roof" in tags:
+                key = ("lot", tuple(sorted(t for t in tags if t.startswith("roof_") or t in {"roof", "gable", "hip"})))
+            elif "scree" in tags:
+                key = ("scree",)
+            elif "pebble" in tags:
+                key = ("pebble",)
+            elif rec.get("semantic_class") == "fence":
+                key = ("fence", rec.get("material") or "default")
+            else:
+                continue
+            groups.setdefault(key, []).append(rec)
+
+        normalized_keep: set[Path] = set()
+        for key, members in groups.items():
+            if len(members) < 2:
+                continue
+            source_paths = [mesh_dir / Path(m["mesh_file"]).name for m in members]
+            if not all(p.is_file() for p in source_paths):
+                continue
+            cv, cf = load_obj_mesh(source_paths[0])
+            if len(cv) == 0 or len(cf) == 0:
+                continue
+            cmin, cmax = cv.min(axis=0), cv.max(axis=0)
+            cdims = np.maximum(cmax - cmin, 1e-6)
+            ccenter = np.array([(cmin[0] + cmax[0]) * .5,
+                                (cmin[1] + cmax[1]) * .5, cmin[2]])
+            unit = (cv - ccenter) / cdims
+            digest = normalized_obj_sha256(source_paths[0])[:16]
+            template = mesh_dir / f"template_{safe_name('_'.join(map(str, key)))}_{digest}.obj"
+            atomic_write(template, write_obj_mesh(unit * 100.0, cf,
+                         header="# Argus UE5 normalized shared mesh (RH Z-up cm; planar vt)"))
+            normalized_keep.add(template)
+            cfoot = members[0].get("geometry", {}).get("footprint") or []
+            cang = (np.arctan2(float(cfoot[1][1] - cfoot[0][1]),
+                               float(cfoot[1][0] - cfoot[0][0])) if len(cfoot) > 1 else 0.0)
+            for rec, path in zip(members, source_paths):
+                v, _ = load_obj_mesh(path)
+                if len(v) == 0:
+                    continue
+                vmin, vmax = v.min(axis=0), v.max(axis=0)
+                dims = np.maximum(vmax - vmin, 1e-6)
+                center = np.array([(vmin[0] + vmax[0]) * .5,
+                                   (vmin[1] + vmax[1]) * .5, vmin[2]])
+                foot = rec.get("geometry", {}).get("footprint") or []
+                ang = (np.arctan2(float(foot[1][1] - foot[0][1]),
+                                  float(foot[1][0] - foot[0][0])) if len(foot) > 1 else cang)
+                rec["position_ue_cm"] = position("ue5", center).tolist()
+                rec["rotation_ue_wxyz"] = rotation("ue5", quat_from_yaw(float(ang - cang))).tolist()
+                rec["scale_ir"] = dims.tolist()
+                rec["mesh_file"] = f"meshes/{template.name}"
+                rec["mesh_baked_world"] = False
+                rec["mesh_normalized"] = True
+            for path in source_paths:
+                if path not in normalized_keep and path.is_file():
+                    path.unlink()
+
+        # Content-address remaining process meshes. Asset glTFs are not here and
+        # therefore remain independently referenced by AssetGeom records.
+        hashes: dict[str, dict] = {}
+        seen: dict[str, Path] = {}
+        rec_info: list[tuple[dict, Path, str]] = []
+        for rec in actors:
+            rel = rec.get("mesh_file")
+            if not rel:
+                continue
+            path = mesh_dir / Path(rel).name
+            if path.is_file():
+                rec_info.append((rec, path, normalized_obj_sha256(path)))
+        # Pick one content-addressed file per digest before deleting any source,
+        # so every actor sharing a mesh receives a valid final path.
+        for rec, path, digest in rec_info:
+            if digest in seen:
+                continue
+            key = digest[:16]
+            target = path if rec.get("infra_batch_id") else mesh_dir / f"mesh_{key}.obj"
+            if target != path:
+                shutil.copyfile(path, target)
+            seen[digest] = target
+            hashes[key] = {"path": f"meshes/{target.name}", "sha256": digest,
+                           "source_node_ids": [],
+                           "vertex_count": rec.get("mesh_stats", {}).get("vertices", 0),
+                           "face_count": rec.get("mesh_stats", {}).get("triangles", 0)}
+        for rec, path, digest in rec_info:
+            target = seen[digest]
+            if path != target and path.is_file():
+                path.unlink()
+            key = digest[:16]
+            hashes[key]["source_node_ids"].append(rec["id"])
+            rec["mesh_file"] = f"meshes/{target.name}"
+            rec["mesh_dedup_key"] = key
+        node_map = {rec["id"]: rec["mesh_dedup_key"] for rec in actors if rec.get("mesh_dedup_key")}
+        return {"algorithm": "sha256-normalized-obj", "meshes": hashes,
+                "node_to_mesh_key": node_map}, infra_batches
 
     def _materials_manifest(self, world, records: dict) -> list[dict]:
         out = []
@@ -201,8 +362,11 @@ class UE5Adapter(EngineAdapter):
         records = self._records()
         actors = [self._export_actor(world, world_dir, n, mesh_dir)
                   for n in world.nodes if n.geometry is not None]
+        m7_mode = "palimpsest" in world.extensions
+        mesh_dedup, infra_batches = self._optimize_meshes(actors, mesh_dir) if m7_mode else (
+            {"algorithm": "sha256-normalized-obj", "meshes": {}, "node_to_mesh_key": {}}, [])
         manifest = {
-            "schema_version": "ue5_build_manifest/1.1",
+            "schema_version": "ue5_build_manifest/1.2" if m7_mode else "ue5_build_manifest/1.1",
             "world_id": world.meta.id,
             "world_hash": content_hash(world),
             "coordinate_contract": "positions=ir.transforms.position(ue5); rotations=ir.transforms.rotation(ue5); procedural_obj=rh_zup_cm(interchange_obj_to_ue5_lh_cm)",
@@ -211,6 +375,10 @@ class UE5Adapter(EngineAdapter):
             "environment": self._environment_manifest(world, records),
             "strategy": choose_strategy(world, {"asset_records": records}),
         }
+        if m7_mode:
+            manifest.update({"mesh_dedup": mesh_dedup, "infra_batches": infra_batches,
+                             "water_material": {"base_color": [0.05, 0.32, 0.38], "roughness": 0.08,
+                                                 "specular": 0.85, "metallic": 0.0, "uv_scale_m": 8.0}})
         atomic_write(out / "ue_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
         here = Path(__file__).parent
         shutil.copyfile(here / "build_ue_scene.py", out / "build_ue_scene.py")

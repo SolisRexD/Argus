@@ -58,8 +58,63 @@ def write_exr_r32(path: Path, depth_m: np.ndarray) -> None:
     path.write_bytes(header + struct.pack(f"<{h}Q", *offsets) + b"".join(chunks))
 
 
+def _preview_tile(arr: np.ndarray, *, palette=False, depth=False, size=(256, 192)) -> Image.Image:
+    """Make a dependency-light review tile without changing canonical outputs."""
+    if depth:
+        a = np.asarray(arr, dtype=np.float32)
+        finite = np.isfinite(a)
+        if finite.any():
+            lo, hi = np.percentile(a[finite], [2, 98])
+            v = np.clip((a - lo) / max(float(hi - lo), 1e-6), 0, 1)
+            rgb = np.stack([v, 1.0 - np.abs(v - 0.5) * 2.0, 1.0 - v], axis=-1)
+            rgb[~finite] = 0.0
+            im = Image.fromarray(np.uint8(np.clip(rgb, 0, 1) * 255), "RGB")
+        else:
+            im = Image.new("RGB", (a.shape[1], a.shape[0]), (0, 0, 0))
+    elif arr.ndim == 2:
+        a = np.asarray(arr, dtype=np.uint32)
+        if palette:
+            r = (a * 97 + 37) & 255
+            g = (a * 57 + 83) & 255
+            b = (a * 17 + 151) & 255
+            rgb = np.stack([r, g, b], axis=-1).astype(np.uint8)
+            rgb[a == 0] = 0
+            im = Image.fromarray(rgb, "RGB")
+        else:
+            im = Image.fromarray(np.uint8(np.clip(a, 0, 255)), "L").convert("RGB")
+    else:
+        im = Image.fromarray(np.asarray(arr, dtype=np.uint8)[..., :3], "RGB")
+    return im.resize(size, Image.Resampling.BILINEAR)
+
+
+def write_inspection_collage(episode_dir, frames, out_path=None) -> Path:
+    """Write a 2x4 frame review, each panel containing RGB/semantic/instance/depth."""
+    ep = Path(episode_dir)
+    out = Path(out_path) if out_path else ep / "inspection_collage.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tiles = []
+    for fr in frames[:8]:
+        rgb = np.array(Image.open(ep / fr["files"]["rgb"]))
+        sem = np.array(Image.open(ep / fr["files"]["semantic"]))
+        inst = np.array(Image.open(ep / fr["files"]["instance"]))
+        depth = read_exr_float32(ep / fr["files"]["depth"], "R")
+        panel = Image.new("RGB", (512, 384), (24, 24, 24))
+        panel.paste(_preview_tile(rgb, size=(256, 192)), (0, 0))
+        panel.paste(_preview_tile(sem, size=(256, 192)), (256, 0))
+        panel.paste(_preview_tile(inst, palette=True, size=(256, 192)), (0, 192))
+        panel.paste(_preview_tile(depth, depth=True, size=(256, 192)), (256, 192))
+        tiles.append(panel)
+    while len(tiles) < 8:
+        tiles.append(Image.new("RGB", (512, 384), (0, 0, 0)))
+    collage = Image.new("RGB", (512 * 4, 384 * 2), (0, 0, 0))
+    for i, tile in enumerate(tiles):
+        collage.paste(tile, ((i % 4) * 512, (i // 4) * 384))
+    collage.save(out)
+    return out
+
+
 def finalize_ue5_episode(raw_episode_dir, out_episode_dir=None, depth_unit_scale: float = 0.01,
-                         sky_depth_m: float = 1999.0) -> Path:
+                         sky_depth_m: float = 1999.0, collage_path=None) -> Path:
     """Convert UE5 raw_frames.json + raw/* into a validated Argus FlowEpisode."""
     src = Path(raw_episode_dir)
     dst = Path(out_episode_dir) if out_episode_dir else src
@@ -127,5 +182,7 @@ def finalize_ue5_episode(raw_episode_dir, out_episode_dir=None, depth_unit_scale
                  "\n".join(json.dumps(fr, ensure_ascii=False, allow_nan=False) for fr in frames) + "\n")
     meta = dict(doc["episode_meta"])
     meta["frame_count"] = len(frames)
+    collage = write_inspection_collage(dst, frames, collage_path)
+    meta["inspection_collage"] = str(collage)
     atomic_write(dst / "meta.json", json.dumps(meta, indent=2, ensure_ascii=False, allow_nan=False))
     return dst

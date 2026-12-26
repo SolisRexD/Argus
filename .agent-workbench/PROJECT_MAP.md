@@ -97,3 +97,12 @@ E:\Argus
 - 入口 `generators/palimpsest_world.py`，预设 `configs/generators/{river_valley_town_800m,mountain_village_750m,palimpsest_campus_800m}.yaml`。生成顺序：`pcg/hydrology.build_hydrology` → `tensor_road.build_tensor_graph` → `road_assembly.sweep_network`（含桥面、栏杆）→ `hydrology.add_water` → `parcel_architecture.build_architecture` → `ecology_streetscape.populate_ecology`。输出标准 road_network + palimpsest 扩展。
 - `ir/geometry.terrain_lod` 供离线预览及 Gazebo 共用；`preview/static/app.js` 按湿度/高程着色与实例化；`adapters/gazebo.py` 中 *_physics/meshes/batch_*.obj 与 batch_index.json 为紧凑静态包，road_*.obj 单独可测。
 - `qa/palimpsest.py` 的 measure_palimpsest / check_palimpsest 接入 run_qa；`qa/water.measure_water` 核验水面与桥面，`qa/causal.measure_meshes` 和 measure_relief 支持物理 OBJ 复核。测试见 `tests/test_{hydrology,tensor_road,parcel_architecture,ecology_streetscape,palimpsest_world,water_clearance}.py`。复现命令、产物指纹及 WSL 日志证据见 `verification/m6_palimpsest_pcg.json`。
+
+## M7 additions
+- `src/argus/pcg/palimpsest_assets.py` provides strict CC0 catalog binding and fallback-aware `AssetGeom` creation.
+- `src/argus/adapters/ue5/{__init__,mesh_export,strategy}.py` implement manifest 1.2 batching and normalized mesh deduplication.
+- `src/argus/adapters/ue5/{build_ue_scene,capture_ue_episode,finalize}.py` implement shared UE imports, water material, large-world capture, and collage finalization.
+- `configs/generators/{river_valley_town_800m_ue,palimpsest_campus_800m_ue}.yaml` are M7 catalog presets.
+- `docs/rfc/RFC-0007-ue58-palimpsest-photoreal-capture.md` records the M7 contract.
+- `tests/test_{palimpsest_catalog,ue5_large_scale,ue5_finalize_m7}.py` cover the new behavior.
+- Verification artifacts are under `.agent-workbench/verification/m7_*`.

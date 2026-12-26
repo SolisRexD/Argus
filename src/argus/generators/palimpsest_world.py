@@ -34,4 +34,14 @@ def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tup
         "theme": cfg["theme"], "hydrology": field.publish(attachments),
         "graph": graph.publish(), "lots": [lot.model_dump(mode="json") for lot in lots],
     }
+    if cfg.get("asset_mode", "proxy") == "catalog":
+        from ..pcg.palimpsest_assets import attach_catalog_to_world
+        attach_catalog_to_world(world, scene, cfg)
+        world.extensions["palimpsest"]["asset_mode"] = "catalog"
+        provenance["catalog_assets"] = {
+            "asset_mode": "catalog",
+            "asset_geom_count": int(getattr(scene, "_m7_catalog_geom_count", 0)),
+            "asset_ref_count": len(getattr(scene, "_m7_catalog_refs", {})),
+            "license_policy": "license_tier==cc0",
+        }
     return world, attachments, provenance

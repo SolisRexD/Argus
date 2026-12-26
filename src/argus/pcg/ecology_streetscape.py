@@ -478,3 +478,8 @@ def populate_ecology(scene: RoadScene, field: HydrologyField, graph: TensorGraph
     _parking(scene, space, roads, graph, lots, theme, stream.derive("parking").rng())
     _avenues(scene, space, roads, theme, stream.derive("avenues").rng())
     _woodland(scene, space, field, theme, stream.derive("ecology"))
+    # M7 is opt-in.  Keeping this hook after the deterministic M6 placement
+    # preserves proxy-mode geometry and hashes exactly.
+    if cfg.get("asset_mode", "proxy") == "catalog":
+        from .palimpsest_assets import upgrade_ecology_assets
+        upgrade_ecology_assets(scene, cfg, seed)

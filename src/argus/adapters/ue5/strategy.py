@@ -3,7 +3,8 @@ from __future__ import annotations
 from ..base import UnsupportedWorld
 
 DEFAULT_CAPS = {"custom_stencil": True, "instance_rgb24": True, "depth_exr": True,
-                "interchange": True, "directx_normal": True, "world_partition": True}
+                "interchange": True, "directx_normal": True, "world_partition": True,
+                "mesh_dedup": True, "infra_batches": True}
 
 
 def _normal_flip(record):
@@ -37,5 +38,8 @@ def choose_strategy(world, caps=None):
                       "render_target": "R32f", "units": "metres"},
             "render_targets": {"rgb": {"format": "RGBA8", "srgb": True}, "semantic": {"format": "RGBA8", "srgb": False},
                                "instance": {"format": "RGBA8", "srgb": False}, "depth": {"format": "R32f", "srgb": False}},
-            "assets": assets, "world_partition": {"enabled": c.get("world_partition", True), "warmup_required": True},
+            "assets": assets, "mesh_policy": {"dedup": bool(c.get("mesh_dedup", True)),
+                                                "infrastructure_batches": bool(c.get("infra_batches", True)),
+                                                "truth": "per_actor_instance_id"},
+            "world_partition": {"enabled": c.get("world_partition", True), "warmup_required": True},
             "capabilities": {k: v for k, v in c.items() if k != "asset_records"}}

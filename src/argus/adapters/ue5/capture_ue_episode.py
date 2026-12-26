@@ -21,7 +21,13 @@ P = json.loads((ROOT / "capture_plan.json").read_text("utf-8"))
 EAL = unreal.EditorAssetLibrary
 EAA = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 LES = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-MAP_PATH = "/Game/Argus/Maps/ArgusWorld"
+def _map_path() -> str:
+    world_id = str(M.get("world_id") or "ArgusWorld")
+    safe = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in world_id)
+    return f"/Game/Argus/Maps/{safe or 'ArgusWorld'}"
+
+
+MAP_PATH = _map_path()
 
 
 def _fov_deg(intr: dict) -> float:
@@ -60,6 +66,9 @@ def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_ex
         ("capture_every_frame", False),
         ("capture_on_movement", False),
         ("always_persist_rendering_state", True),
+        # M7 scenes span 800 m. Keep the camera from silently clipping the
+        # ridge or far river bank while remaining compatible with M4b UE APIs.
+        ("max_view_distance_override", float(M.get("capture_max_view_distance_m", 5000.0)) * 100.0),
     ):
         try:
             comp.set_editor_property(prop, val)
@@ -81,7 +90,9 @@ def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_ex
             pps.set_editor_property("auto_exposure_min_brightness", 0.5)
             pps.set_editor_property("auto_exposure_max_brightness", 1.5)
             pps.set_editor_property("override_auto_exposure_bias", True)
-            pps.set_editor_property("auto_exposure_bias", 0.5)
+            # Keep the photographic stream inside the calibrated daylight
+            # range across both bright nadir terrain and shaded street views.
+            pps.set_editor_property("auto_exposure_bias", -0.3)
             comp.set_editor_property("post_process_settings", pps)
             comp.set_editor_property("post_process_blend_weight", 1.0)
         except Exception:

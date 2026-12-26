@@ -1,0 +1,187 @@
+{
+  "schema_version": "argus_m7_verification/1.0",
+  "date": "2026-12-26",
+  "world_id": "river_valley_town_800m_ue",
+  "world_hash": "e1e8381b77d39d13d0816cfc3365a3e969cfb6d317cbf58d7c0bc9121c81ed1d",
+  "ue5": {
+    "engine": "Unreal Engine 5.8.3",
+    "executable": "E:/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
+    "project": "build/ue5_project/ArgusUE58.uproject",
+    "manifest_schema": "ue5_build_manifest/1.2",
+    "actors": 5563,
+    "obj_count": 20,
+    "mesh_dedup_unique": 16,
+    "infra_batches": 4,
+    "water_material": {
+      "base_color": [
+        0.05,
+        0.32,
+        0.38
+      ],
+      "roughness": 0.08,
+      "specular": 0.85,
+      "metallic": 0.0,
+      "uv_scale_m": 8.0
+    },
+    "bundled_asset_dirs": 17,
+    "estimated_compile_capture_seconds": 117,
+    "lighting_final": {
+      "sky_intensity": 3.0,
+      "directional_intensity": 4.0,
+      "exposure_bias": -0.3
+    }
+  },
+  "assets": {
+    "asset_geom_count": 1331,
+    "asset_ref_count": 17,
+    "license_policy": "license_tier==cc0",
+    "gpl_assets_bound": 0,
+    "pbr_material_ids": [
+      "polyhaven_asphalt_01",
+      "polyhaven_brushed_concrete_03",
+      "polyhaven_aerial_mud_1",
+      "polyhaven_brick_wall_001"
+    ],
+    "hdri_asset_id": "polyhaven_autumn_road"
+  },
+  "episode": {
+    "qa_passed": true,
+    "frames": [
+      {
+        "frame": 0,
+        "kind": "street_bridge",
+        "rgb_mean": 155.5124,
+        "rgb_min": 0,
+        "rgb_max": 241,
+        "depth_alignment": 0.995711,
+        "sem_vs_inst_parity": 0.999771,
+        "depth_nan_fraction": 0.222054,
+        "instance_ids": 6
+      },
+      {
+        "frame": 1,
+        "kind": "street_bridge",
+        "rgb_mean": 152.9377,
+        "rgb_min": 0,
+        "rgb_max": 240,
+        "depth_alignment": 0.997132,
+        "sem_vs_inst_parity": 0.999952,
+        "depth_nan_fraction": 0.19006,
+        "instance_ids": 14
+      },
+      {
+        "frame": 2,
+        "kind": "street_bridge",
+        "rgb_mean": 157.8427,
+        "rgb_min": 0,
+        "rgb_max": 241,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.999995,
+        "depth_nan_fraction": 0.291166,
+        "instance_ids": 5
+      },
+      {
+        "frame": 3,
+        "kind": "street_bridge",
+        "rgb_mean": 149.6008,
+        "rgb_min": 0,
+        "rgb_max": 245,
+        "depth_alignment": 0.992736,
+        "sem_vs_inst_parity": 0.999911,
+        "depth_nan_fraction": 0.270796,
+        "instance_ids": 13
+      },
+      {
+        "frame": 4,
+        "kind": "aerial_nadir",
+        "rgb_mean": 136.4094,
+        "rgb_min": 0,
+        "rgb_max": 231,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "depth_nan_fraction": 0.0,
+        "instance_ids": 1
+      },
+      {
+        "frame": 5,
+        "kind": "aerial_nadir",
+        "rgb_mean": 146.5912,
+        "rgb_min": 109,
+        "rgb_max": 173,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "depth_nan_fraction": 0.0,
+        "instance_ids": 1
+      },
+      {
+        "frame": 6,
+        "kind": "aerial_oblique_40deg",
+        "rgb_mean": 147.0279,
+        "rgb_min": 0,
+        "rgb_max": 243,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "depth_nan_fraction": 0.0,
+        "instance_ids": 58
+      },
+      {
+        "frame": 7,
+        "kind": "aerial_oblique_40deg",
+        "rgb_mean": 153.6394,
+        "rgb_min": 0,
+        "rgb_max": 243,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "depth_nan_fraction": 0.0,
+        "instance_ids": 32
+      }
+    ],
+    "bad_frames": 0,
+    "visibility_checks": 4,
+    "visibility_failures": 0,
+    "gltf_mask_hit_rate": 1.0,
+    "gltf_mask_hits": "20/20",
+    "median_rendered_over_claimed": 0.6278607161104993,
+    "brightness_range": [
+      136.4094,
+      157.8427
+    ]
+  },
+  "orthophoto": {
+    "path": "datasets/river_valley_town_800m_ue_ortho/ortho.tif",
+    "crs": "EPSG:32649",
+    "transform": [
+      0.05,
+      0.0,
+      292810.6651237969,
+      0.0,
+      -0.05,
+      3768200.5618782756
+    ],
+    "shape": [
+      1080,
+      1920,
+      3
+    ],
+    "source": "ue5_photographic",
+    "provenance": "datasets/river_valley_town_800m_ue_ortho/ortho_provenance.json"
+  },
+  "campus_offline": {
+    "world_hash": "0e3009dcf28a41eb1f94924bc12b2b5fd2a5993bec5931c18a23d0073200e23d",
+    "nodes": 4597,
+    "validate": "PASS",
+    "compile": "PASS",
+    "build_dir": "build/palimpsest_campus_800m_ue"
+  },
+  "tests": {
+    "pytest_total": 190,
+    "pytest_command": "uv run pytest -q -o addopts= --tb=short -ra",
+    "result": "190 passed"
+  },
+  "artifacts": {
+    "collage": ".agent-workbench/verification/m7_river_valley_ue58_collage.png",
+    "street_rgb": ".agent-workbench/verification/m7_river_valley_street_rgb.png",
+    "oblique_rgb": ".agent-workbench/verification/m7_river_valley_oblique_rgb.png",
+    "episode_qa": "datasets/river_valley_town_800m_ue_episode/episode_qa.json"
+  }
+}

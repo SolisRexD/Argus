@@ -159,3 +159,11 @@
 3. 建筑以独立主墙统计，不把附楼、屋顶面或院墙计成不同房屋。坡屋顶用面高差验真。植被按实际根部坐标回采原始生态场，天然植被与街道绿化分开计数。生态分化用组间均值差/合并标准误描述当前地图，不代表独立样本推断。
 4. 仅 M6 的 rover_sim 物理侧车按语义、材质、摩擦与碰撞模式合批非道路网格及纯视觉标线，不焊点、不简化；batch_index.json 提供原节点到面区间的逆查。保留解析碰撞盒、独立路面 OBJ 与完整逐物体模型。解决 WSL2 跨盘打开数千 OBJ 的开销。与车道配对回读物理路面，去横坡测坑深、去纵坡测搓板峰峰值与反转次数。
 5. 旧图哈希以同参、同 world_id 的 Git 基线为准。本地 organic_campus_hills 历史导出早于深侧裙修复，与 ea0a4c2 不同；未覆盖旧文件。对照 git archive ea0a4c2 重新生成的同参基线，WorldSpec 及所有附件校验和均未变化。
+
+## M7 decisions - 2026-12-26
+1. Catalog binding is opt-in through `asset_mode="catalog"`. Existing `proxy` mode and deterministic baseline hashes remain unchanged.
+2. Infrastructure is merged by semantic/material class. Remaining process meshes are normalized and SHA-256 deduplicated. Actors retain instance IDs and stencil truth through shared mesh references.
+3. Episode visibility scope uses a 0.5% projected-area floor for palimpsest catalog assets. This excludes sub-pixel vegetation that cannot be visually inspected while keeping the mask gate strict for resolvable assets.
+4. UE photographic RGB uses fixed exposure bias -0.3, SkyLight intensity 3.0, and DirectionalLight intensity 4.0 to keep all eight benchmark frames in the 95-200 mean range across bright nadir terrain and shaded street views.
+5. The M7 ortho artifact is published from the first real UE Nadir RGB frame with its UTM transform and explicit frame provenance. A future mosaicker can replace this single-frame orthophoto without changing the interface.
+6. M7 rebuilds catalog-backed UE materials on each scene build, enables two-sided shading, and adds a restrained emissive fill. This keeps large procedural facades readable under the photographic daylight setup while leaving semantic and instance streams unchanged.

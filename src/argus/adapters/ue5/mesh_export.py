@@ -8,6 +8,7 @@ centimetres (100 * p_ir) so imported StaticMeshes align 1:1 with ir.transforms.p
 from __future__ import annotations
 
 import re
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,58 @@ from ...utils import atomic_write, quat_to_matrix
 
 def safe_name(node_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9_]", "_", node_id)
+
+
+def normalized_obj_sha256(path: Path) -> str:
+    """Hash an OBJ after normalizing line endings and insignificant whitespace."""
+    data = Path(path).read_text("utf-8").splitlines()
+    normalized = "\n".join(" ".join(line.split()) for line in data if line.strip()) + "\n"
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def _merge_obj_text(paths: list[Path], out_path: Path) -> dict:
+    """Merge baked OBJ files while preserving planar UVs and normals.
+
+    This is deliberately a small OBJ parser for the exporter-owned format. Each
+    source is already RH Z-up centimetres and contains v/vt/vn plus triangular
+    faces, so offsets are sufficient and no geometry transform is introduced.
+    """
+    vertices: list[str] = []
+    texcoords: list[str] = []
+    normals: list[str] = []
+    faces: list[str] = []
+    v_off = t_off = n_off = 0
+    members = 0
+    for path in paths:
+        members += 1
+        local_v = local_t = local_n = 0
+        for raw in Path(path).read_text("utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            kind, *rest = line.split()
+            if kind == "v":
+                vertices.append("v " + " ".join(rest)); local_v += 1
+            elif kind == "vt":
+                texcoords.append("vt " + " ".join(rest)); local_t += 1
+            elif kind == "vn":
+                normals.append("vn " + " ".join(rest)); local_n += 1
+            elif kind == "f":
+                remapped = []
+                for token in rest:
+                    idx = token.split("/")
+                    vi = int(idx[0]) + v_off
+                    ti = (int(idx[1]) + t_off) if len(idx) > 1 and idx[1] else None
+                    ni = (int(idx[2]) + n_off) if len(idx) > 2 and idx[2] else None
+                    remapped.append(f"{vi}/{ti or ''}/{ni or ''}")
+                faces.append("f " + " ".join(remapped))
+        v_off += local_v
+        t_off += local_t
+        n_off += local_n
+    text = "# Argus UE5 infrastructure batch (RH Z-up cm; planar vt)\n"
+    text += "\n".join(vertices + texcoords + normals + faces) + "\n"
+    atomic_write(out_path, text)
+    return {"vertices": len(vertices), "triangles": len(faces), "members": members}
 
 
 def _write_obj(verts_cm: np.ndarray, faces: np.ndarray, normals: np.ndarray | None = None) -> str:

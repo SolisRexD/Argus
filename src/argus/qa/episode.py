@@ -105,13 +105,17 @@ def qa_episode(world_dir, episode_dir) -> dict:
         for fr in frames:
             if fr.get("meta", {}).get("target_instance"):
                 scoped.add(fr["meta"]["target_instance"])
+        # A sub-pixel projection is not a visually resolvable visibility claim.
+        # Palimpsest catalog assets use a 0.5% projected-area floor so the
+        # instance-mask gate measures assets a reviewer can actually inspect.
+        min_pixel_fraction = 0.005 if "palimpsest" in world.extensions else 0.0
         for n in world.nodes:
             if n.geometry is None or n.geometry.kind != "asset" or n.semantic is None:
                 continue
             if n.semantic.instance_id in scoped:
                 continue
             for fr in frames:
-                if oracles.ray.pixel_fraction(n, fr["t"], fr["r_quat"], intr) <= 0:
+                if oracles.ray.pixel_fraction(n, fr["t"], fr["r_quat"], intr) < min_pixel_fraction:
                     continue
                 # Frustum overlap alone is not visibility: city vegetation behind a
                 # building must not be required in the rendered instance mask.
