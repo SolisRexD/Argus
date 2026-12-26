@@ -20,10 +20,14 @@ from ...ir.geometry import heightfield_grid, node_footprint, node_z_range, sampl
 
 DSM_NODATA = -9999.0
 SEM_NODATA = 255
+# Extra cartographic swatches, independent of the ontology and its stencil budget.
+SURFACE_COLORS = {"water": (49, 125, 163), "plaza": (198, 184, 166),
+                  "parking": (79, 82, 86), "courtyard_green": (94, 142, 78),
+                  "rock": (123, 117, 110), "cone": (245, 75, 12)}
 # painter order: later burns overwrite earlier ones
 ORDER = {"sidewalk": 1, "curb_border": 2, "grass": 3, "road": 4, "road_marking": 5,
          "crosswalk": 6, "building": 7, "tree": 8, "obstacle": 9, "traffic_sign": 10,
-         "vehicle": 11, "pedestrian": 12, "prop": 7, "bench": 7, "fence": 7}
+         "lamp": 8, "flowerbed": 7, "bush": 8, "vehicle": 11, "pedestrian": 12, "prop": 7, "bench": 7, "fence": 7}
 
 
 def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: float = 2.0) -> dict:
@@ -49,13 +53,16 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
     cols = umin_x + (np.arange(W) + 0.5) * g - gr.origin_utm[0]
     rows = umax_y - (np.arange(H) + 0.5) * g - gr.origin_utm[1]
     m2inv = np.linalg.inv(gr.map_frame_matrix()[:2, :2])
-    CX, CY = np.meshgrid(cols, rows)
+    CX, CY = cols[None, :], rows[:, None]
     EX = m2inv[0, 0] * CX + m2inv[0, 1] * CY
     EY = m2inv[1, 0] * CX + m2inv[1, 1] * CY
     dtm = sample_heightfield(h, xmin, ymin, dx, dy, EX.ravel(), EY.ravel()).reshape(H, W)
+    del EX, EY
     dsm = dtm.copy()
     onto = world.ontology.by_id()
     sem = np.full((H, W), onto["grass"].stencil, dtype=np.uint8)
+    swatch = np.zeros((H, W), dtype=np.uint8)
+    color_ids = {tag: i for i, tag in enumerate(SURFACE_COLORS, 1)}
     m2 = gr.map_frame_matrix()[:2, :2]
     ox, oy = gr.origin_utm
 
@@ -70,36 +77,45 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
     xs_utm = umin_x + (np.arange(W) + 0.5) * g
     ys_utm = umax_y - (np.arange(H) + 0.5) * g
 
+    def window(left, bottom, right, top):
+        # Pixel-aligned, 1-cell halo. Avoid allocating a city-sized mask per bench or stripe.
+        c = slice(max(0, int((left-umin_x)/g)-1), max(0, int((right-umin_x)/g)+2))
+        r = slice(max(0, int((umax_y-top)/g)-1), max(0, int((umax_y-bottom)/g)+2))
+        return r, c
+
     nodes = [n for n in world.nodes if n.semantic is not None and n.semantic.cls in ORDER]
     nodes.sort(key=lambda n: ORDER[n.semantic.cls])
     for n in nodes:
         if n.geometry is not None and n.geometry.kind == "mesh":
             verts, faces = mesh_world_vertices(world, n, world_dir)
-            v_utm = verts.copy()
-            v_utm[:, :2] = to_utm(verts[:, :2])
-            z_top = rasterize_mesh_top_z(v_utm, faces, xs_utm, ys_utm)
+            verts[:, :2] = to_utm(verts[:, :2])
+            xy = verts[:, :2]
+            r, c = window(*xy.min(axis=0), *xy.max(axis=0))
+            z_top = rasterize_mesh_top_z(verts, faces, xs_utm[c], ys_utm[r])
             mask = np.isfinite(z_top)
-            if not mask.any():
-                continue
-            sem[mask] = onto[n.semantic.cls].stencil
-            if n.semantic.cls in ("road", "sidewalk", "curb_border", "grass", "road_marking", "crosswalk"):
-                dsm[mask] = z_top[mask]
-            else:
-                dsm[mask] = np.maximum(dsm[mask], z_top[mask])
-            continue
-        fp = node_footprint(world, n)
-        zr = node_z_range(world, n)
-        if fp is None or fp.is_empty or zr is None:
-            continue
-        fp_utm = shp_transform(fp, to_utm)
-        mask = rasterize([(fp_utm, 1)], out_shape=(H, W), transform=tf, fill=0, dtype=np.uint8).astype(bool)
-        if not mask.any():
-            continue
-        sem[mask] = onto[n.semantic.cls].stencil
-        if n.semantic.cls in ("road", "sidewalk", "curb_border", "grass", "road_marking", "crosswalk"):
-            dsm[mask] = zr[1]  # paved surfaces define the ground (replace, not max)
+            height = z_top[mask]
         else:
-            dsm[mask] = np.maximum(dsm[mask], zr[1])
+            fp = node_footprint(world, n)
+            zr = node_z_range(world, n)
+            if fp is None or fp.is_empty or zr is None:
+                continue
+            fp_utm = shp_transform(fp, to_utm)
+            r, c = window(*fp_utm.bounds)
+            if not sem[r, c].size:
+                continue
+            local = from_origin(umin_x + c.start*g, umax_y - r.start*g, g, g)
+            mask = rasterize([(fp_utm, 1)], out_shape=sem[r, c].shape, transform=local,
+                             fill=0, dtype=np.uint8).astype(bool)
+            height = zr[1]
+        sem[r, c][mask] = onto[n.semantic.cls].stencil
+        # Use the same painter order. A vehicle over a parking slab keeps its own color.
+        tag = next((t for t in n.tags if t in color_ids), None)
+        swatch[r, c][mask] = 0 if n.semantic.cls == "vehicle" else color_ids.get(tag, 0)
+        patch = dsm[r, c]
+        if n.semantic.cls in ("road", "sidewalk", "curb_border", "grass", "road_marking", "crosswalk"):
+            patch[mask] = height
+        else:
+            patch[mask] = np.maximum(patch[mask], height)
     # hillshade from DSM (azimuth 315, altitude 45)
     dzdy, dzdx = np.gradient(dsm, g, g)
     az, alt = np.radians(315.0), np.radians(45.0)
@@ -123,6 +139,8 @@ def build_raster_bundle(world: WorldSpec, world_dir, gsd: float = 0.1, margin: f
         if cls in onto:
             viz_palette[onto[cls].stencil] = col
     rgb = viz_palette[sem]
+    for tag, idx in color_ids.items():
+        rgb[swatch == idx] = SURFACE_COLORS[tag]
     ortho = np.clip(rgb.astype(np.float32) * shade[..., None], 0, 255).astype(np.uint8)
     return {"transform": tf, "crs": f"EPSG:{world.georef.epsg}", "shape": (H, W), "gsd": g,
             "semantic": sem, "dsm": dsm.astype(np.float32), "dtm": dtm.astype(np.float32),

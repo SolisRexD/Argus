@@ -4,6 +4,7 @@ from .terrain import attach_tasks, generate as generate_terrain
 from .indoor import generate as generate_indoor
 from .urban import generate as generate_urban
 from .organic_road import generate as generate_organic_road
+from .causal_world import generate as generate_causal_world
 
 GENERATORS = {
     "road": generate_road,
@@ -11,4 +12,5 @@ GENERATORS = {
     "indoor": generate_indoor,
     "urban": generate_urban,
     "organic_road": generate_organic_road,
+    "causal_world": generate_causal_world,
 }

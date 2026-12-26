@@ -59,3 +59,10 @@
   - `src/argus/pcg/spline_road.py` 新增通用 `voronoi_road_graph()`（六角分层抖动 + 2 轮 Lloyd 松弛 + 短边收缩成斜交十字 + `>=46°` 路口最小夹角护栏 + 无交叉样条弯道 + 三级路网分类与地块提取），按需支持任意尺度（`200 m` 至 `1 km+`）；
   - `organic_road.py` 新增 `voronoi_district` / `alpine_network` 模式、自适应 `513×513` 地形网格、地块建筑群+深埋山坡基础防悬空、`validators` `gate2.clearance` `STRtree` 空间索引加速、`preview` 大尺度高度场降采样与远裁切适配；
   - 产出两张大尺度实证地图：`organic_campus_800m`（`891×891 m` / `55` 路口 / `392` 车道 / `5.81 km` 路网 / `35.0 m` 高差 / `3292` 节点）与 `organic_alpine_valley_700m`（`856×856 m` / `36` 路口 / `246` 车道 / `4.55 km` 路网 / `49.8 m` 高差 / `2499` 节点），双图全部通过四项道路硬门禁、`argus qa`、WSL2 `lanelet2` `RoutingGraph`（4/4 连通）、WSL2 Gazebo 8.15 + 1:1 `product1_rover` 200 步 DART 冒烟（0 错，14 s / 8 s）、`RoverControl` 59 瓦片（0.0 m 误差）与 Three.js 3D 预览（WebGL 0 报错）；121 项 pytest 全绿。
+
+## 2026-12-26 · Milestone 5 完成
+
+- 基线 `1104d9a`。RFC-0005、L0–L4 通用模块、共享扫掠装配、三份 YAML 与离线预览落地。全量 `uv run pytest -q -o addopts= --tb=short -ra`：146 passed，原 121 + 新 25，无跳过。旧 organic_campus_hills 同 seed 与基线生成的 WorldSpec 哈希、OBJ 内容一致。
+- 三图 seed 42，0.3 m 导出 Lanelet2、GeoTIFF、occupancy、rover_display、rover_anchors。validate 零错误，QA PASS，Gazebo rover_sim 与 UE5 离线包齐全。预览台 `worlds/index.html` 共 17 图，新图置顶。生成目录按既有策略不入 Git。
+- 校园 / 小镇 / 测试场：规整道路长度占比 53.24% / 29.82% / 60.82%，建筑密度 106.25 / 122.45 / 175.00 栋/km²。核心硬化覆盖 51/51、21/21、54/54，临街偏差中位数约 0°，每图 1 个坑洞、1 段搓板，主轴 0。
+- IR / Preview / Gazebo 物理 OBJ 各自沿三图 99,512 / 62,472 / 112,398 个采样点零刺穿。Rover WGS84 最大回差 0.714 mm。仅使用本机 WSL2 Ubuntu-24.04，ROS Jazzy Lanelet2 逐图 4/4，Gazebo 8.15.0 DART + product1_rover 每图 200 步 0 错。详见 `.agent-workbench/verification/m5_causal_pcg.json`。

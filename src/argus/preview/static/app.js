@@ -41,6 +41,8 @@ Object.values(groups).forEach(g => root.add(g));
 const NATURAL_COLORS = {
   road: [54, 57, 64],
   sidewalk: [184, 180, 172],
+  plaza: [198, 184, 166],
+  parking: [68, 71, 75],
   curb_border: [152, 148, 140],
   road_marking: [240, 240, 236],
   crosswalk: [238, 238, 234],
@@ -49,7 +51,12 @@ const NATURAL_COLORS = {
   building: [194, 182, 166],
   tree: [48, 108, 52],
   bush: [62, 124, 58],
+  shrub: [84, 122, 50],
+  rock: [123, 117, 110],
   vegetation: [56, 118, 54],
+  lamp: [70, 78, 86],
+  bench: [137, 86, 49],
+  cone: [245, 75, 12],
   obstacle: [218, 104, 42],
   traffic_sign: [228, 190, 42],
   vehicle: [48, 102, 186],
@@ -63,6 +70,13 @@ function makeMatSet(cls, tags = []) {
   if (tags.includes('speed_bump')) nc = [235, 186, 26];
   else if (tags.includes('pothole')) nc = [26, 24, 24];
   else if (tags.includes('water') || tags.includes('pond')) nc = NATURAL_COLORS.water;
+  // L3 slabs and L4 props keep their broad semantic class; tint only natural mode.
+  else if (tags.includes('plaza')) nc = NATURAL_COLORS.plaza;
+  else if (tags.includes('parking') && cls !== 'vehicle') nc = NATURAL_COLORS.parking;
+  else if (tags.includes('courtyard_green')) nc = NATURAL_COLORS.grass;
+  else if (tags.includes('shrub')) nc = NATURAL_COLORS.shrub;
+  else if (tags.includes('rock')) nc = NATURAL_COLORS.rock;
+  else if (tags.includes('cone')) nc = NATURAL_COLORS.cone;
   const nat = new THREE.MeshLambertMaterial({ color: new THREE.Color(nc[0] / 255, nc[1] / 255, nc[2] / 255), side: THREE.DoubleSide });
   const sem = new THREE.MeshLambertMaterial({ color: new THREE.Color(sc[0] / 255, sc[1] / 255, sc[2] / 255), side: THREE.DoubleSide });
   const neu = new THREE.MeshLambertMaterial({ color: 0x9aa0a6, side: THREE.DoubleSide });
@@ -82,10 +96,29 @@ function place(mesh, n, mats) {
 for (const n of P.nodes) {
   const g = n.geom;
   const mats = makeMatSet(n.cls, n.tags || []);
-  if (g.shape === 'box') {
+  if (g.shape === 'cylinder' && n.cls === 'tree' &&
+      (n.tags.includes('street_tree') || n.tags.includes('ecology'))) {
+    // Fit trunk and crown inside the conservative IR collision envelope.
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.11, .16, g.height * .42, 7),
+      new THREE.MeshLambertMaterial({color: 0x72553e}));
+    trunk.rotation.x = Math.PI / 2;
+    trunk.position.z = -.29 * g.height;
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mats.nat);
+    crown.scale.set(g.radius, g.radius, g.height * .34);
+    crown.position.z = .16 * g.height;
+    tree.add(trunk, crown);
+    place(tree, n, mats);
+    trunk.userData.matSet = {...mats, nat: trunk.material};
+  } else if (g.shape === 'box' && n.tags.includes('rock')) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1), mats.nat);
+    rock.geometry.scale(...g.size.map(v => v / 2));
+    place(rock, n, mats);
+  } else if (g.shape === 'box') {
     place(new THREE.Mesh(new THREE.BoxGeometry(...g.size), mats.nat), n, mats);
   } else if (g.shape === 'cylinder') {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(g.radius, g.radius, g.height, 24), mats.nat);
+    const top = n.tags.includes('cone') ? g.radius * .15 : g.radius;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(top, g.radius, g.height, 16), mats.nat);
     m.rotation.x = Math.PI / 2; // three cylinder axis Y -> local Z
     const holder = new THREE.Group(); holder.add(m);
     place(holder, n, mats);
@@ -176,7 +209,7 @@ function toggle(label, group, checked = true) {
 }
 toggle('Lane boundaries (L yellow / R cyan)', groups.lanes);
 toggle('Centerline direction arrows', groups.arrows);
-toggle('Non-road obstacle envelopes', groups.obstacles);
+toggle('Non-road obstacle envelopes', groups.obstacles, false);
 if (P.indoor) {
   const roomMat = new THREE.LineBasicMaterial({ color: 0x66ccff });
   for (const r of P.indoor.rooms) {

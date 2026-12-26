@@ -17,24 +17,17 @@ import math
 import random
 
 import numpy as np
-from shapely.geometry import LineString, MultiPoint, Point, Polygon, box as sbox
+from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
-from .. import __version__
-from ..ir.core import (CameraIntrinsics, Environment, GeneratorInfo, Georef, HeightfieldGeom,
-                       Material, MeshGeom, Meta, Node, Physics, PrimitiveGeom, Semantic, Sensor,
-                       Transform, Trajectory, Waypoint, WGS84Point, WorldSpec)
-from ..ir.extensions import Junction, Lane, Lanelet2Info, Marking, RoadNetwork, RoadObject
-from ..ir.georef import PRESETS
-from ..ir.geometry import lane_polygon, resample_polyline, write_obj_mesh
-from ..ontology import default_ontology
+from ..ir.core import WorldSpec
+from ..ir.extensions import RoadObject
+from ..ir.geometry import lane_polygon
+from ..pcg.road_assembly import sweep_network
 from ..pcg.spline_road import (PinchModifier, RoadEdgeSpec, SurfaceModifier, TerrainFeature,
-                               TopographyField, _frame_and_curvature, apply_cut_and_fill_dtm,
-                               build_flat_polygon_mesh, catmull_rom_chain, drape_and_smooth_z,
-                               eval_width_profile, sweep_flank_strip, sweep_road_ribbon,
-                               trim_polyline_ends, voronoi_road_graph)
-from ..utils import derived_seed, fingerprint, quat_from_yaw, quat_mul
-from .road import _bezier
+                               TopographyField, _frame_and_curvature, build_flat_polygon_mesh,
+                               voronoi_road_graph)
+from ..utils import derived_seed
 
 DEFAULTS = dict(
     topology_mode="campus_network",
@@ -67,14 +60,6 @@ DEFAULTS = dict(
     obstacles_count=8,
     georef="nwpu_changan",
 )
-
-
-def _quat_yaw_pitch(yaw: float, pitch: float) -> tuple[float, float, float, float]:
-    q = quat_from_yaw(yaw)
-    if abs(pitch) > 1e-9:
-        qp = np.array([math.cos(pitch / 2), 0.0, math.sin(pitch / 2), 0.0])
-        q = quat_mul(q, qp)
-    return tuple(float(v) for v in q)
 
 
 def _build_topology(mode: str, scale: float, rng: random.Random, cfg: dict) -> tuple[dict[str, tuple[float, float]], list[RoadEdgeSpec], list[TerrainFeature], list[Polygon]]:
@@ -280,301 +265,12 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
         slope_xy=tuple(cfg["terrain_slope_xy"]),
     )
 
-    # 1. Compute junction elevations & junction clearance radii (proportional to max incident road width)
-    inc_edges: dict[str, list[RoadEdgeSpec]] = {k: [] for k in topo_nodes}
-    for e in edge_specs:
-        inc_edges[e.u].append(e)
-        inc_edges[e.v].append(e)
-
-    node_z: dict[str, float] = {k: topo.eval_scalar(p[0], p[1]) for k, p in topo_nodes.items()}
-    # Lightly relax adjacent junction elevations so every edge respects max_grade effortlessly
-    max_grade = float(cfg["max_grade"])
-    for _ in range(12):
-        for e in edge_specs:
-            pu, pv = np.array(topo_nodes[e.u]), np.array(topo_nodes[e.v])
-            dist = float(np.linalg.norm(pv - pu))
-            lim = max_grade * 0.65 * dist
-            dz = node_z[e.v] - node_z[e.u]
-            if abs(dz) > lim:
-                shift = 0.5 * (abs(dz) - lim) * (1.0 if dz > 0 else -1.0)
-                node_z[e.u] += shift
-                node_z[e.v] -= shift
-
-    node_r: dict[str, float] = {}
-    for nid, inc in inc_edges.items():
-        max_w = max((e.lane_width_m for e in inc), default=3.5)
-        # Wider radius for higher-degree / oblique intersections so arm mouths never collide
-        node_r[nid] = max_w * (1.95 if len(inc) >= 4 else 1.65)
-
-    # 2. Sample, trim, drape, and sweep 3D road ribbons + flanking curbs & sidewalks
-    ir_nodes: list[Node] = []
-    attachments: dict[str, object] = {}
-    paved_meshes: list[tuple[np.ndarray, np.ndarray]] = []
-    road_meshes: list[tuple[np.ndarray, np.ndarray]] = []
-    curb_ids: list[str] = []
-    sidewalk_ids: list[str] = []
-    obstacle_refs: list[RoadObject] = []
-    markings: list[Marking] = []
-    inst_id = 0
-
-    def next_inst() -> int:
-        nonlocal inst_id
-        inst_id += 1
-        return inst_id
-
-    def add_mesh_node(nid: str, verts: np.ndarray, faces: np.ndarray, cls: str, mat: str,
-                      fp_pts: list[tuple[float, float]] | None = None, friction: float = 0.85,
-                      tags: list[str] | None = None):
-        rel = f"attachments/{nid}.obj"
-        attachments[rel] = write_obj_mesh(verts, faces, header=f"# Argus organic mesh {nid}")
-        bmin = tuple(float(v) for v in verts.min(axis=0))
-        bmax = tuple(float(v) for v in verts.max(axis=0))
-        ir_nodes.append(Node(
-            id=nid,
-            transform=Transform(),
-            geometry=MeshGeom(file=rel, bounds_min=bmin, bounds_max=bmax, footprint=fp_pts),
-            semantic=Semantic(cls=cls, instance_id=next_inst()),
-            physics=Physics(friction=friction),
-            material=mat,
-            tags=list(tags or []),
-        ))
-        if cls in ("road", "sidewalk", "curb_border"):
-            paved_meshes.append((verts, faces))
-        if cls == "road":
-            road_meshes.append((verts, faces))
-        return nid
-
-    def add_box(nid: str, cx: float, cy: float, top_z: float, sx: float, sy: float, sz: float,
-                cls: str, yaw: float = 0.0, pitch: float = 0.0, mat: str | None = None,
-                friction: float = 0.8, tags: list[str] | None = None):
-        ir_nodes.append(Node(
-            id=nid,
-            transform=Transform(t=(float(cx), float(cy), float(top_z - sz / 2)), r_quat=_quat_yaw_pitch(yaw, pitch)),
-            geometry=PrimitiveGeom(shape="box", size=(float(sx), float(sy), float(sz))),
-            semantic=Semantic(cls=cls, instance_id=next_inst()),
-            physics=Physics(friction=friction),
-            material=mat,
-            tags=list(tags or []),
-        ))
-        return nid
-
-    def add_cyl(nid: str, cx: float, cy: float, base_z: float, r: float, h: float, cls: str,
-                mat: str | None = None, friction: float = 0.7):
-        ir_nodes.append(Node(
-            id=nid,
-            transform=Transform(t=(float(cx), float(cy), float(base_z + h / 2))),
-            geometry=PrimitiveGeom(shape="cylinder", radius=float(r), height=float(h)),
-            semantic=Semantic(cls=cls, instance_id=next_inst()),
-            physics=Physics(friction=friction),
-            material=mat,
-        ))
-        return nid
-
-    lanes: dict[str, Lane] = {}
-    directed_edge_lane: dict[tuple[str, str], str] = {}
-    edge_geoms: dict[str, tuple[np.ndarray, np.ndarray]] = {}  # edge_id -> (pts_3d, lane_widths)
-    junc_mouth_pts: dict[str, list[tuple[float, float]]] = {k: [] for k in topo_nodes}
-    hazard_records: list[dict] = []
-
-    for e in edge_specs:
-        raw_2d = catmull_rom_chain(e.control_pts, step_m=1.5)
-        pts_2d = trim_polyline_ends(raw_2d, node_r[e.u], node_r[e.v])
-        z_arr = drape_and_smooth_z(pts_2d, topo, node_z[e.u], node_z[e.v], max_grade=max_grade, flat_end_m=4.0)
-        pts_3d = np.column_stack([pts_2d, z_arr])
-        arc, tan, nor, _ = _frame_and_curvature(pts_2d)
-        w_prof = eval_width_profile(arc, e.lane_width_m, e.pinch_mods)
-        edge_geoms[e.edge_id] = (pts_3d, w_prof)
-
-        # Collect mouth corners for junction apron polygons
-        for end_idx, nid in ((0, e.u), (-1, e.v)):
-            cx, cy = pts_2d[end_idx]
-            nx, ny = nor[end_idx]
-            hw = float(w_prof[end_idx])
-            junc_mouth_pts[nid].append((float(cx + nx * hw), float(cy + ny * hw)))
-            junc_mouth_pts[nid].append((float(cx - nx * hw), float(cy - ny * hw)))
-
-        # Sweep 3D road ribbon mesh
-        r_verts, r_faces, r_fp, e_haz = sweep_road_ribbon(
-            pts_3d, w_prof, max_banking_deg=e.max_banking_deg, surface_mods=e.surface_mods
-        )
-        add_mesh_node(f"road_{e.edge_id}", r_verts, r_faces, "road", "asphalt", fp_pts=r_fp, friction=0.9)
-        for hi, hz in enumerate(e_haz):
-            hazard_records.append({**hz, "edge_id": e.edge_id})
-            tx, ty, tz = hz["t_enu"]
-            tag_name = "speed_bump" if hz["kind"] == "speed_bump" else ("pothole" if hz["kind"] == "pothole" else "traversability_hazard")
-            # Lightweight visual/anchor marker (zero collision; physical shape is already in road mesh!)
-            ir_nodes.append(Node(
-                id=f"hazard_{e.edge_id}_{hi}",
-                transform=Transform(t=(tx, ty, tz)),
-                geometry=None,
-                semantic=Semantic(cls="road", instance_id=next_inst()),
-                tags=[tag_name, "traversability_hazard"],
-            ))
-
-        # Sweep 3D flanking curbs & sidewalks on both sides
-        for side, stag in ((1, "L"), (-1, "R")):
-            c_verts, c_faces, c_fp = sweep_flank_strip(
-                pts_3d, w_prof, w_prof + e.curb_width_m, side, e.curb_height_m
-            )
-            curb_ids.append(add_mesh_node(f"curb_{e.edge_id}_{stag}", c_verts, c_faces, "curb_border", "concrete", fp_pts=c_fp, friction=0.85))
-            if e.sidewalk_width_m > 0.2:
-                s_verts, s_faces, s_fp = sweep_flank_strip(
-                    pts_3d, w_prof + e.curb_width_m, w_prof + e.curb_width_m + e.sidewalk_width_m, side, e.curb_height_m
-                )
-                sidewalk_ids.append(add_mesh_node(f"sidewalk_{e.edge_id}_{stag}", s_verts, s_faces, "sidewalk", "concrete", fp_pts=s_fp, friction=0.9))
-
-        # Derive 3D two-way lanes (right-hand driving: forward = -nor*w/2, backward = +nor*w/2)
-        mean_w = float(np.min(w_prof))
-        fwd_pts = [(float(pts_3d[i, 0] - nor[i, 0] * w_prof[i] * 0.5),
-                    float(pts_3d[i, 1] - nor[i, 1] * w_prof[i] * 0.5),
-                    float(pts_3d[i, 2])) for i in range(len(pts_3d))]
-        bwd_pts = [(float(pts_3d[i, 0] + nor[i, 0] * w_prof[i] * 0.5),
-                    float(pts_3d[i, 1] + nor[i, 1] * w_prof[i] * 0.5),
-                    float(pts_3d[i, 2])) for i in range(len(pts_3d) - 1, -1, -1)]
-        lid_f = f"{e.edge_id}_fwd"
-        lid_b = f"{e.edge_id}_bwd"
-        lanes[lid_f] = Lane(id=lid_f, centerline=fwd_pts, width_m=round(mean_w, 3), speed_limit_mps=e.speed_limit_mps)
-        lanes[lid_b] = Lane(id=lid_b, centerline=bwd_pts, width_m=round(mean_w, 3), speed_limit_mps=e.speed_limit_mps)
-        directed_edge_lane[(e.u, e.v)] = lid_f
-        directed_edge_lane[(e.v, e.u)] = lid_b
-
-        # Dashed centerline paint boxes draped along 3D road Z
-        total_len = float(arc[-1])
-        s_m = 4.0
-        dk = 0
-        while s_m + 2.6 < total_len - 4.0:
-            i0 = int(np.clip(np.searchsorted(arc, s_m), 0, len(pts_3d) - 2))
-            i1 = int(np.clip(np.searchsorted(arc, s_m + 2.6), i0 + 1, len(pts_3d) - 1))
-            p0, p1 = pts_3d[i0], pts_3d[i1]
-            dp = p1 - p0
-            seg_xy = float(math.hypot(dp[0], dp[1]))
-            if seg_xy > 0.5:
-                mid = 0.5 * (p0 + p1)
-                yaw = math.atan2(dp[1], dp[0])
-                pitch = -math.atan2(dp[2], seg_xy)
-                add_box(f"dash_{e.edge_id}_{dk}", mid[0], mid[1], mid[2] + 0.018, seg_xy, 0.14, 0.015,
-                        "road_marking", yaw=yaw, pitch=pitch, mat="marking")
-                dk += 1
-            s_m += 6.0
-
-    # 3. Build 3D junction aprons, C1 Bezier turn connectors, and crosswalks
-    junctions: list[Junction] = []
-    for nid, center_xy in topo_nodes.items():
-        z_j = node_z[nid]
-        mouth_pts = junc_mouth_pts[nid]
-        # Convex hull of mouth corners + slight radial pad covers all turns cleanly
-        hull = MultiPoint(mouth_pts + [center_xy]).convex_hull.buffer(0.45, join_style=2)
-        apron_poly = [tuple(map(float, p)) for p in hull.exterior.coords[:-1]]
-        j_verts, j_faces = build_flat_polygon_mesh(apron_poly, z_j, thickness=0.14)
-        add_mesh_node(f"road_junc_{nid}", j_verts, j_faces, "road", "asphalt", fp_pts=apron_poly, friction=0.9)
-
-        neighbors = []
-        for e in inc_edges[nid]:
-            other = e.v if e.u == nid else e.u
-            neighbors.append(other)
-        jkind = "cross" if len(neighbors) >= 4 else ("tee" if len(neighbors) == 3 else "straight")
-        junctions.append(Junction(id=f"J_{nid}", kind=jkind, polygon=apron_poly))
-
-        for prev in neighbors:
-            inc_lane = lanes[directed_edge_lane[(prev, nid)]]
-            p0_3 = np.array(inc_lane.centerline[-1], float)
-            p0_prev = np.array(inc_lane.centerline[-2], float)
-            hin = p0_3[:2] - p0_prev[:2]
-            hin /= max(float(np.linalg.norm(hin)), 1e-9)
-            for nxt in neighbors:
-                if nxt == prev:
-                    continue
-                out_lane = lanes[directed_edge_lane[(nid, nxt)]]
-                p2_3 = np.array(out_lane.centerline[0], float)
-                p2_nxt = np.array(out_lane.centerline[1], float)
-                hout = p2_nxt[:2] - p2_3[:2]
-                hout /= max(float(np.linalg.norm(hout)), 1e-9)
-                cross_z = float(hin[0] * hout[1] - hin[1] * hout[0])
-                dot_v = float(hin[0] * hout[0] + hin[1] * hout[1])
-                if dot_v > 0.94:
-                    pts2 = resample_polyline([p0_3[:2], p2_3[:2]], 1.0)
-                    turn = "straight"
-                else:
-                    mat = np.column_stack([hin, -hout])
-                    det = float(np.linalg.det(mat))
-                    if abs(det) > 0.08:
-                        ts = np.linalg.solve(mat, p2_3[:2] - p0_3[:2])
-                        if 0.4 < ts[0] < node_r[nid] * 2.5 and 0.4 < ts[1] < node_r[nid] * 2.5:
-                            ctrl = p0_3[:2] + ts[0] * hin
-                        else:
-                            ctrl = 0.5 * (p0_3[:2] + p2_3[:2]) + 0.25 * (hin - hout) * float(np.linalg.norm(p2_3[:2] - p0_3[:2]))
-                    else:
-                        ctrl = 0.5 * (p0_3[:2] + p2_3[:2])
-                    pts2 = _bezier(p0_3[:2], ctrl, p2_3[:2], step=0.6)
-                    turn = "left" if cross_z > 0 else "right"
-                tid = f"turn_{prev}__{nid}__{nxt}"
-                pts3 = [(float(q[0]), float(q[1]), float(z_j)) for q in pts2]
-                w_turn = round(min(inc_lane.width_m, out_lane.width_m), 3)
-                lanes[tid] = Lane(
-                    id=tid, centerline=pts3, width_m=w_turn,
-                    speed_limit_mps=min(inc_lane.speed_limit_mps, out_lane.speed_limit_mps),
-                    junction=f"J_{nid}", turn_direction=turn,
-                    predecessors=[inc_lane.id], successors=[out_lane.id],
-                )
-                inc_lane.successors.append(tid)
-                out_lane.predecessors.append(tid)
-
-        # Crosswalk near each incident arm mouth
-        for ai, e in enumerate(inc_edges[nid]):
-            pts_3d, w_prof = edge_geoms[e.edge_id]
-            at_start = (e.u == nid)
-            idx = 1 if at_start else len(pts_3d) - 2
-            p_c = pts_3d[idx]
-            p_n = pts_3d[idx + 1] if at_start else pts_3d[idx - 1]
-            d2 = p_n[:2] - p_c[:2]; d2 /= max(float(np.linalg.norm(d2)), 1e-9)
-            r2 = np.array([d2[1], -d2[0]])
-            hw = float(w_prof[idx])
-            yaw = math.atan2(d2[1], d2[0])
-            cpoly = [
-                tuple((p_c[:2] - d2 * 0.8 - r2 * (hw - 0.2)).tolist()),
-                tuple((p_c[:2] + d2 * 0.8 - r2 * (hw - 0.2)).tolist()),
-                tuple((p_c[:2] + d2 * 0.8 + r2 * (hw - 0.2)).tolist()),
-                tuple((p_c[:2] - d2 * 0.8 + r2 * (hw - 0.2)).tolist()),
-            ]
-            markings.append(Marking(kind="crosswalk", polyline=cpoly))
-            lat = -hw + 0.35
-            zk = 0
-            while lat + 0.4 < hw - 0.2:
-                q2 = p_c[:2] + r2 * (lat + 0.2)
-                add_box(f"zebra_{nid}_{ai}_{zk}", q2[0], q2[1], p_c[2] + 0.018, 1.5, 0.4, 0.015,
-                        "crosswalk", yaw=yaw, mat="marking")
-                lat += 0.85
-                zk += 1
-
-    # 4. Terrain-First Cut-and-Fill Heightfield (adaptive grid keeps ~1.4 m cell resolution at large scale)
-    all_xy = np.vstack([v[:, :2] for v, _ in paved_meshes])
-    margin = float(cfg["terrain_margin"])
-    xmin, ymin = float(all_xy[:, 0].min()) - margin, float(all_xy[:, 1].min()) - margin
-    xmax, ymax = float(all_xy[:, 0].max()) + margin, float(all_xy[:, 1].max()) + margin
-    span = max(xmax - xmin, ymax - ymin)
-    cx_w, cy_w = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
-    xmin, ymin = cx_w - span / 2, cy_w - span / 2
-    n_grid = 257 if span <= 320.0 else (385 if span <= 580.0 else 513)
-    dx = dy = span / (n_grid - 1)
-    xs = xmin + np.arange(n_grid) * dx
-    ys = ymin + np.arange(n_grid) * dy
-    X, Y = np.meshgrid(xs, ys)
-    h_base = topo.eval(X, Y)
-    carve_eff = max(float(cfg["carve_m"]), 0.24 + max(0.0, float(cfg["max_banking_deg"]) - 3.5) * 0.08)
-    h_final = apply_cut_and_fill_dtm(
-        h_base, xmin, ymin, dx, dy, paved_meshes,
-        shoulder_m=float(cfg["shoulder_m"]), carve_m=carve_eff,
-        road_meshes=road_meshes,
-    )
-    attachments["attachments/terrain.f32.npy"] = h_final
-    ir_nodes.append(Node(
-        id="terrain",
-        transform=Transform(t=(cx_w, cy_w, 0.0)),
-        geometry=HeightfieldGeom(file="attachments/terrain.f32.npy", size=(span, span), rows=n_grid, cols=n_grid),
-        semantic=Semantic(cls="grass", instance_id=next_inst()),
-        physics=Physics(friction=0.9),
-        material="grass",
-    ))
+    scene = sweep_network(topo_nodes, edge_specs, topo, cfg)
+    add_box, add_cyl, add_mesh_node = scene.add_box, scene.add_cyl, scene.add_mesh_node
+    lanes, junctions, edge_geoms = scene.lanes, scene.junctions, scene.edge_geoms
+    obstacle_refs = scene.obstacle_refs
+    xmin, ymin, span = scene.xmin, scene.ymin, scene.span
+    terrain_z = scene.terrain_z
 
     # Optional natural basin pond (sits strictly below terrain rim inside basin feature or nearest parcel)
     pond_poly = None
@@ -609,7 +305,6 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
                     break
 
     # 5. Structured roadside arc-length trees + varied hillside buildings & obstacles
-    from ..ir.geometry import sample_heightfield
     road_keepout = unary_union(
         [lane_polygon(l).buffer(0.95) for l in lanes.values()]
         + [Polygon(j.polygon).buffer(0.9) for j in junctions]
@@ -630,10 +325,6 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
 
     def record_placed(fp: Polygon):
         placed.append((fp.bounds, fp))
-
-    def terrain_z(x: float, y: float) -> float:
-        return float(sample_heightfield(h_final, xmin, ymin, dx, dy, np.array([x]), np.array([y]))[0])
-
     # 5a. Arc-length lined roadside trees (natural avenues & mountain pines)
     tree_step = float(cfg["trees_spacing_m"])
     max_trees = int(cfg.get("max_trees", 480))
@@ -754,62 +445,7 @@ def generate(config: dict, seed: int, world_id: str = "organic_road") -> tuple[W
         obstacle_refs.append(RoadObject(node_ref=oid))
         o_idx += 1
 
-    # 6. Ego preview vehicle & reference trajectory along first edge
-    first_lane = lanes[f"{edge_specs[0].edge_id}_fwd"]
-    pts_tr = np.asarray(first_lane.centerline, float)
-    d_seg = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts_tr, axis=0), axis=1))])
-    wps = []
-    for i, p in enumerate(pts_tr):
-        tvec = pts_tr[min(i + 1, len(pts_tr) - 1)] - pts_tr[max(i - 1, 0)]
-        wps.append(Waypoint(t_s=float(d_seg[i] / max(first_lane.speed_limit_mps, 1.0)),
-                            t=(float(p[0]), float(p[1]), float(p[2])),
-                            r_quat=tuple(quat_from_yaw(math.atan2(tvec[1], tvec[0]))),
-                            speed_mps=first_lane.speed_limit_mps))
-    ego_yaw = math.atan2((pts_tr[1] - pts_tr[0])[1], (pts_tr[1] - pts_tr[0])[0])
-    add_box("ego", pts_tr[0, 0], pts_tr[0, 1], pts_tr[0, 2] + 1.5, 2.92, 1.81, 1.5, "vehicle", yaw=ego_yaw, mat="vehicle")
-    sensors = [Sensor(id="cam_front", intrinsics=CameraIntrinsics(width=1920, height=1080, fx=960, fy=960,
-                      cx=960, cy=540), mount_node="ego", mount_t=(1.2, 0.0, 1.2))]
-
-    # 7. Georef, materials, and WorldSpec assembly
-    gcfg = cfg["georef"]
-    if isinstance(gcfg, str):
-        g = PRESETS[gcfg]
-        georef = Georef(origin_wgs84=WGS84Point(lat=g["lat"], lon=g["lon"], alt_m=g["alt_m"]),
-                        utm_zone=g["utm_zone"], utm_north=g["utm_north"], epsg=g["epsg"])
-    else:
-        georef = Georef.model_validate(gcfg)
-
-    materials = [
-        Material(id="asphalt", base_color=(0.21, 0.22, 0.24)),
-        Material(id="concrete", base_color=(0.68, 0.66, 0.62)),
-        Material(id="marking", base_color=(0.94, 0.94, 0.92)),
-        Material(id="grass", base_color=(0.36, 0.54, 0.30)),
-        Material(id="building", base_color=(0.72, 0.66, 0.58)),
-        Material(id="tree", base_color=(0.18, 0.42, 0.20)),
-        Material(id="obstacle", base_color=(0.82, 0.38, 0.14)),
-        Material(id="water", base_color=(0.18, 0.46, 0.64)),
-        Material(id="vehicle", base_color=(0.16, 0.36, 0.72)),
-    ]
-    rn = RoadNetwork(
-        lanes=list(lanes.values()), junctions=junctions, curbs=curb_ids,
-        sidewalks=sidewalk_ids, markings=markings, signs_lights=[],
-        obstacles=obstacle_refs, lanelet2=Lanelet2Info(projector=georef.projector),
-    )
-    world = WorldSpec(
-        meta=Meta(id=world_id, name=f"organic_{mode}_{seed}",
-                  generator=GeneratorInfo(name="argus.organic_road", version=__version__,
-                                          seed=seed, params_hash=fingerprint(cfg))),
-        georef=georef, ontology=default_ontology(), materials=materials, nodes=ir_nodes,
-        sensors=sensors, trajectories=[Trajectory(id="route_main", waypoints=wps)],
-        environment=Environment(sky=(0.55, 0.72, 0.90), ambient=0.5, sun_azimuth_deg=135.0, sun_elevation_deg=42.0),
-        extensions={"road_network": rn.model_dump(mode="json")},
-    )
-    provenance = {
-        "config": cfg,
-        "topology_mode": mode,
-        "edges": len(edge_specs),
-        "junctions": len(junctions),
-        "hazards": hazard_records,
-        "elevation_range_m": [round(float(h_final.min()), 2), round(float(h_final.max()), 2)],
-    }
+    world, attachments, provenance = scene.finish(
+        cfg, seed, world_id, generator="argus.organic_road", name=f"organic_{mode}_{seed}")
+    provenance["topology_mode"] = mode
     return world, attachments, provenance

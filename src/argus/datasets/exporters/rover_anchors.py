@@ -227,6 +227,8 @@ def export_rover_anchors(world: WorldSpec, out_dir: Path, display_doc: dict | No
         t_enu, q_enu = world.world_pose(n)
         t_map = m3 @ t_enu
         kind = "speed_bump" if "speed_bump" in tags else ("pothole" if "pothole" in tags else "hazard")
+        if "washboard" in tags:
+            kind = "washboard"
         terrain_hazards.append({
             "node_id": n.id,
             "kind": kind,

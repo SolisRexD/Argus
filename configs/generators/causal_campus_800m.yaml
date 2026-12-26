@@ -1,0 +1,26 @@
+# Broad teaching plateau, lakeside commons, taller quadrangles and wooded dormitory slopes.
+profile:
+  site_id: campus
+  extent_m: 800
+  grid_resolution_m: 5
+  core_fraction: 0.24
+  lake_fraction: 0.105
+  core_slope_max: 0.035
+terrain:
+  base_amp: 3.4
+  wavelength_m: 340
+  # Horizontal offsets and radii relative to the full site span.
+  features:
+    - {kind: basin, offset: [0.30, 0.02], radii: [0.12, 0.15], amplitude_m: -9}
+    - {kind: ridge, offset: [-0.29, 0.33], radii: [0.24, 0.12], amplitude_m: 15, yaw_deg: 28}
+    - {kind: hill, offset: [-0.15, -0.36], radii: [0.17, 0.16], amplitude_m: 11}
+network: {curve_strength: 0.95}
+grammar:
+  setback_m: 3.5
+  building_min_height_m: 8
+  building_max_height_m: 23
+  plaza_depth_m: 13
+  max_woodland_trees: 12
+vignettes: {municipal_spacing_m: 25, tree_spacing_m: 15}
+georef: nwpu_changan
+asset_mode: proxy

@@ -83,3 +83,10 @@ E:\Argus
   - `src/argus/pcg/spline_road.py`：领域无关 `TopographyField`、`voronoi_road_graph()`（Lloyd-Voronoi 任意尺度平面路网+地块提取）、Catmull-Rom 3D 贴地光滑、超高弯道扫掠、表面微地形/窄喉修饰器与填挖方 cut-and-fill DTM 融合内核；
   - `src/argus/generators/organic_road.py` + `configs/generators/organic_{campus_800m,alpine_valley_700m,campus_hills,mountain_pass}.yaml`：通用有机路网生成器（`voronoi_district` / `alpine_network` / `campus_network` / `mountain_serpentine` / `loop_with_spurs`）及紧凑/大尺度声明式预设；
   - `MeshGeom` 全栈贯通 `ir/{core,io,geometry}`、`validators`（`gate2.clearance` `STRtree` 加速）、`datasets/exporters/geotiff`、`qa`、`adapters/{gazebo,ue5}` 与 `preview`（自然默认配色 + 高度场 Y 翻转/降采样 + 谷底网格自适应），由 `tests/test_organic_road.py` 锁死。
+
+## M5 · 因果五层 PCG（2026-12-26）
+
+- `docs/rfc/RFC-0005-causal-hybrid-pcg.md`：坐标、各层契约、CLI 复现、验收口径。入口 `generators/causal_world.py`，参数在 `configs/generators/causal_*.yaml`。
+- `pcg/causal_types.py` → `site_planner.plan_site` → `hybrid_road.build_hybrid_graph(..., split_zones=True)` → `site_grammar.generate_site_grammar` → `vignettes.generate_vignettes`。输入字段与节点 ID 不依赖引擎。
+- `pcg/road_assembly.sweep_network` 在 L2 和 L3 之间执行，与 organic_road 共用 `spline_road`。返回 RoadScene（车道、网格、附件、填挖后 terrain_z）；finish 组装标准 WorldSpec。
+- `qa/causal.py`：世界实测、三网格、物理路面和坐标回读。覆盖 `tests/test_{site_planner,hybrid_road,site_grammar,vignettes,causal_world}.py`。实测证据 `verification/m5_causal_pcg.json`。

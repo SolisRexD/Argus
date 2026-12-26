@@ -132,7 +132,10 @@ def validate_world(world: WorldSpec, world_dir) -> list[Finding]:
     lane_polys = dict(zip(lane_ids, lane_poly_list))
     lane_tree = STRtree(lane_poly_list) if lane_poly_list else None
     for n in world.nodes:
-        if n.semantic is None or n.semantic.cls not in CLEARANCE_CLASSES:
+        if n.semantic is None:
+            continue
+        if (n.semantic.cls not in CLEARANCE_CLASSES and
+                not ({"municipal", "parked", "ecology", "roadwork"} & set(n.tags))):
             continue
         fp, zr = footprints[n.id], zranges[n.id]
         if fp is None or zr is None or lane_tree is None:

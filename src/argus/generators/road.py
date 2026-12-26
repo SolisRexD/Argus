@@ -21,7 +21,7 @@ from ..ir.core import (CameraIntrinsics, Georef, GeneratorInfo, HeightfieldGeom,
 from ..ir.extensions import (Junction, Lane, Lanelet2Info, Marking, RoadNetwork, RoadObject,
                              Roundabout, SignLight)
 from ..ir.georef import PRESETS
-from ..ir.geometry import resample_polyline
+from ..ir.geometry import quadratic_bezier as _bezier, resample_polyline
 from ..ontology import default_ontology
 from ..utils import derived_seed, fingerprint, quat_from_yaw
 
@@ -41,14 +41,6 @@ SLAB_T = 0.08
 
 def _circle(cx, cy, r, n=64):
     return [(cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
-
-
-def _bezier(p0, p1, p2, step=0.5):
-    p0, p1, p2 = map(lambda p: np.asarray(p, float), (p0, p1, p2))
-    approx = np.linalg.norm(p1 - p0) + np.linalg.norm(p2 - p1)
-    n = max(int(math.ceil(approx / step)), 2)
-    t = np.linspace(0, 1, n + 1)[:, None]
-    return (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t ** 2 * p2
 
 
 def _yaw_of(d):

@@ -91,6 +91,7 @@ def run_qa(world_dir, dataset_dir) -> dict:
         xs_utm_q = tf.c + (np.arange(W) + 0.5) * tf.a
         ys_utm_q = tf.f + (np.arange(H) + 0.5) * tf.e
         coverage = np.zeros((H, W), bool)
+        objects = []
         road_expected = np.full((H, W), np.nan, dtype=np.float32)
         for n in world.nodes:
             if n.geometry is None or n.geometry.kind == "heightfield" or n.semantic is None:
@@ -108,13 +109,18 @@ def run_qa(world_dir, dataset_dir) -> dict:
             fp = node_footprint(world, n)
             if fp is None or fp.is_empty:
                 continue
+            if n.semantic.cls != "road":
+                objects.append(shp_transform(fp, _to_utm))
+                continue
             rmask = _rast([(shp_transform(fp, _to_utm), 1)], out_shape=(H, W),
                           transform=tf, fill=0, dtype=np.uint8).astype(bool)
             coverage |= rmask
-            if n.semantic.cls == "road":
-                zr = node_z_range(world, n)
-                if zr is not None:
-                    road_expected[rmask] = float(zr[1])
+            zr = node_z_range(world, n)
+            if zr is not None:
+                road_expected[rmask] = float(zr[1])
+        if objects:
+            # Independent full-frame coverage pass; all non-road objects burn the same value.
+            coverage |= _rast(objects, out_shape=(H, W), transform=tf, dtype=np.uint8).astype(bool)
         m_grass = (sem[rows, cols] == grass_id) & ~coverage[rows, cols]
         err_t = float(np.max(np.abs(dsm[rows, cols][m_grass] - truth[m_grass]))) if m_grass.any() else 0.0
         add("qa.dsm.terrain", err_t < 0.15, f"DSM vs IR terrain max err {err_t:.4f} m (<0.15)")
@@ -224,6 +230,27 @@ def run_qa(world_dir, dataset_dir) -> dict:
         metrics["occupancy_bad_samples"] = bad_pts
     elif rn is not None:
         add("qa.occupancy", False, "missing occupancy grid")
+
+    if "hybrid_graph" in world.extensions:
+        from .causal import measure_causal, rover_roundtrip
+        try:
+            m = measure_causal(world)
+            metrics["causal"] = m
+            add("qa.causal.frontage", m["core_buildings"] > 0 and m["median_frontage_error_deg"] < 5,
+                f"median building-to-street deviation: {m['median_frontage_error_deg']} deg")
+            add("qa.causal.support", m["supported_core"] == m["core_buildings"] and
+                min(m["plaza"], m["parking"]) > 0, "core building footprints supported on hardscape")
+            add("qa.causal.relief", m["misplaced_rough"] == 0 and m["rough_hazards"] > 0,
+                f"{m['misplaced_rough']} misplaced physical road defects")
+            add("qa.causal.parking", .6 <= m["parking_fraction"] <= .8 and m["parking_max_yaw_deg"] <= 3,
+                f"occupied bays {m['parked']}/{m['parking_bays']}, max yaw {m['parking_max_yaw_deg']:.3f} deg")
+            if ((dataset_dir / "rover_display/display_map.json").is_file() and
+                    (dataset_dir / "sim_scenario_anchors.json").is_file()):
+                err = rover_roundtrip(dataset_dir)
+                metrics["rover_roundtrip_m"] = err
+                add("qa.rover.display", err < .001, f"max anchor WGS84 recovery error {err:.7f} m")
+        except (KeyError, ValueError) as exc:
+            add("qa.causal.contract", False, str(exc))
 
     # 5. report
     errors = [f for f in findings if f.severity == "error"]

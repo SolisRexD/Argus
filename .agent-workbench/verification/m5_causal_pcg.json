@@ -1,0 +1,569 @@
+{
+  "milestone": "M5 · causal hybrid PCG",
+  "verified_on": "2026-12-26",
+  "baseline": "1104d9a",
+  "git_tree_before_state_and_report": "1780af06879a85104c3b46593e3af9a5c671a9b7",
+  "pytest": {
+    "command": "uv run pytest -q -o addopts= --tb=short -ra",
+    "baseline": 121,
+    "added": 25,
+    "passed": 146,
+    "failed": 0,
+    "skipped": 0,
+    "duration_s": 197.34
+  },
+  "scope": {
+    "local": "Windows / WSL2 Ubuntu-24.04",
+    "gazebo": "8.15.0",
+    "ros_jazzy_lanelet2": "1.2.3-1noble.20261105.161621",
+    "asset_mode": "proxy",
+    "ue5": "offline compile only",
+    "formats": [
+      "lanelet2",
+      "geotiff",
+      "occupancy",
+      "rover_display",
+      "rover_anchors"
+    ],
+    "gsd_m": 0.3,
+    "preview_index": "worlds/index.html",
+    "preview_worlds": 17
+  },
+  "procedure": {
+    "wsl": "wsl -d Ubuntu-24.04 -- bash .agent-workbench/tools/verify_rover_sim_wsl.sh causal_campus_800m causal_hilltown_700m causal_proving_ground_600m",
+    "stdout": [
+      "Gazebo 8.15.0 / ros-jazzy-lanelet2\t1.2.3-1noble.20261105.161621",
+      "=== 1. WSL2 Lanelet2 RoutingGraph Verification ===",
+      "LANELET2_OK causal_campus_800m             lanes=258 following_edges=360 areas=78 patrol_routed=4/4",
+      "LANELET2_OK causal_hilltown_700m           lanes=124 following_edges=168 areas=40 patrol_routed=4/4",
+      "LANELET2_OK causal_proving_ground_600m     lanes=324 following_edges=456 areas=96 patrol_routed=4/4",
+      "=== 2. WSL2 Gazebo Harmonic 8.15 DART Physics Smoke (1:1 product1_rover) ===",
+      "GZ_PASS causal_campus_800m (0 errors, 200 DART steps with 1:1 product1_rover in 10s)",
+      "GZ_PASS causal_hilltown_700m (0 errors, 200 DART steps with 1:1 product1_rover in 5s)",
+      "GZ_PASS causal_proving_ground_600m (0 errors, 200 DART steps with 1:1 product1_rover in 11s)"
+    ],
+    "mesh_probe": "qa.causal.measure_meshes: original vertices + <=0.5 m L/C/R arc sampling; max of bilinear and SW-NE triangle Z, compared to lane Z. Preview HTML north row reversed. Actual Gazebo physics terrain.obj transformed to ENU, faces verified.",
+    "ordering": "Ordered proportion = boulevard + core_street sampled arc length / graph length. Buildings = primary masses per site area (km²); yaw from quaternion vs actual frontage modulo 180°. Support checks oriented XY coverage and grade. Defects cross-checked against carrier road, physical OBJ profiles in relief_obj.",
+    "rover": "Worst planar distance between published WGS84 and recovered lon/lat via RoverControl display origin and metres_per_degree over all serialized anchors.",
+    "color_update": "Lanelet2, scenario anchors, semantic_ortho and DSM SHA256 unchanged on all three sites after orthophoto palette update."
+  },
+  "worlds": {
+    "causal_campus_800m": {
+      "seed": 42,
+      "config": "configs/generators/causal_campus_800m.yaml",
+      "world_hash": "60d772f3c56b50d1ebfe9574fb9ead29936a2c75ff65853649ef39d5adb5bbd3",
+      "nodes": 2618,
+      "lanes": 258,
+      "junctions": 24,
+      "elevation_range_m": [
+        -11.43,
+        16.39
+      ],
+      "extent_m": 800,
+      "axis_origin": [
+        -117.5,
+        22.5
+      ],
+      "axis_yaw_rad": -0.044856103038753085,
+      "ue5_offline_actors": 2614,
+      "tiles": 44,
+      "validate_errors": 0,
+      "qa_passed": true,
+      "gates": [
+        "max terrain slope 0.441",
+        "DTM carve check done (worst intrusion 0.000 m)",
+        "clearance checked for 258 lanes",
+        "centerline elevation sampled at 1 m on all lanes",
+        "lane graph ok (258 lanes, 1 component(s))",
+        "georef round trip max error 2.60e-08 m",
+        "centerline samples on free pixels: 11832/11832"
+      ],
+      "qa": {
+        "dsm_terrain_max_err_m": 0.00010169174117180546,
+        "dsm_road_max_abs_m": 0,
+        "raster_shape": [
+          2739,
+          2739
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.0008413699854360798,
+        "lanelet_georef_max_err_m": 0.00005527141764716248,
+        "occupancy_bad_samples": 0,
+        "causal": {
+          "connected": true,
+          "planar": true,
+          "min_edge_m": 78.38367176906168,
+          "min_junction_angle_deg": 44.999999999999964,
+          "degree_min": 3,
+          "zone_fractions": {
+            "core_ordered": 0.24,
+            "waterfront": 0.105,
+            "terraced_slope": 0.495,
+            "wild_ridge": 0.16
+          },
+          "road_m_by_class": {
+            "core_street": 2508.277496609975,
+            "boulevard": 313.5346870762466,
+            "arterial": 1992.0924787858535,
+            "narrow_alley": 243.17834876599915,
+            "terraced_lane": 243.1533398767842
+          },
+          "road_m": 5300.236351114859,
+          "ordered_length_fraction": 0.5323936512930556,
+          "buildings": 68,
+          "buildings_per_km2": 106.25,
+          "core_buildings": 51,
+          "supported_core": 51,
+          "median_frontage_error_deg": 0,
+          "max_frontage_error_deg": 3.1805546814635168e-15,
+          "plaza": 17,
+          "parking": 14,
+          "water": 1,
+          "promenade": 1,
+          "municipal": 538,
+          "parking_bays": 332,
+          "parked": 210,
+          "parking_max_yaw_deg": 2.987696453483936,
+          "parking_fraction": 0.6325301204819277,
+          "rough_hazards": 2,
+          "rough_by_kind": {
+            "pothole": 1,
+            "washboard": 1
+          },
+          "misplaced_rough": 0,
+          "boulevard_rough": 0,
+          "roadwork_clusters": 4,
+          "ecology_clusters": 49
+        },
+        "rover_roundtrip_m": 0.0007136943843621184
+      },
+      "relief_obj": {
+        "hy_006": {
+          "kind": "speed_hump",
+          "height_m": 0.07952530560121573
+        },
+        "hy_008": {
+          "kind": "speed_hump",
+          "height_m": 0.07952252667801335
+        },
+        "hy_035": {
+          "kind": "pothole",
+          "depth_m": 0.1099964000000001
+        },
+        "hy_038": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06251579922355299,
+          "reversals": 8
+        }
+      },
+      "grammar_counts": {
+        "courtyard_quad": 16,
+        "plaza_landmark": 1,
+        "park_woodland": 7,
+        "terraced_cluster": 8
+      },
+      "sha256": {
+        "configs/generators/causal_campus_800m.yaml": "65f6ffa6065ff50345a1d9bfaaa84b89e878e51ceea88cf1d2b076238f9d9060",
+        "worlds/causal_campus_800m/manifest.json": "781aa5909d8ce6b2651e16929161c401da5bb89890e61aab8f7c4f1dc2fdae95",
+        "worlds/causal_campus_800m/preview/index.html": "346b4e3188bafc41c20148ffd551514bc298e73c9010af1ba395bdc21d87fd4c",
+        "datasets/causal_campus_800m/lanelet2_map.osm": "a2c8e0c32b20e9447bbbcb1f55de75ca763ba41cc7418e379cde2b68bfeab71b",
+        "datasets/causal_campus_800m/sim_scenario_anchors.json": "3e07e122e35f469f58ce6094cbcc3aefe6ca0c3e665af88354f7051e4a588046",
+        "datasets/causal_campus_800m/qa_report.json": "90733d2555195fdd3d1ea371e1e2337d341f7779356e23e4e5ed7b66c50f49d6",
+        "build/causal_campus_800m/gazebo/causal_campus_800m_product1_kinematic.sdf": "13b55d939b95cee5e4b3d025e7bc1f70987cfb0e3f80dc274723cc0d2db4f6ed",
+        "build/causal_campus_800m/gazebo/causal_campus_800m_physics/meshes/terrain.obj": "f1765ada7ea46515fd79e2c41c5e66ea165393463e20908a22b91c831e30aa83"
+      },
+      "meshes": {
+        "ir": {
+          "samples": 99512,
+          "penetrations": 0,
+          "min_clearance_m": 0.12008456474629736,
+          "shape": [
+            513,
+            513
+          ]
+        },
+        "preview": {
+          "samples": 99512,
+          "penetrations": 0,
+          "min_clearance_m": 0.24958557901964262,
+          "shape": [
+            257,
+            257
+          ]
+        },
+        "gazebo": {
+          "samples": 99512,
+          "penetrations": 0,
+          "min_clearance_m": 0.24998515126876297,
+          "shape": [
+            129,
+            129
+          ]
+        }
+      },
+      "wsl": {
+        "routing": {
+          "lanes": 258,
+          "following_edges": 360,
+          "areas": 78,
+          "patrol_routed": "4/4"
+        },
+        "gazebo": {
+          "dart_iterations": 200,
+          "errors": 0,
+          "duration_s": 10,
+          "engine": "gz::physics::dartsim::Plugin",
+          "robot": "product1_rover",
+          "ackermann_topic": "/product1/cmd_vel",
+          "server_console_log": "~/.gz/sim/log/2026-12-26T14:28:25.712960110/server_console.log",
+          "log_sha256": "9c448655dfc1df94000a2461efad0ac8d29c3f4092c82dc7e9f7f3f1fbfdf322"
+        }
+      }
+    },
+    "causal_hilltown_700m": {
+      "seed": 42,
+      "config": "configs/generators/causal_hilltown_700m.yaml",
+      "world_hash": "3bb80cc9a448e9793ebe64f53a83e9289eeeb6c30440b3b3b83dc214ba338645",
+      "nodes": 1402,
+      "lanes": 124,
+      "junctions": 13,
+      "elevation_range_m": [
+        -12.98,
+        18.74
+      ],
+      "extent_m": 700,
+      "axis_origin": [
+        17.5,
+        -122.5
+      ],
+      "axis_yaw_rad": 3.093421399505411,
+      "ue5_offline_actors": 1398,
+      "tiles": 44,
+      "validate_errors": 0,
+      "qa_passed": true,
+      "gates": [
+        "max terrain slope 0.597",
+        "DTM carve check done (worst intrusion 0.000 m)",
+        "clearance checked for 124 lanes",
+        "centerline elevation sampled at 1 m on all lanes",
+        "lane graph ok (124 lanes, 1 component(s))",
+        "georef round trip max error 2.60e-08 m",
+        "centerline samples on free pixels: 7452/7452"
+      ],
+      "qa": {
+        "dsm_terrain_max_err_m": 0.00012198842885613459,
+        "dsm_road_max_abs_m": 0,
+        "raster_shape": [
+          2399,
+          2399
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.0006505345197844955,
+        "lanelet_georef_max_err_m": 0.000055374163366650464,
+        "occupancy_bad_samples": 0,
+        "causal": {
+          "connected": true,
+          "planar": true,
+          "min_edge_m": 86.30179604156567,
+          "min_junction_angle_deg": 44.999999999999964,
+          "degree_min": 3,
+          "zone_fractions": {
+            "core_ordered": 0.095,
+            "waterfront": 0.075,
+            "terraced_slope": 0.67,
+            "wild_ridge": 0.16
+          },
+          "road_m_by_class": {
+            "core_street": 863.0179604156573,
+            "boulevard": 172.6035920831314,
+            "arterial": 1736.223012570732,
+            "narrow_alley": 350.5518598565015,
+            "terraced_lane": 350.04712316742905
+          },
+          "road_m": 3472.443548093451,
+          "ordered_length_fraction": 0.29823999675024176,
+          "buildings": 60,
+          "buildings_per_km2": 122.44897959183673,
+          "core_buildings": 21,
+          "supported_core": 21,
+          "median_frontage_error_deg": 0,
+          "max_frontage_error_deg": 3.975693351829396e-16,
+          "plaza": 7,
+          "parking": 6,
+          "water": 4,
+          "promenade": 4,
+          "municipal": 188,
+          "parking_bays": 88,
+          "parked": 55,
+          "parking_max_yaw_deg": 2.885273701725814,
+          "parking_fraction": 0.625,
+          "rough_hazards": 2,
+          "rough_by_kind": {
+            "pothole": 1,
+            "washboard": 1
+          },
+          "misplaced_rough": 0,
+          "boulevard_rough": 0,
+          "roadwork_clusters": 4,
+          "ecology_clusters": 27
+        },
+        "rover_roundtrip_m": 0.0006710641567438099
+      },
+      "relief_obj": {
+        "hy_002": {
+          "kind": "speed_hump",
+          "height_m": 0.07999526206053531
+        },
+        "hy_003": {
+          "kind": "speed_hump",
+          "height_m": 0.07999509781208292
+        },
+        "hy_016": {
+          "kind": "pothole",
+          "depth_m": 0.10984119999999997
+        },
+        "hy_019": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06119732869101213,
+          "reversals": 7
+        }
+      },
+      "grammar_counts": {
+        "courtyard_quad": 6,
+        "terraced_cluster": 13,
+        "plaza_landmark": 1,
+        "park_woodland": 9
+      },
+      "sha256": {
+        "configs/generators/causal_hilltown_700m.yaml": "c65b0624c34745667d21e95d5039ea46a777fe88237633af41f3cc543c40122f",
+        "worlds/causal_hilltown_700m/manifest.json": "a318ce2d5959f3b68d093d8c662348e565d6ea43fde3edbabf2cb0c69a808e29",
+        "worlds/causal_hilltown_700m/preview/index.html": "52b132e7b19f360c488a526e0a1e8b3e36710ab0fe1dac4a7dd7442614ee8636",
+        "datasets/causal_hilltown_700m/lanelet2_map.osm": "f0d3cc6b4e2c87c68f76e33beb1163d864f2073b3bf98a72ee5b998574d17415",
+        "datasets/causal_hilltown_700m/sim_scenario_anchors.json": "a686daabd3034e9aeca8bfa603ff0c257e569558a4466019353dfd6130a4f9ab",
+        "datasets/causal_hilltown_700m/qa_report.json": "2ea37b7c5a12ff6df92f047f0f43c9cc8c3395e8a4af0a8b7c79de13d317039c",
+        "build/causal_hilltown_700m/gazebo/causal_hilltown_700m_product1_kinematic.sdf": "0394790a87c2c3110cb0f8efb1a2546f7d0ddaaf2f9bb3367db5b5ed3b6e5809",
+        "build/causal_hilltown_700m/gazebo/causal_hilltown_700m_physics/meshes/terrain.obj": "c7e891239878aa37d5262849d11c684a6af246208aac1825f97b979f31827954"
+      },
+      "meshes": {
+        "ir": {
+          "samples": 62472,
+          "penetrations": 0,
+          "min_clearance_m": 0.11708270589144476,
+          "shape": [
+            513,
+            513
+          ]
+        },
+        "preview": {
+          "samples": 62472,
+          "penetrations": 0,
+          "min_clearance_m": 0.2496277324984928,
+          "shape": [
+            257,
+            257
+          ]
+        },
+        "gazebo": {
+          "samples": 62472,
+          "penetrations": 0,
+          "min_clearance_m": 0.2529854025621958,
+          "shape": [
+            129,
+            129
+          ]
+        }
+      },
+      "wsl": {
+        "routing": {
+          "lanes": 124,
+          "following_edges": 168,
+          "areas": 40,
+          "patrol_routed": "4/4"
+        },
+        "gazebo": {
+          "dart_iterations": 200,
+          "errors": 0,
+          "duration_s": 5,
+          "engine": "gz::physics::dartsim::Plugin",
+          "robot": "product1_rover",
+          "ackermann_topic": "/product1/cmd_vel",
+          "server_console_log": "~/.gz/sim/log/2026-12-26T14:28:35.529990518/server_console.log",
+          "log_sha256": "450d8273f030f06cde0e6ca54f7452534b4ea4cd1bfe24af5f3b00ddd967c50d"
+        }
+      }
+    },
+    "causal_proving_ground_600m": {
+      "seed": 42,
+      "config": "configs/generators/causal_proving_ground_600m.yaml",
+      "world_hash": "6dff1811331bf903ae1f1955b0939b95d4acb4807457940ed07725152efbdfdb",
+      "nodes": 2656,
+      "lanes": 324,
+      "junctions": 29,
+      "elevation_range_m": [
+        -5.05,
+        10.59
+      ],
+      "extent_m": 600,
+      "axis_origin": [
+        30,
+        -22
+      ],
+      "axis_yaw_rad": 0.0006958941117446902,
+      "ue5_offline_actors": 2652,
+      "tiles": 29,
+      "validate_errors": 0,
+      "qa_passed": true,
+      "gates": [
+        "max terrain slope 0.312",
+        "DTM carve check done (worst intrusion 0.000 m)",
+        "clearance checked for 324 lanes",
+        "centerline elevation sampled at 1 m on all lanes",
+        "lane graph ok (324 lanes, 1 component(s))",
+        "georef round trip max error 2.60e-08 m",
+        "centerline samples on free pixels: 13306/13306"
+      ],
+      "qa": {
+        "dsm_terrain_max_err_m": 0.00004693536293487455,
+        "dsm_road_max_abs_m": 0,
+        "raster_shape": [
+          2059,
+          2059
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.00047517998032075036,
+        "lanelet_georef_max_err_m": 0.0000555043190786364,
+        "occupancy_bad_samples": 0,
+        "causal": {
+          "connected": true,
+          "planar": true,
+          "min_edge_m": 88.99438184514791,
+          "min_junction_angle_deg": 44.99999999999996,
+          "degree_min": 3,
+          "zone_fractions": {
+            "core_ordered": 0.55,
+            "waterfront": 0.04,
+            "terraced_slope": 0.25,
+            "wild_ridge": 0.16
+          },
+          "road_m_by_class": {
+            "core_street": 3203.797746425325,
+            "boulevard": 355.9775273805915,
+            "arterial": 1937.3495791210657,
+            "narrow_alley": 178.0014723318236,
+            "terraced_lane": 178.00147233182355
+          },
+          "road_m": 5853.12779759063,
+          "ordered_length_fraction": 0.6081834186622843,
+          "buildings": 63,
+          "buildings_per_km2": 175,
+          "core_buildings": 54,
+          "supported_core": 54,
+          "median_frontage_error_deg": 6.212020862233431e-18,
+          "max_frontage_error_deg": 2.5444437451708134e-14,
+          "plaza": 18,
+          "parking": 17,
+          "water": 3,
+          "promenade": 3,
+          "municipal": 501,
+          "parking_bays": 351,
+          "parked": 221,
+          "parking_max_yaw_deg": 2.9981594421166693,
+          "parking_fraction": 0.6296296296296297,
+          "rough_hazards": 2,
+          "rough_by_kind": {
+            "pothole": 1,
+            "washboard": 1
+          },
+          "misplaced_rough": 0,
+          "boulevard_rough": 0,
+          "roadwork_clusters": 4,
+          "ecology_clusters": 17
+        },
+        "rover_roundtrip_m": 0.0006275711359424226
+      },
+      "relief_obj": {
+        "hy_008": {
+          "kind": "speed_hump",
+          "height_m": 0.07934851112716101
+        },
+        "hy_011": {
+          "kind": "speed_hump",
+          "height_m": 0.07934482322851544
+        },
+        "hy_044": {
+          "kind": "pothole",
+          "depth_m": 0.10905120000000001
+        },
+        "hy_047": {
+          "kind": "washboard",
+          "peak_to_peak_m": 0.06153359979488471,
+          "reversals": 8
+        }
+      },
+      "grammar_counts": {
+        "courtyard_quad": 17,
+        "plaza_landmark": 1,
+        "park_woodland": 8,
+        "terraced_cluster": 3
+      },
+      "sha256": {
+        "configs/generators/causal_proving_ground_600m.yaml": "43ae77c36f0cc39a2fce9a81b63fc5d3926311cbd899a06142a70732937008ef",
+        "worlds/causal_proving_ground_600m/manifest.json": "27d6818db23470a2768ff7133a70336180325ef66ac3bd50c6cc7423bb329a49",
+        "worlds/causal_proving_ground_600m/preview/index.html": "e73e7d61a9126925f40c52b3b100eff33442e7143a6d198a3a4597c9716fe796",
+        "datasets/causal_proving_ground_600m/lanelet2_map.osm": "be2fde2312c2d20e6e53fa5f4d515cbd70eba814385f49f61ff58251928d8676",
+        "datasets/causal_proving_ground_600m/sim_scenario_anchors.json": "6332e18f7b594dfa0e22d50321d49c0473d414ecbc537d028e4ee29a10a580c8",
+        "datasets/causal_proving_ground_600m/qa_report.json": "2bac6fb746a67e6870b4dbdc0a665bf03f38fafd82f349b04c7e208c061389ec",
+        "build/causal_proving_ground_600m/gazebo/causal_proving_ground_600m_product1_kinematic.sdf": "131efeea5aa0e4d6cf653af8a5ae1cb04fb02f31b0e1294f3d2e77fabce5e674",
+        "build/causal_proving_ground_600m/gazebo/causal_proving_ground_600m_physics/meshes/terrain.obj": "b8f5eec02cacefc31df75ac76fd50b8a0e879a204c39332ed4b4aae87e12df6d"
+      },
+      "meshes": {
+        "ir": {
+          "samples": 112398,
+          "penetrations": 0,
+          "min_clearance_m": 0.1383808998992313,
+          "shape": [
+            513,
+            513
+          ]
+        },
+        "preview": {
+          "samples": 112398,
+          "penetrations": 0,
+          "min_clearance_m": 0.24951118170440365,
+          "shape": [
+            257,
+            257
+          ]
+        },
+        "gazebo": {
+          "samples": 112398,
+          "penetrations": 0,
+          "min_clearance_m": 0.24999708413080535,
+          "shape": [
+            129,
+            129
+          ]
+        }
+      },
+      "wsl": {
+        "routing": {
+          "lanes": 324,
+          "following_edges": 456,
+          "areas": 96,
+          "patrol_routed": "4/4"
+        },
+        "gazebo": {
+          "dart_iterations": 200,
+          "errors": 0,
+          "duration_s": 11,
+          "engine": "gz::physics::dartsim::Plugin",
+          "robot": "product1_rover",
+          "ackermann_topic": "/product1/cmd_vel",
+          "server_console_log": "~/.gz/sim/log/2026-12-26T14:28:41.115057961/server_console.log",
+          "log_sha256": "9ef4e4e9cfe7846f65dba93b215d64e7d9a8df4060254c535b913570e9a2b1fe"
+        }
+      }
+    }
+  },
+  "all_gates_passed": true
+}

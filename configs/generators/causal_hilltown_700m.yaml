@@ -1,0 +1,27 @@
+# A narrow river valley with denser low-rise streets and a contour-following perimeter.
+profile:
+  site_id: hilltown
+  extent_m: 700
+  grid_resolution_m: 5
+  core_fraction: 0.095
+  lake_fraction: 0.075
+  core_slope_max: 0.05
+terrain:
+  base_amp: 4.2
+  wavelength_m: 325
+  slope_xy: [0.01, 0.006]
+  features:
+    - {kind: basin, offset: [-0.25, -0.1], radii: [0.075, 0.34], amplitude_m: -7, yaw_deg: 22}
+    - {kind: ridge, offset: [0.29, 0.12], radii: [0.13, 0.36], amplitude_m: 16, yaw_deg: 19}
+    - {kind: hill, offset: [-0.2, 0.38], radii: [0.15, 0.13], amplitude_m: 12}
+network: {curve_strength: 1.2}
+max_grade: 0.095
+shoulder_m: 18
+grammar:
+  setback_m: 1.8
+  building_max_height_m: 11
+  plaza_depth_m: 6
+  max_woodland_trees: 10
+vignettes: {municipal_spacing_m: 20, tree_spacing_m: 19}
+georef: nwpu_changan
+asset_mode: proxy

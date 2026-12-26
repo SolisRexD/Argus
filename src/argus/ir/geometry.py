@@ -159,15 +159,11 @@ def rasterize_mesh_top_z(verts_xy_z: np.ndarray, faces: np.ndarray,
     e2 = v2 - v0
     # Signed 2D area (twice); keep top-facing triangles (nz > 0) or non-vertical triangles
     det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
-    nz = det  # cross_z == 2*signed_area in XY
-    valid = np.abs(nz) > 1e-8
+    # Compute all face normals together; per-triangle np.cross dominates dense ribbons.
+    lengths = np.linalg.norm(np.cross(e1, e2), axis=1)
+    valid = (np.abs(det) > 1e-8) & (lengths >= 1e-9) & (np.abs(det) >= .25 * lengths)
     for i in np.nonzero(valid)[0]:
         a, b, c = v0[i], v1[i], v2[i]
-        # Skip near-vertical side walls (normal z < 0.25)
-        nvec = np.cross(b - a, c - a)
-        nlen = float(np.linalg.norm(nvec))
-        if nlen < 1e-9 or abs(nvec[2]) / nlen < 0.25:
-            continue
         minx, maxx = min(a[0], b[0], c[0]), max(a[0], b[0], c[0])
         miny, maxy = min(a[1], b[1], c[1]), max(a[1], b[1], c[1])
         c0 = max(0, int(np.floor((minx - x0_g) / dx)))
@@ -310,3 +306,11 @@ def downsample_heightfield_carve_safe(h: np.ndarray, stride: int, paved_mask: np
             if paved_mask[r0:r1, c0:c1].any():
                 out[ir, ic] = float(np.min(h[r0:r1, c0:c1]))
     return out
+
+
+def quadratic_bezier(p0, p1, p2, step=0.5):
+    p0, p1, p2 = map(lambda p: np.asarray(p, float), (p0, p1, p2))
+    approx = np.linalg.norm(p1 - p0) + np.linalg.norm(p2 - p1)
+    n = max(int(np.ceil(approx / step)), 2)
+    t = np.linspace(0, 1, n + 1)[:, None]
+    return (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t ** 2 * p2

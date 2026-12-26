@@ -1,0 +1,24 @@
+# Wide regular test grid, clear sight lines and contrasting narrow, rough approach lanes.
+profile:
+  site_id: proving_ground
+  extent_m: 600
+  grid_resolution_m: 4
+  core_fraction: 0.55
+  lake_fraction: 0.04
+  core_slope_max: 0.025
+terrain:
+  base_amp: 1.65
+  wavelength_m: 265
+  features:
+    - {kind: basin, offset: [0.34, -0.05], radii: [0.08, 0.11], amplitude_m: -4.5}
+    - {kind: ridge, offset: [-0.27, 0.36], radii: [0.2, 0.1], amplitude_m: 10, yaw_deg: -18}
+    - {kind: hill, offset: [-0.37, -0.35], radii: [0.11, 0.13], amplitude_m: 8}
+network: {curve_strength: 0.7}
+grammar:
+  setback_m: 7.5
+  building_max_height_m: 9
+  plaza_depth_m: 11
+  max_woodland_trees: 5
+vignettes: {municipal_spacing_m: 30, tree_spacing_m: 28}
+georef: nwpu_changan
+asset_mode: proxy
