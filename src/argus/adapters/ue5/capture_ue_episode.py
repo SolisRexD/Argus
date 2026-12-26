@@ -56,6 +56,20 @@ def _finish_compilation() -> None:
         lib.finish_all_asset_compilation()
 
 
+def _refresh_sky_after_compilation() -> None:
+    """Refresh the movable SkyLight only after all HDRI assets are ready."""
+    refreshed = 0
+    for actor in EAA.get_all_level_actors():
+        try:
+            if actor.get_class().get_name() == "SkyLight":
+                actor.light_component.recapture_sky()
+                refreshed += 1
+        except Exception as exc:
+            raise RuntimeError(f"Argus: SkyLight recapture failed before capture: {exc}") from exc
+    if refreshed:
+        _finish_compilation()
+
+
 def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_exposure=False):
     actor = EAA.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(), unreal.Rotator())
     actor.set_actor_label(f"ArgusCapture_{name}")
@@ -108,12 +122,20 @@ def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_ex
             comp.set_editor_property("post_process_blend_weight", 1.0)
         except Exception:
             pass
+        try:
+            comp.mark_render_state_dirty()
+        except Exception:
+            pass
         unreal.log(f"ARGUS_UE5_PP stream={name} mat={pp.get_path_name()} blendables={len(comp.get_editor_property('post_process_settings').get_editor_property('weighted_blendables').array)}")
     return actor
 
 
 def _capture_twice(comp):
     comp.capture_scene()
+    comp.capture_scene()
+    # The first render after a material/state transition can still contain
+    # the previous frame in UE 5.8's editor render graph.  A third synchronous
+    # capture makes the exported target deterministic for frame 0 as well.
     comp.capture_scene()
 
 
@@ -124,14 +146,29 @@ def _export_rt(rt, abs_path: Path):
 
 def _swap_instance_materials(inst_mat):
     saved = []
+    tagged = 0
     for actor in EAA.get_all_level_actors():
         if not any(str(t).startswith("argus_instance_id:") for t in actor.tags):
             continue
+        tagged += 1
         for comp in actor.get_components_by_class(unreal.StaticMeshComponent):
             mats = [comp.get_material(i) for i in range(comp.get_num_materials())]
             saved.append((comp, mats))
             for i in range(max(1, len(mats))):
                 comp.set_material(i, inst_mat)
+            # Re-assert CPD after the material swap.  UE 5.8 may rebuild the
+            # primitive render state when a component material changes.
+            iid = next((int(str(t).split(":", 1)[1]) for t in actor.tags
+                        if str(t).startswith("argus_instance_id:")), 0)
+            rgb_vec = unreal.Vector(float(iid & 255) / 255.0,
+                                    float((iid >> 8) & 255) / 255.0,
+                                    float((iid >> 16) & 255) / 255.0)
+            comp.set_custom_primitive_data_vector3(0, rgb_vec)
+            try:
+                comp.mark_render_state_dirty()
+            except Exception:
+                pass
+    unreal.log(f"ARGUS_INSTANCE_SWAP tagged={tagged} components={len(saved)} mat={inst_mat.get_path_name() if inst_mat else 'none'}")
     return saved
 
 
@@ -149,6 +186,7 @@ def main():
     if not has_argus and EAL.does_asset_exist(MAP_PATH):
         LES.load_level(MAP_PATH)
     _finish_compilation()
+    _refresh_sky_after_compilation()
     ep = ROOT / "episode"
     (ep / "raw").mkdir(parents=True, exist_ok=True)
 
@@ -174,6 +212,27 @@ def main():
     }
     _ = depth_pp
     fov = _fov_deg(P["intrinsics"])
+    # Prime the render graph once at the first pose.  Without this discarded
+    # warm-up UE 5.8 can export the editor's previous scene into frame 0 even
+    # though subsequent capture calls are correct.
+    if P.get("poses"):
+        warm = P["poses"][0]
+        wloc = unreal.Vector(float(warm["t"][0]), float(warm["t"][1]), float(warm["t"][2]))
+        wrot = unreal.Quat(x=float(warm["r_quat"][1]), y=float(warm["r_quat"][2]),
+                           z=float(warm["r_quat"][3]), w=float(warm["r_quat"][0])).rotator()
+        for actor in streams.values():
+            actor.set_actor_location(wloc, False, False)
+            actor.set_actor_rotation(wrot, False)
+            actor.capture_component2d.fov_angle = fov
+        _capture_twice(streams["rgb"].capture_component2d)
+        _capture_twice(streams["semantic"].capture_component2d)
+        _capture_twice(streams["depth"].capture_component2d)
+        warm_saved = _swap_instance_materials(inst_mat) if inst_mat else []
+        try:
+            _finish_compilation()
+            _capture_twice(streams["instance"].capture_component2d)
+        finally:
+            _restore_materials(warm_saved)
     raw_frames = []
     for i, pose in enumerate(P["poses"]):
         t = pose["t"]
@@ -199,6 +258,7 @@ def main():
 
         saved = _swap_instance_materials(inst_mat) if inst_mat else []
         try:
+            _finish_compilation()
             _capture_twice(streams["instance"].capture_component2d)
             _export_rt(targets["instance"], inst_raw)
         finally:

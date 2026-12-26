@@ -82,3 +82,10 @@
 - Verification bundle is `.agent-workbench/verification/m7_ue58_palimpsest.json` and collage is `.agent-workbench/verification/m7_river_valley_ue58_collage.png`.
 - Second scene `palimpsest_campus_800m_ue` completed catalog generation, validate, and UE5 compile offline.
 - Full suite result is `190 passed`.
+
+## 2026-12-26 - M7.1 P0 修复实证
+- 修复共享过程网格的厘米/米混用。归一化模板保持 RH Z-up cm，成员记录回到米制局部尺寸、米制底面中心和 yaw 逆旋转。新增屋顶/围栏/碎石 UE 变换往返误差 `<0.05 m` 单测。
+- PBR 材质节点显式使用线性色彩采样器，接入 TextureCoordinate 平铺，并扩展 `grass`、`wall_0..5`、`roof_0..4` 的 CC0 PBR 绑定。移除全局自发光填充。SkyLight 编译屏障和采图前重捕获已启用。
+- UE5.8 真渲染重新生成 8 帧。Episode QA PASS，`bad_frames=0`，8/8 深度对齐 `1.0000`，语义/实例像素一致率最低 `0.999771`，可见 glTF Mask `3/3` 命中。Nadir 帧 4/5 位于镇心河湾桥梁上方，分别包含 46/29 个非零实例 ID。
+- 新正射来自帧 4，`EPSG:32649`、5 cm/px、`ARGUS_ORTHO_SOURCE=ue5_photographic`。全量测试为 191 passed。
+- 当前截图仍显示部分背光立面和树影偏暗，数值 QA 通过但尚未达到摄影级自然蓝灰阴影的视觉目标，已在交付说明中保留该限制。

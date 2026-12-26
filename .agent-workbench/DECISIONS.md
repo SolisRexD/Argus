@@ -167,3 +167,10 @@
 4. UE photographic RGB uses fixed exposure bias -0.3, SkyLight intensity 3.0, and DirectionalLight intensity 4.0 to keep all eight benchmark frames in the 95-200 mean range across bright nadir terrain and shaded street views.
 5. The M7 ortho artifact is published from the first real UE Nadir RGB frame with its UTM transform and explicit frame provenance. A future mosaicker can replace this single-frame orthophoto without changing the interface.
 6. M7 rebuilds catalog-backed UE materials on each scene build, enables two-sided shading, and adds a restrained emissive fill. This keeps large procedural facades readable under the photographic daylight setup while leaving semantic and instance streams unchanged.
+
+## M7.1 P0 修复决策 - 2026-12-26
+1. 共享网格优化先把 OBJ 厘米顶点还原为米，再按 `-yaw` 求局部尺寸和底面中心。模板只在写出时乘回 100，成员变换使用 `position("ue5", center_m)`、`rotation("ue5", quat_from_yaw(yaw))` 和米制 `scale_ir`。
+2. UE 5.8 的 `TextureCoordinate` Python 对象不稳定暴露 tiling 字段，材质图改用显式 Multiply 缩放 UV，并把采样器 pin 连接到 `UVs`。roughness/ARM 使用 `SAMPLERTYPE_LINEAR_COLOR`，normal 使用 `SAMPLERTYPE_NORMAL`。
+3. 采图前必须等待 `finish_all_asset_compilation()`，重捕获 SkyLight，并执行一次丢弃式 warm-up capture。warm-up 用于清除 UE5.8 render graph 首帧复用，不改变最终真值。
+4. `M_ArgusInstance` 的自发光只用于实例真值通道，RGB/PBR 材质不再注入全局 emissive。当前 UE 真渲染仍有局部背光深色区域，不能把它表述为已完全解决的摄影级照明。
+5. 语义拼图使用 WorldSpec ontology 的 stencil 配色。Nadir 机位直接锁定镇心建筑群与跨河桥梁质心，正射 provenance 记录 frame 4。

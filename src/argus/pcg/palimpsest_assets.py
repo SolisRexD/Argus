@@ -38,7 +38,20 @@ PBR = {
     "asphalt": "polyhaven_asphalt_01",
     "concrete": "polyhaven_brushed_concrete_03",
     "building": "polyhaven_brick_wall_001",
-    "grass": "polyhaven_aerial_mud_1",
+    "grass": "polyhaven_leafy_grass",
+    "wall_lime": "polyhaven_blue_plaster_weathered",
+    "wall_ochre": "polyhaven_brick_wall_001",
+    "wall_sand": "polyhaven_painted_plaster_wall",
+    "wall_clay": "polyhaven_clay_plaster",
+    "wall_ash": "polyhaven_brick_wall_003",
+    "wall_chalk": "polyhaven_white_plaster_02",
+    "roof_brick": "polyhaven_brick_floor_003",
+    "roof_slate": "polyhaven_brick_floor_04",
+    "roof_terracotta": "polyhaven_brick_floor_02",
+    "roof_pewter": "polyhaven_brushed_concrete_03",
+    "roof_flat": "polyhaven_brushed_concrete_03",
+    "yard_stone": "polyhaven_brick_pavement",
+    "plaza_stone": "polyhaven_brick_pavement_02",
 }
 HDRI = "polyhaven_autumn_road"
 
@@ -119,21 +132,34 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         # the source asset's largest dimension.
         dims = ref.dimensions_m or (1.0, 1.0, 1.0)
         target_h = None
+        target_dims = None
         if node.semantic and node.semantic.attributes:
             target_h = node.semantic.attributes.get("height_m")
         if old is not None and getattr(old, "kind", None) == "primitive":
             # Preserve the exact M6 proxy footprint for municipal objects. A
             # uniform Binder scale would make narrow lamp poles too wide.
             target = tuple(float(v) for v in getattr(old, "size", dims))
+            target_dims = target
             node.transform.s = tuple(target[i] / max(float(dims[i]), 1e-6) for i in range(3))
             target_h = target[2]
         elif old is not None and getattr(old, "kind", None) == "mesh" and old.bounds_min and old.bounds_max:
             target = tuple(float(old.bounds_max[i] - old.bounds_min[i]) for i in range(3))
+            target_dims = target
             node.transform.s = tuple(target[i] / max(float(dims[i]), 1e-6) for i in range(3))
             target_h = target[2]
         else:
             scale = float(target_h or max(dims)) / max(max(dims), 1e-6)
             node.transform.s = (scale, scale, scale)
+        # Vegetation is always uniformly scaled.  Independent XYZ scaling
+        # turns the source crown into an implausibly thin pole and violates
+        # the ArtLibrary asset's authored proportions.
+        if "vegetation" in set(node.tags):
+            # Preserve the authored footprint for lane clearance while still
+            # applying one scalar to every axis.  Crown height then follows
+            # the source asset's own aspect ratio.
+            uniform_target = float(max(target_dims[:2]) if target_dims else (target_h or max(dims)))
+            uniform = uniform_target / max(max(dims), 1e-6)
+            node.transform.s = (uniform, uniform, uniform)
         if getattr(old, "kind", None) == "mesh" and old.bounds_min and old.bounds_max:
             lo, hi = old.bounds_min, old.bounds_max
             node.transform.t = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2,

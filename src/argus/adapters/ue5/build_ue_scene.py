@@ -1,4 +1,4 @@
-﻿"""Argus UE5 editor builder (M4b runtime; pure stdlib + unreal, zero external Python deps).
+"""Argus UE5 editor builder (M4b runtime; pure stdlib + unreal, zero external Python deps).
 
 Creates /Game/Argus/Maps/ArgusWorld, imports glTF assets and baked LH-cm OBJ procedural
 meshes (heightfield & prism), builds PBR materials (with OpenGL->DirectX green-channel
@@ -202,6 +202,30 @@ def build_pbr_materials():
         channels = mat_rec.get("pbr_channels") or {}
         tex_root = ROOT / "assets" / pbr_id if pbr_id else None
         tex_dest = f"/Game/Argus/Textures/{pbr_id}" if pbr_id else ""
+        uv_scale = mat_rec.get("uv_scale_m", [1.0, 1.0])
+        uv_u = 1.0 / max(float(uv_scale[0] if uv_scale else 1.0) * 100.0, 1.0)
+        uv_v = 1.0 / max(float(uv_scale[1] if uv_scale else 1.0) * 100.0, 1.0)
+
+        def _coords(x, y):
+            tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, x, y)
+            # UE 5.8 exposes TextureCoordinate's tiling fields inconsistently
+            # through Python.  Scale the UV explicitly in the graph so the
+            # material remains portable and the manifest's metre tile size is
+            # still honored.
+            scale = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, x + 120, y)
+            scale.set_editor_property("r", float((uv_u + uv_v) * 0.5))
+            mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, x + 240, y)
+            _connect_expr(tc, "", mul, "A")
+            _connect_expr(scale, "", mul, "B")
+            return mul
+
+        def _linear_sampler(node):
+            value = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+            node.set_editor_property("sampler_type", value)
+            # UE 5.8 exposes this property through both the reflected setter
+            # and the Python attribute.  Set both so the serialized node and
+            # the in-memory compiler agree.
+            node.sampler_type = value
 
         def _find_tex(fname):
             if not (tex_root and fname and tex_root.is_dir()):
@@ -215,29 +239,31 @@ def build_pbr_materials():
             if tex:
                 base_node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, -180)
                 base_node.texture = tex
-                _connect_prop(base_node, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+                _connect_expr(_coords(-600, -180), "", base_node, "UVs")
+                tint = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -160, -260)
+                c = mat_rec.get("base_color", [1.0, 1.0, 1.0])
+                tint.set_editor_property("constant", unreal.LinearColor(float(c[0]), float(c[1]), float(c[2]), 1.0))
+                mix = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 80, -180)
+                _connect_expr(base_node, "RGB", mix, "A")
+                _connect_expr(tint, "", mix, "B")
+                _connect_prop(mix, "", unreal.MaterialProperty.MP_BASE_COLOR)
+                base_node = mix
         else:
             c = mat_rec.get("base_color", [0.5, 0.5, 0.5])
             base_node = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -380, -180)
             base_node.set_editor_property("constant", unreal.LinearColor(float(c[0]), float(c[1]), float(c[2]), 1.0))
             _connect_prop(base_node, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
-        # A restrained emissive lift keeps large catalog facades readable in
-        # deep shadow while leaving the direct-sun response intact.
-        fill = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -120, -40)
-        fill.set_editor_property("r", 0.06)
-        lift = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 80, -120)
-        MEL.connect_material_expressions(base_node, "RGB" if bc_path else "", lift, "A")
-        MEL.connect_material_expressions(fill, "", lift, "B")
-        _connect_prop(lift, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-
         r_path = _find_tex(channels.get("roughness"))
         if r_path:
             tex = import_texture(r_path, tex_dest)
             if tex:
                 tex.set_editor_property("srgb", False)
+                EAL.save_loaded_asset(tex)
                 node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, 40)
                 node.texture = tex
+                _linear_sampler(node)
+                _connect_expr(_coords(-600, 40), "", node, "UVs")
                 _connect_prop(node, "R", unreal.MaterialProperty.MP_ROUGHNESS)
         else:
             rnode = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -380, 40)
@@ -250,7 +276,8 @@ def build_pbr_materials():
             if tex:
                 node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, 260)
                 node.texture = tex
-                node.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+                node.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+                _connect_expr(_coords(-600, 260), "", node, "UVs")
                 _connect_prop(node, "RGB", unreal.MaterialProperty.MP_NORMAL)
 
         MEL.recompile_material(asset)
@@ -282,6 +309,21 @@ def build_water_material():
     spec = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -420, 200)
     spec.set_editor_property("r", float(cfg.get("specular", 0.85)))
     _connect_prop(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    # A tightly tiled CC0 normal map provides small-scale ripples without
+    # turning the river into a flat plastic sheet.  The source is bundled by
+    # the normal PBR catalog path, so this remains deterministic and local.
+    normal_candidates = list((ROOT / "assets").glob("*/**/*normal*.png")) + list((ROOT / "assets").glob("*/**/*nor_gl*.png"))
+    if normal_candidates:
+        ntex = import_texture(normal_candidates[0], "/Game/Argus/Textures/Water", is_normal=True)
+        if ntex:
+            nnode = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -420, 300)
+            nnode.texture = ntex
+            nnode.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+            tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, -620, 300)
+            tc.set_editor_property("tiling_u", 8.0)
+            tc.set_editor_property("tiling_v", 8.0)
+            _connect_expr(tc, "", nnode, "UVs")
+            _connect_prop(nnode, "RGB", unreal.MaterialProperty.MP_NORMAL)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
     return asset
@@ -397,33 +439,46 @@ def spawn_environment():
     if hasattr(unreal, "SkyAtmosphere"):
         atmo = EAA.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0), unreal.Rotator())
         atmo.set_actor_label("Argus_SkyAtmosphere")
+    if hasattr(unreal, "ExponentialHeightFog"):
+        fog_actor = EAA.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0), unreal.Rotator())
+        fog_actor.set_actor_label("Argus_DistantHaze")
+        try:
+            fog_actor.component.set_editor_property("fog_density", 0.00015)
+            fog_actor.component.set_editor_property("fog_height_falloff", 0.2)
+        except Exception:
+            pass
     sky_actor = EAA.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500), unreal.Rotator())
     sky_actor.set_actor_label("Argus_SkyLight")
     sky_comp = sky_actor.light_component
     try:
         sky_comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-        sky_comp.set_editor_property("real_time_capture", True)
     except Exception:
         pass
-    # Fill direct-sun shadows with the catalog HDRI so large facades retain
-    # readable material color in photographic RGB captures.
-    sky_comp.set_editor_property("intensity", 3.0)
+    for prop, value in (
+        ("real_time_capture", True),
+        ("lower_hemisphere_is_black", False),
+        ("lower_hemisphere_color", unreal.LinearColor(0.32, 0.34, 0.30, 1.0)),
+    ):
+        try:
+            sky_comp.set_editor_property(prop, value)
+        except Exception as exc:
+            unreal.log_warning(f"Argus: SkyLight property {prop} unavailable: {exc}")
+    sky_comp.set_editor_property("intensity", 2.2)
     if hdri_id and hdri_file:
         hits = list((ROOT / "assets" / hdri_id).rglob(hdri_file)) if (ROOT / "assets" / hdri_id).is_dir() else []
         if hits:
             _import_file(hits[0], f"/Game/Argus/HDRI/{hdri_id}")
             cube = _first_asset_of(f"/Game/Argus/HDRI/{hdri_id}", unreal.TextureCube)
             if cube:
+                # Keep real-time capture enabled.  UE 5.8 otherwise accepts
+                # the cubemap asset but leaves the movable skylight's
+                # irradiance cache black until a later editor refresh.
                 try:
-                    sky_comp.set_editor_property("real_time_capture", False)
+                    sky_comp.set_editor_property("real_time_capture", True)
                 except Exception:
                     pass
                 sky_comp.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
                 sky_comp.set_editor_property("cubemap", cube)
-    try:
-        sky_comp.recapture_sky()
-    except Exception:
-        pass
     lights = env.get("lights") or []
     if not lights:
         az = float(sky.get("sun_azimuth_deg", 140.0))
@@ -440,8 +495,8 @@ def spawn_environment():
             sun.light_component.set_editor_property("atmosphere_sun_light", True)
         except Exception:
             pass
-        sun.light_component.set_editor_property("intensity", 4.0)
-        return
+        sun.light_component.set_editor_property("intensity", 5.0)
+        return sky_actor
     cls_map = {
         "directional": unreal.DirectionalLight,
         "point": unreal.PointLight,
@@ -455,6 +510,7 @@ def spawn_environment():
         c = li.get("color", [1.0, 1.0, 1.0])
         comp.set_editor_property("intensity", float(li.get("energy", 4.0)))
         comp.set_editor_property("light_color", unreal.Color(int(c[0] * 255), int(c[1] * 255), int(c[2] * 255), 255))
+    return sky_actor
 
 
 def build_semantic_pp_material():
@@ -514,12 +570,21 @@ def build_instance_material():
         )
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-    p = MEL.create_material_expression(asset, unreal.MaterialExpressionVectorParameter, -320, 0)
-    p.set_editor_property("parameter_name", "ArgusInstanceRGB")
-    p.set_editor_property("default_value", unreal.LinearColor(0.0, 0.0, 0.0, 1.0))
-    p.set_editor_property("use_custom_primitive_data", True)
-    p.set_editor_property("primitive_data_index", 0)
-    _connect_prop(p, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    channels = []
+    for idx, suffix in enumerate(("R", "G", "B")):
+        p = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, -520, idx * 120)
+        p.set_editor_property("parameter_name", f"ArgusInstance{suffix}")
+        p.set_editor_property("default_value", 0.0)
+        p.set_editor_property("use_custom_primitive_data", True)
+        p.set_editor_property("primitive_data_index", idx)
+        channels.append(p)
+    rg = MEL.create_material_expression(asset, unreal.MaterialExpressionAppendVector, -240, 40)
+    _connect_expr(channels[0], "", rg, "A")
+    _connect_expr(channels[1], "", rg, "B")
+    rgb = MEL.create_material_expression(asset, unreal.MaterialExpressionAppendVector, 0, 40)
+    _connect_expr(rg, "", rgb, "A")
+    _connect_expr(channels[2], "", rgb, "B")
+    _connect_prop(rgb, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
     return asset
@@ -599,10 +664,18 @@ def main():
         if spawn_actor(rec, materials, mesh_cache, dedup_cache,
                        hidden=bool(rec.get("infra_batch_member"))) is not None:
             spawned += 1
-    spawn_environment()
+    sky_actor = spawn_environment()
     build_semantic_pp_material()
     build_instance_material()
     build_depth_pp_material()
+    _finish_compilation()
+    # Cubemap and material compilation must complete before the movable sky
+    # captures its irradiance.  Capturing earlier produces the all-black
+    # indirect-light cache seen in the M7 review frames.
+    try:
+        sky_actor.light_component.recapture_sky()
+    except Exception as exc:
+        raise RuntimeError(f"Argus: SkyLight recapture failed after compilation: {exc}") from exc
     _finish_compilation()
     LES.save_current_level()
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)

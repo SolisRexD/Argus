@@ -152,6 +152,35 @@ class UE5Adapter(EngineAdapter):
         classes = {"road", "curb_border", "sidewalk", "crosswalk", "road_marking"}
         return rec.get("semantic_class") in classes or "water" in set(rec.get("tags", []))
 
+    @staticmethod
+    def _rotate_xy(vertices: np.ndarray, yaw: float) -> np.ndarray:
+        """Rotate RH Z-up metre vertices around +Z."""
+        c, s = float(np.cos(yaw)), float(np.sin(yaw))
+        out = np.asarray(vertices, dtype=float).copy()
+        out[:, 0] = c * vertices[:, 0] - s * vertices[:, 1]
+        out[:, 1] = s * vertices[:, 0] + c * vertices[:, 1]
+        return out
+
+    @classmethod
+    def _local_mesh_frame(cls, vertices_cm: np.ndarray, yaw: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return local vertices, world base centre and local metre dimensions.
+
+        Procedural OBJ vertices are exported in centimetres.  The optimizer is
+        deliberately explicit about converting back to IR metres before it
+        computes the local frame.  This keeps the runtime actor transform in
+        the same units as the IR and prevents the historical 100x placement
+        and scale error.
+        """
+        vertices_m = np.asarray(vertices_cm, dtype=float) * 0.01
+        local = cls._rotate_xy(vertices_m, -float(yaw))
+        lo, hi = local.min(axis=0), local.max(axis=0)
+        center_local = np.array([(lo[0] + hi[0]) * 0.5,
+                                 (lo[1] + hi[1]) * 0.5,
+                                 lo[2]], dtype=float)
+        center_world = cls._rotate_xy(center_local[None, :], float(yaw))[0]
+        dims = np.maximum(hi - lo, 1e-6)
+        return local, center_world, dims
+
     def _optimize_meshes(self, actors: list[dict], mesh_dir: Path) -> tuple[dict, list[dict]]:
         """Deduplicate process meshes and batch static infrastructure.
 
@@ -231,36 +260,33 @@ class UE5Adapter(EngineAdapter):
             source_paths = [mesh_dir / Path(m["mesh_file"]).name for m in members]
             if not all(p.is_file() for p in source_paths):
                 continue
-            cv, cf = load_obj_mesh(source_paths[0])
-            if len(cv) == 0 or len(cf) == 0:
+            cv_cm, cf = load_obj_mesh(source_paths[0])
+            if len(cv_cm) == 0 or len(cf) == 0:
                 continue
-            cmin, cmax = cv.min(axis=0), cv.max(axis=0)
-            cdims = np.maximum(cmax - cmin, 1e-6)
+            cfoot = members[0].get("geometry", {}).get("footprint") or []
+            cang = (np.arctan2(float(cfoot[1][1] - cfoot[0][1]),
+                               float(cfoot[1][0] - cfoot[0][0])) if len(cfoot) > 1 else 0.0)
+            cv_local, _, cdims = self._local_mesh_frame(cv_cm, cang)
+            cmin, cmax = cv_local.min(axis=0), cv_local.max(axis=0)
             ccenter = np.array([(cmin[0] + cmax[0]) * .5,
                                 (cmin[1] + cmax[1]) * .5, cmin[2]])
-            unit = (cv - ccenter) / cdims
+            unit = (cv_local - ccenter) / cdims
             digest = normalized_obj_sha256(source_paths[0])[:16]
             template = mesh_dir / f"template_{safe_name('_'.join(map(str, key)))}_{digest}.obj"
             atomic_write(template, write_obj_mesh(unit * 100.0, cf,
                          header="# Argus UE5 normalized shared mesh (RH Z-up cm; planar vt)"))
             normalized_keep.add(template)
-            cfoot = members[0].get("geometry", {}).get("footprint") or []
-            cang = (np.arctan2(float(cfoot[1][1] - cfoot[0][1]),
-                               float(cfoot[1][0] - cfoot[0][0])) if len(cfoot) > 1 else 0.0)
             for rec, path in zip(members, source_paths):
-                v, _ = load_obj_mesh(path)
-                if len(v) == 0:
+                v_cm, _ = load_obj_mesh(path)
+                if len(v_cm) == 0:
                     continue
-                vmin, vmax = v.min(axis=0), v.max(axis=0)
-                dims = np.maximum(vmax - vmin, 1e-6)
-                center = np.array([(vmin[0] + vmax[0]) * .5,
-                                   (vmin[1] + vmax[1]) * .5, vmin[2]])
                 foot = rec.get("geometry", {}).get("footprint") or []
                 ang = (np.arctan2(float(foot[1][1] - foot[0][1]),
                                   float(foot[1][0] - foot[0][0])) if len(foot) > 1 else cang)
-                rec["position_ue_cm"] = position("ue5", center).tolist()
-                rec["rotation_ue_wxyz"] = rotation("ue5", quat_from_yaw(float(ang - cang))).tolist()
-                rec["scale_ir"] = dims.tolist()
+                _, center_m, local_dims_m = self._local_mesh_frame(v_cm, ang)
+                rec["position_ue_cm"] = position("ue5", center_m).tolist()
+                rec["rotation_ue_wxyz"] = rotation("ue5", quat_from_yaw(float(ang))).tolist()
+                rec["scale_ir"] = local_dims_m.tolist()
                 rec["mesh_file"] = f"meshes/{template.name}"
                 rec["mesh_baked_world"] = False
                 rec["mesh_normalized"] = True

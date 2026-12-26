@@ -58,7 +58,7 @@ def write_exr_r32(path: Path, depth_m: np.ndarray) -> None:
     path.write_bytes(header + struct.pack(f"<{h}Q", *offsets) + b"".join(chunks))
 
 
-def _preview_tile(arr: np.ndarray, *, palette=False, depth=False, size=(256, 192)) -> Image.Image:
+def _preview_tile(arr: np.ndarray, *, palette=False, palette_map=None, depth=False, size=(256, 192)) -> Image.Image:
     """Make a dependency-light review tile without changing canonical outputs."""
     if depth:
         a = np.asarray(arr, dtype=np.float32)
@@ -74,10 +74,15 @@ def _preview_tile(arr: np.ndarray, *, palette=False, depth=False, size=(256, 192
     elif arr.ndim == 2:
         a = np.asarray(arr, dtype=np.uint32)
         if palette:
-            r = (a * 97 + 37) & 255
-            g = (a * 57 + 83) & 255
-            b = (a * 17 + 151) & 255
-            rgb = np.stack([r, g, b], axis=-1).astype(np.uint8)
+            if palette_map:
+                rgb = np.zeros((*a.shape, 3), dtype=np.uint8)
+                for key, color in palette_map.items():
+                    rgb[a == int(key)] = np.asarray(color, dtype=np.uint8)
+            else:
+                r = (a * 97 + 37) & 255
+                g = (a * 57 + 83) & 255
+                b = (a * 17 + 151) & 255
+                rgb = np.stack([r, g, b], axis=-1).astype(np.uint8)
             rgb[a == 0] = 0
             im = Image.fromarray(rgb, "RGB")
         else:
@@ -92,6 +97,14 @@ def write_inspection_collage(episode_dir, frames, out_path=None) -> Path:
     ep = Path(episode_dir)
     out = Path(out_path) if out_path else ep / "inspection_collage.png"
     out.parent.mkdir(parents=True, exist_ok=True)
+    palette_map = {}
+    world_spec = ep.parent / "world_spec.json"
+    if world_spec.is_file():
+        try:
+            onto = json.loads(world_spec.read_text("utf-8")).get("ontology", {}).get("classes", [])
+            palette_map = {int(c["stencil"]): c["color"] for c in onto}
+        except (OSError, ValueError, KeyError, TypeError):
+            palette_map = {}
     tiles = []
     for fr in frames[:8]:
         rgb = np.array(Image.open(ep / fr["files"]["rgb"]))
@@ -100,7 +113,7 @@ def write_inspection_collage(episode_dir, frames, out_path=None) -> Path:
         depth = read_exr_float32(ep / fr["files"]["depth"], "R")
         panel = Image.new("RGB", (512, 384), (24, 24, 24))
         panel.paste(_preview_tile(rgb, size=(256, 192)), (0, 0))
-        panel.paste(_preview_tile(sem, size=(256, 192)), (256, 0))
+        panel.paste(_preview_tile(sem, palette=True, palette_map=palette_map, size=(256, 192)), (256, 0))
         panel.paste(_preview_tile(inst, palette=True, size=(256, 192)), (0, 192))
         panel.paste(_preview_tile(depth, depth=True, size=(256, 192)), (256, 192))
         tiles.append(panel)
