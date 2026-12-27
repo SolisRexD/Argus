@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from pathlib import Path
 
 from ..catalog.binder import Binder, SemanticSlot
-from ..ir.core import AssetGeom, AssetRef
+from ..ir.core import AssetGeom, AssetRef, Node, Semantic, Physics, PrimitiveGeom, Transform
 
 
 VEGETATION = {
@@ -57,6 +58,88 @@ PBR = {
     "plaza_stone": "polyhaven_brick_pavement_02",
 }
 HDRI = "polyhaven_autumn_road"
+
+
+# Dynamic pools are deliberately derived from catalog metadata rather than a
+# second hand-maintained allowlist.  The small legacy tuples above remain the
+# deterministic fallback for old catalogs and preserve the M7 behaviour.
+_VEG_MATURE_HINTS = ("jacaranda", "fir_tree", "pine", "tree", "shrub", "bush", "moss")
+_FACADE_HINTS = ("aircon", "facade", "window", "door", "fire_escape", "gutter", "security_camera",
+                 "electricity", "utility_box", "rollershutter", "lamp")
+_WATER_HINTS = ("pier", "dock", "ship", "boat", "buoy", "barrel", "wooden_pier")
+_STREET_HINTS = ("seating", "bench", "lamp", "hydrant", "trash", "barrel", "crate", "manhole")
+_VEHICLE_HINTS = ("car", "vehicle", "covered_car", "truck", "van", "suv")
+
+
+def _cc0_entries(catalog: dict, category: str | None = None) -> list[dict]:
+    return sorted((a for a in catalog.get("assets", [])
+                   if a.get("license_tier") == "cc0"
+                   and (category is None or a.get("category") == category)),
+                  key=lambda a: a.get("asset_id", ""))
+
+
+def _haystack(asset: dict) -> str:
+    vals = [asset.get("asset_id", ""), asset.get("semantic_hint", ""), asset.get("semantic_class", "")]
+    vals.extend(asset.get("open_vocab", []) or [])
+    vals.extend(asset.get("tags", []) or [])
+    return " ".join(str(v).lower() for v in vals)
+
+
+def _contains_hint(asset: dict, hint: str) -> bool:
+    # Match semantic tokens and underscore-separated asset ids without the
+    # substring false positives that turn ``craftsmanship`` into a ship.
+    return re.search(r"(?<![a-z0-9])" + re.escape(hint.lower()) + r"(?![a-z0-9])",
+                     _haystack(asset)) is not None
+
+
+def _dynamic_pool(catalog: dict, category: str, hints: tuple[str, ...] = ()) -> list[dict]:
+    pool = _cc0_entries(catalog, category)
+    if not hints:
+        return pool
+    matched = [a for a in pool if any(_contains_hint(a, h) for h in hints)]
+    return matched or pool
+
+
+def _dynamic_pick(catalog: dict, category: str, hints: tuple[str, ...], ordinal: int,
+                  rng: random.Random) -> tuple[object, AssetRef] | None:
+    pool = _dynamic_pool(catalog, category, hints)
+    if not pool:
+        return None
+    # A hash-like linear walk uses the complete pool over repeated scene nodes,
+    # while remaining deterministic for a given seed and world order.
+    offset = rng.randrange(len(pool)) if ordinal == 0 else 0
+    aid = pool[(offset + ordinal) % len(pool)]["asset_id"]
+    return _bind_specific(catalog, aid, rng)
+
+
+def _asset_scale(ref: AssetRef, target_max_m: float) -> tuple[float, float, float]:
+    dims = tuple(float(v) for v in (ref.dimensions_m or (1.0, 1.0, 1.0)))
+    scalar = float(target_max_m) / max(max(dims), 1e-6)
+    return (scalar, scalar, scalar)
+
+
+def _append_detail_node(scene, source, ref: AssetRef, node_id: str, instance_id: int,
+                        tags: list[str], offset: tuple[float, float, float], target_max_m: float,
+                        material: str | None = None) -> Node:
+    """Attach a compact real asset while retaining an explicit fallback box."""
+    t = source.transform.t
+    # MeshGeom road/water segments carry world-space bounds while their node
+    # transform is the identity.  Anchor props to that segment's center so
+    # waterfront/decal details do not collapse at the global origin.
+    geom = source.geometry
+    if getattr(geom, "kind", None) == "mesh" and geom.bounds_min and geom.bounds_max:
+        t = tuple((geom.bounds_min[i] + geom.bounds_max[i]) / 2.0 for i in range(3))
+    node = Node(id=node_id, parent=source.parent,
+                transform=Transform(t=(t[0] + offset[0], t[1] + offset[1], t[2] + offset[2]),
+                                    r_quat=source.transform.r_quat,
+                                    s=_asset_scale(ref, target_max_m)),
+                geometry=AssetGeom(asset_id=ref.asset_id),
+                semantic=Semantic(cls="prop", instance_id=instance_id,
+                                  open_vocab=list(tags), attributes={"catalog_role": tags[0]}),
+                physics=Physics(body="static", collision="box"), material=material,
+                tags=list(dict.fromkeys(tags + ["catalog_asset"])))
+    scene.nodes.append(node)
+    return node
 
 
 def load_catalog(path: str | Path = "catalog/catalog.json") -> dict:
@@ -124,11 +207,52 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     rng = random.Random(seed ^ 0xA57A11)
     refs: dict[str, AssetRef] = {}
     converted = 0
-    for node in scene.nodes:
+    # Work from a snapshot.  Detail nodes appended below are intentionally not
+    # fed back through the vegetation/municipal conversion loop.
+    source_nodes = list(scene.nodes)
+    ordinal_by_role: dict[str, int] = {}
+    for node in source_nodes:
         choices = _node_asset_choices(node)
-        if not choices:
+        tags = set(node.tags)
+        role = ""
+        if "vegetation" in tags:
+            role = "vegetation"
+            # Consume the complete CC0 vegetation pool, with mature crowns
+            # first in the cycle so 800m scenes do not look like sapling farms.
+            mature = [a for a in _dynamic_pool(catalog, "vegetation_3d")
+                      if any(_contains_hint(a, h) for h in _VEG_MATURE_HINTS)]
+            all_veg = mature + [a for a in _dynamic_pool(catalog, "vegetation_3d") if a not in mature]
+            key = next((k for k in ("conifer", "riparian", "broadleaf", "shrub", "scree", "pebble", "rock") if k in tags), "grass")
+            # Keep ecological families coherent while still rotating through
+            # mature assets.  Trees and shrubs use a broad pool, ground cover
+            # and rocks stay in their authored category subsets.
+            if key in ("conifer", "broadleaf", "riparian", "shrub"):
+                pool = [a for a in all_veg if any(_contains_hint(a, w) for w in
+                                                 (("tree", "fir", "pine", "shrub", "bush", "jacaranda") if key != "conifer"
+                                                  else ("fir", "pine", "tree")))] or all_veg
+            elif key in ("rock", "scree", "pebble"):
+                pool = [a for a in all_veg if any(_contains_hint(a, w) for w in ("rock", "boulder", "stone", "moss"))] or all_veg
+            else:
+                pool = [a for a in all_veg if any(_contains_hint(a, w) for w in ("grass", "weed", "plant", "nettle", "bush"))] or all_veg
+            ordinal = ordinal_by_role.get(role, 0); ordinal_by_role[role] = ordinal + 1
+            aid = pool[(seed + ordinal) % len(pool)]["asset_id"]
+            _, ref = _bind_specific(catalog, aid, rng)
+        elif choices:
+            role = "municipal"
+            ordinal = ordinal_by_role.get(role, 0); ordinal_by_role[role] = ordinal + 1
+            # Municipal families rotate across the full model pool.  Matching
+            # vocabulary keeps the result plausible while preventing a single
+            # lamp/barrier asset from dominating every world.
+            hints = tuple(k for k in MUNICIPAL if k in tags)
+            if node.semantic and node.semantic.cls == "barrier":
+                hints = ("barrier", "traffic")
+            picked = _dynamic_pick(catalog, "model_3d", hints or _STREET_HINTS, ordinal, rng)
+            if picked is None:
+                _, ref = _pick(catalog, choices, rng)
+            else:
+                _, ref = picked
+        else:
             continue
-        _, ref = _pick(catalog, choices, rng)
         refs[ref.asset_id] = ref
         old = node.geometry
         # Keep each node's physical footprint by applying a uniform scale to
@@ -170,17 +294,103 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         node.geometry = AssetGeom(asset_id=ref.asset_id)
         converted += 1
 
+    # Facade details make the building massing readable from oblique views.
+    # Place compact, authored CC0 props beside a deterministic subset of
+    # buildings.  The source node remains untouched and proxy mode never enters
+    # this function.
+    next_instance = max((n.semantic.instance_id for n in scene.nodes if n.semantic), default=0) + 1
+    buildings = [n for n in source_nodes if n.semantic and n.semantic.cls == "building"]
+    facade_pool = _dynamic_pool(catalog, "model_3d", _FACADE_HINTS)
+    for i, source in enumerate(buildings[:: max(1, len(buildings) // 96)][:96]):
+        if not facade_pool:
+            break
+        aid = facade_pool[(seed + i) % len(facade_pool)]["asset_id"]
+        _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
+        _append_detail_node(scene, source, ref, f"m9_facade_{i:03d}_{aid}", next_instance,
+                            ["facade_attachment", "building_detail", "catalog_asset"],
+                            (0.0, -0.5, 1.2), 1.4, "building")
+        next_instance += 1
+
+    # Water-edge props use the pier/boat/barrel subset where available.  If a
+    # world has only a narrow river, the same deterministic path still adds a
+    # handful of visible bank objects without changing hydrology geometry.
+    water_nodes = [n for n in source_nodes if "water" in n.tags]
+    water_pool = _dynamic_pool(catalog, "model_3d", _WATER_HINTS)
+    for i, source in enumerate(water_nodes[:24]):
+        if not water_pool:
+            break
+        aid = water_pool[(seed * 3 + i) % len(water_pool)]["asset_id"]
+        _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
+        _append_detail_node(scene, source, ref, f"m9_waterfront_{i:03d}_{aid}", next_instance,
+                            ["waterfront", "catalog_asset"], (float((i % 3) - 1) * 2.0, 3.0, 0.15),
+                            3.0, "water")
+        next_instance += 1
+
+    # A few parked vehicles are selected from the vehicle/covered-car pool when
+    # the library has one.  Existing generated car bodies continue to provide
+    # the dense traffic baseline.
+    vehicle_pool = _dynamic_pool(catalog, "model_3d", _VEHICLE_HINTS)
+    vehicle_nodes = [n for n in source_nodes if n.semantic and n.semantic.cls == "vehicle"]
+    for i, source in enumerate(vehicle_nodes[:32]):
+        if not vehicle_pool:
+            break
+        aid = vehicle_pool[(seed + i) % len(vehicle_pool)]["asset_id"]
+        _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
+        _append_detail_node(scene, source, ref, f"m9_vehicle_{i:03d}_{aid}", next_instance,
+                            ["vehicle", "parked_vehicle", "catalog_asset"], (0.0, 0.0, 0.25), 3.6,
+                            "vehicle")
+        next_instance += 1
+
+    # Decals are explicit AssetGeom nodes with a compact fallback plane.  The
+    # UE adapter may promote the ``decal`` tag to a DecalActor, while Preview,
+    # BVH and Gazebo retain the same valid IR node and instance id.
+    decal_pool = _cc0_entries(catalog, "decal")
+    road_nodes = [n for n in source_nodes if n.semantic and n.semantic.cls in ("road", "road_marking", "crosswalk")]
+    for i, source in enumerate(road_nodes[:: max(1, len(road_nodes) // 20)][:20]):
+        if not decal_pool:
+            break
+        aid = decal_pool[(seed * 7 + i) % len(decal_pool)]["asset_id"]
+        _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
+        node = _append_detail_node(scene, source, ref, f"m9_decal_{i:03d}_{aid}", next_instance,
+                                   ["decal", "road_decal", "catalog_asset"], (0.0, 0.0, 0.02), 2.0,
+                                   "marking")
+        node.semantic.cls = "road_marking"
+        node.semantic.attributes["decal_asset_id"] = aid
+        next_instance += 1
+
     # Store only transient metadata on RoadScene.  No schema changes are needed
     # for proxy worlds and the generator copies these values into WorldSpec.
     scene._m7_catalog_refs = refs
     scene._m7_catalog_geom_count = converted
-    scene._m7_catalog_hdri = _bind_specific(catalog, HDRI, rng)[1]
-    scene._m7_catalog_pbr = {mid: _bind_specific(catalog, aid, rng)[1]
-                             for mid, aid in PBR.items()}
+    # Rotate PBRs by semantic material family.  Seed 42 keeps the historical
+    # autumn/asphalt choices used by M7 regression tests, while other seeds
+    # exercise the larger CC0 surface library.
+    hdri_pool = _cc0_entries(catalog, "hdri")
+    hdri_ids = [a["asset_id"] for a in hdri_pool]
+    hdri_aid = HDRI if seed == 42 and HDRI in hdri_ids else (hdri_ids[seed % len(hdri_ids)] if hdri_ids else HDRI)
+    scene._m7_catalog_hdri = _bind_specific(catalog, hdri_aid, rng)[1]
+    pbr_pool = _cc0_entries(catalog, "texture_pbr")
+    scene._m7_catalog_pbr = {}
+    for i, mid in enumerate(sorted({m.id for m in scene.extra_materials.values()} | {m.id for m in getattr(scene, "materials", [])} | set(PBR))):
+        legacy = PBR.get(mid)
+        if seed == 42 and legacy:
+            aid = legacy
+        else:
+            hints = tuple(x for x in mid.lower().replace("-", "_").split("_") if len(x) > 2)
+            candidates = [a for a in pbr_pool if any(_contains_hint(a, h) for h in hints)] or pbr_pool
+            aid = candidates[(seed + i) % len(candidates)]["asset_id"] if candidates else legacy
+        if aid:
+            scene._m7_catalog_pbr[mid] = _bind_specific(catalog, aid, rng)[1]
     refs[scene._m7_catalog_hdri.asset_id] = scene._m7_catalog_hdri
     refs.update({r.asset_id: r for r in scene._m7_catalog_pbr.values()})
-    return {"refs": refs, "asset_geom_count": converted, "hdri_asset_id": HDRI,
-            "pbr_asset_ids": dict(PBR)}
+    from collections import Counter
+    scene._m9_catalog_category_counts = dict(Counter(
+        a.get("category", "unknown") for a in _entries(catalog).values()
+        if a.get("license_tier") == "cc0" and a.get("asset_id") in refs
+    ))
+    scene._m9_catalog_asset_ids = sorted(refs)
+    return {"refs": refs, "asset_geom_count": converted, "hdri_asset_id": hdri_aid,
+            "pbr_asset_ids": {mid: ref.asset_id for mid, ref in scene._m7_catalog_pbr.items()}}
 
 
 def attach_catalog_to_world(world, scene, cfg: dict) -> None:

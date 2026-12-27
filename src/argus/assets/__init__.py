@@ -128,6 +128,46 @@ def gltf_dimensions(gltf_path: Path):
     return (dx, dz, dy), gltf_path.name
 
 
+def _first_value(item: dict, *keys, default=None):
+    """Read an index field while accepting ArtLibrary v1 and merged-v2 aliases."""
+    for key in keys:
+        value = item.get(key)
+        if value is not None:
+            return value
+    return default
+
+
+def _index_asset_entries(doc: dict) -> list[dict]:
+    """Normalize old CATALOG_INDEX and merged/incremental index envelopes.
+
+    The ArtLibrary publisher has used both ``assets`` and ``entries`` for the
+    array, and merged indexes may put that array below ``catalog``.  Keep this
+    parser deliberately structural so a newly published envelope can be
+    imported without copying binary files or changing the Argus catalog schema.
+    """
+    for obj in (doc, doc.get("catalog", {}), doc.get("index", {}), doc.get("data", {})):
+        if not isinstance(obj, dict):
+            continue
+        for key in ("assets", "entries", "items", "records"):
+            value = obj.get(key)
+            if isinstance(value, list):
+                return [x for x in value if isinstance(x, dict)]
+            if isinstance(value, dict):
+                return [dict(v, asset_id=k) if isinstance(v, dict) else {"asset_id": k, "path": v}
+                        for k, v in value.items()]
+    return []
+
+
+def _normalize_index_file(item: dict) -> tuple[str, dict]:
+    """Return ``(relative path, file metadata)`` for string/dict file records."""
+    if isinstance(item, str):
+        return item.replace("\\", "/"), {"path": item.replace("\\", "/")}
+    if not isinstance(item, dict):
+        return "", {}
+    path = _first_value(item, "path", "relative_path", "rel_path", "file", "name", default="")
+    return str(path).replace("\\", "/"), item
+
+
 def _import_catalog_index(root: Path, index_path: Path, root_var: str, limit: int | None) -> dict:
     """Read ArtLibrary's derivative total index without rescanning source metadata.
 
@@ -136,42 +176,98 @@ def _import_catalog_index(root: Path, index_path: Path, root_var: str, limit: in
     """
     doc = json.loads(index_path.read_text("utf-8"))
     entries = []
-    for item in doc.get("assets", [])[:limit]:
-        rel = item["relative_path"]
+    source_items = _index_asset_entries(doc)
+    if limit is not None:
+        source_items = source_items[:limit]
+    for item in source_items:
+        rel = _first_value(item, "relative_path", "rel_path", "asset_path", "directory", "path", default="")
+        # A merged index may expose an absolute path for convenience.  Argus
+        # references remain portable and must stay relative to ART_LIBRARY_ROOT.
+        rel_path = Path(str(rel).replace("\\", "/"))
+        if rel_path.is_absolute():
+            try:
+                rel_path = rel_path.relative_to(root)
+            except ValueError:
+                rel_path = Path(str(rel).replace("\\", "/")).name
+        rel = rel_path.as_posix()
+        primary = _first_value(item, "primary_file", "primary", "mesh_rel_path", "main_file")
+        # Some merged records expose only the primary path as ``path``.
+        # Treat its parent as the asset directory and retain the filename as
+        # primary metadata, matching the historical relative_path/primary_file
+        # pair.
+        if rel_path.suffix.lower() in (".gltf", ".glb", ".hdr", ".exr", ".jpg", ".png", ".zip"):
+            if not primary:
+                primary = rel_path.name
+            rel_path = rel_path.parent
+            rel = rel_path.as_posix()
         adir = root / rel
-        primary = item.get("primary_file")
+        if primary:
+            primary = str(primary).replace("\\", "/")
+            # Some merged records store the primary path relative to the root.
+            if primary.startswith(rel.rstrip("/") + "/"):
+                primary = primary[len(rel.rstrip("/")) + 1:]
         files = []
-        for f in item.get("files", []):
-            fp = adir / f["path"]
+        raw_files = _first_value(item, "files", "file_manifest", "artifacts", default=[])
+        if isinstance(raw_files, dict):
+            raw_files = [{"path": k, **(v if isinstance(v, dict) else {})}
+                         for k, v in raw_files.items()]
+        for raw_file in raw_files or []:
+            file_path, f = _normalize_index_file(raw_file)
+            if not file_path:
+                continue
+            # A fully rooted file path is normalized against the asset folder.
+            if file_path.startswith(rel.rstrip("/") + "/"):
+                file_path = file_path[len(rel.rstrip("/")) + 1:]
+            fp = adir / file_path
             if not fp.is_file():
                 # Keep the reference: validate_catalog reports the precise problem.
-                digest = f.get("sha256")
-                size = f.get("size", 0)
+                digest = f.get("sha256") or f.get("hash")
+                size = f.get("size", f.get("bytes", 0))
             else:
-                digest = f.get("sha256") or sha256_file(fp)
+                digest = f.get("sha256") or f.get("hash") or sha256_file(fp)
                 size = fp.stat().st_size
-            files.append({"path": (Path(rel) / f["path"]).as_posix(),
+            files.append({"path": (Path(rel) / file_path).as_posix(),
                           "size": size, "sha256": digest})
-        mesh_rel = (Path(rel) / primary).as_posix() if primary and Path(primary).suffix in (".gltf", ".glb") else None
+        # A few increment records omit ``files`` but still carry a primary file.
+        # Preserve that reference so an immediate re-import is useful.
+        if primary and not files:
+            fp = adir / primary
+            files.append({"path": (Path(rel) / primary).as_posix(),
+                          "size": fp.stat().st_size if fp.is_file() else 0,
+                          "sha256": sha256_file(fp) if fp.is_file() else None})
+        mesh_rel = (Path(rel) / primary).as_posix() if primary and Path(primary).suffix.lower() in (".gltf", ".glb") else None
+        license_value = _first_value(item, "license", "license_name", "spdx_license")
+        license_tier = _first_value(item, "license_tier", "licenseTier", "tier")
+        if license_tier is None:
+            license_tier = "cc0" if str(license_value or "").lower() in {
+                "cc0", "cc0-1.0", "cc0 1.0", "cc0 1.0 universal", "public domain"
+            } else "other"
+        dimensions = _first_value(item, "dimensions_m_xyz", "dimensions_m", "dimensions", "size_m")
+        if isinstance(dimensions, dict):
+            dimensions = [dimensions.get(k, 1.0) for k in "xyz"]
+        concept = _first_value(item, "concept_id", "semantic_hint", "semantic_concept")
+        vocab = _first_value(item, "open_vocab", "tags", "keywords", default=[])
+        if isinstance(vocab, str):
+            vocab = [vocab]
         entries.append({
-            "asset_id": item["asset_id"], "root_var": root_var, "rel_path": rel,
-            "category": item.get("category"), "primary_file": primary,
-            "license": item.get("license"), "license_tier": item.get("license_tier"),
-            "redistribution": item.get("redistribution"),
-            "semantic_hint": item.get("concept_id"),
-            "semantic_class": item.get("semantic_class", "prop"),
-            "open_vocab": item.get("open_vocab", []), "tags": item.get("open_vocab", []),
-            "confidence": item.get("confidence", "low"),
-            "verified_by_human": item.get("verified_by_human", False),
-            "quality_status": item.get("quality_status"),
-            "dimensions_m": item.get("dimensions_m_xyz"),
-            "pivot_offset": item.get("pivot_offset_m_xyz"),
-            "support_surfaces": item.get("support_surfaces", []),
-            "sockets": item.get("sockets", []), "affordances": item.get("affordances", {}),
-            "tile_size_m_xy": item.get("tile_size_m_xy"),
+            "asset_id": _first_value(item, "asset_id", "id", "uid"), "root_var": root_var, "rel_path": rel,
+            "category": _first_value(item, "category", "asset_type", "kind"), "primary_file": primary,
+            "license": license_value, "license_tier": license_tier,
+            "redistribution": _first_value(item, "redistribution", "redistributable"),
+            "semantic_hint": concept,
+            "semantic_class": _first_value(item, "semantic_class", "ontology_class", default="prop"),
+            "open_vocab": list(vocab or []), "tags": list(vocab or []),
+            "confidence": _first_value(item, "confidence", "classification_confidence", default="low"),
+            "verified_by_human": bool(_first_value(item, "verified_by_human", "verified", default=False)),
+            "quality_status": _first_value(item, "quality_status", "status"),
+            "dimensions_m": dimensions,
+            "pivot_offset": _first_value(item, "pivot_offset_m_xyz", "pivot_offset"),
+            "support_surfaces": _first_value(item, "support_surfaces", "supports", default=[]),
+            "sockets": _first_value(item, "sockets", default=[]), "affordances": _first_value(item, "affordances", default={}),
+            "tile_size_m_xy": _first_value(item, "tile_size_m_xy", "tile_size_m"),
             "mesh_rel_path": mesh_rel, "files": files,
         })
-    return {"schema_version": "asset_catalog/1.2", "source_index": "CATALOG_INDEX.json",
+    return {"schema_version": "asset_catalog/1.2", "source_index": index_path.name,
             "roots": {root_var: root.as_posix()}, "assets": entries}
 
 
@@ -179,11 +275,23 @@ def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", lim
     root = Path(root)
     if not root.is_dir():
         raise FileNotFoundError(root)
-    index_path = root / "_catalog" / "CATALOG_INDEX.json"
-    if index_path.is_file():
+    # Prefer a publisher-provided merged index, while retaining the historical
+    # CATALOG_INDEX.json fallback used by the current ArtLibrary release.
+    index_candidates = (
+        "MERGED_CATALOG_INDEX.json", "CATALOG_INDEX_MERGED.json", "CATALOG_INDEX.merged.json",
+        "CATALOG_INDEX_V2.json", "CATALOG_INDEX.json",
+    )
+    existing_indexes = [root / "_catalog" / name for name in index_candidates
+                        if (root / "_catalog" / name).is_file()]
+    for index_path in existing_indexes:
         catalog = _import_catalog_index(root, index_path, root_var, limit)
-        atomic_write(catalog_path, json.dumps(catalog, indent=2, ensure_ascii=False))
-        return catalog
+        # A partially published merged envelope can be present briefly while
+        # the historical total index is already complete.  Fall through to the
+        # next candidate in that case, while still preferring a non-empty
+        # merged index whenever it is ready.
+        if catalog.get("assets") or index_path == existing_indexes[-1]:
+            atomic_write(catalog_path, json.dumps(catalog, indent=2, ensure_ascii=False))
+            return catalog
     entries = []
     sources = sorted(root.glob("models/**/SOURCE.json"))
     if limit:

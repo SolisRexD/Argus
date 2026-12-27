@@ -181,7 +181,8 @@ class UE5Adapter(EngineAdapter):
         dims = np.maximum(hi - lo, 1e-6)
         return local, center_world, dims
 
-    def _optimize_meshes(self, actors: list[dict], mesh_dir: Path) -> tuple[dict, list[dict]]:
+    def _optimize_meshes(self, actors: list[dict], mesh_dir: Path,
+                         world_token: str | None = None) -> tuple[dict, list[dict]]:
         """Deduplicate process meshes and batch static infrastructure.
 
         Baked-world meshes retain their original actor records and instance IDs.
@@ -194,6 +195,10 @@ class UE5Adapter(EngineAdapter):
             if rec.get("mesh_file") and self._is_infra(rec):
                 by_key.setdefault((rec.get("semantic_class", ""), rec.get("material") or ""), []).append(rec)
 
+        # A world token is part of every generated package name.  The editor
+        # project is reused across scenes, so a semantic-only batch name can
+        # otherwise resolve to the previous world's StaticMesh asset.
+        token = safe_name(str(world_token or "shared"))
         infra_batches: list[dict] = []
         consumed: set[Path] = set()
         for (semantic, material), members in sorted(by_key.items()):
@@ -202,7 +207,7 @@ class UE5Adapter(EngineAdapter):
             paths = [mesh_dir / Path(m["mesh_file"]).name for m in members]
             if not all(p.is_file() for p in paths):
                 continue
-            batch_id = safe_name(f"infra_{semantic}_{material or 'default'}")
+            batch_id = safe_name(f"infra_{token}_{semantic}_{material or 'default'}")
             out_path = mesh_dir / f"{batch_id}.obj"
             stats = _merge_obj_text(paths, out_path)
             member_ids = [m["id"] for m in members]
@@ -225,6 +230,10 @@ class UE5Adapter(EngineAdapter):
                 member["infra_batch_id"] = batch_id
                 member["infra_batch_member"] = True
                 consumed.add(old)
+            # The merged OBJ is the only package consumed by UE. Remove the
+            # representative source as well so stale world-neutral filenames
+            # cannot survive a rebuild or be mistaken for a valid asset.
+            consumed.add(paths[0])
 
         for p in consumed:
             if p.is_file():
@@ -272,7 +281,7 @@ class UE5Adapter(EngineAdapter):
                                 (cmin[1] + cmax[1]) * .5, cmin[2]])
             unit = (cv_local - ccenter) / cdims
             digest = normalized_obj_sha256(source_paths[0])[:16]
-            template = mesh_dir / f"template_{safe_name('_'.join(map(str, key)))}_{digest}.obj"
+            template = mesh_dir / f"template_{token}_{safe_name('_'.join(map(str, key)))}_{digest}.obj"
             # Roof templates use independent face vertices so UE5 receives
             # hard planar normals instead of a smoothed ridge. Other shared
             # families retain the legacy compact writer.
@@ -324,7 +333,7 @@ class UE5Adapter(EngineAdapter):
             if digest in seen:
                 continue
             key = digest[:16]
-            target = path if rec.get("infra_batch_id") else mesh_dir / f"mesh_{key}.obj"
+            target = path if rec.get("infra_batch_id") else mesh_dir / f"mesh_{token}_{key}.obj"
             if target != path:
                 shutil.copyfile(path, target)
             seen[digest] = target
@@ -401,12 +410,14 @@ class UE5Adapter(EngineAdapter):
         actors = [self._export_actor(world, world_dir, n, mesh_dir)
                   for n in world.nodes if n.geometry is not None]
         m7_mode = "palimpsest" in world.extensions
-        mesh_dedup, infra_batches = self._optimize_meshes(actors, mesh_dir) if m7_mode else (
+        world_hash = content_hash(world)
+        world_token = world_hash[:12]
+        mesh_dedup, infra_batches = self._optimize_meshes(actors, mesh_dir, world_token) if m7_mode else (
             {"algorithm": "sha256-normalized-obj", "meshes": {}, "node_to_mesh_key": {}}, [])
         manifest = {
             "schema_version": "ue5_build_manifest/1.2" if m7_mode else "ue5_build_manifest/1.1",
             "world_id": world.meta.id,
-            "world_hash": content_hash(world),
+            "world_hash": world_hash,
             "coordinate_contract": "positions=ir.transforms.position(ue5); rotations=ir.transforms.rotation(ue5); procedural_obj=rh_zup_cm(interchange_obj_to_ue5_lh_cm)",
             "actors": actors,
             "materials": self._materials_manifest(world, records),

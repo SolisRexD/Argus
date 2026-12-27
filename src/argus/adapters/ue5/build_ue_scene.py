@@ -390,7 +390,54 @@ def apply_truth(actor, mesh_actor, material=None, components=None):
     ]
 
 
+def spawn_decal(rec, materials):
+    """Spawn an IR decal node as a UE DecalActor without requiring a mesh.
+
+    The IR keeps decal geometry engine independent.  Catalog-backed decal
+    materials are regular Material assets with decal domain configured by the
+    scene builder.  Older manifests simply omit the node and take the normal
+    StaticMeshActor path.
+    """
+    decal_cls = getattr(unreal, "DecalActor", None)
+    decal_component_cls = getattr(unreal, "DecalComponent", None)
+    if decal_cls is None or decal_component_cls is None:
+        unreal.log_warning(f"Argus: UE5 DecalActor unavailable for {rec.get('id')}")
+        return None
+    loc = vec(rec.get("position_ue_cm", [0.0, 0.0, 0.0]))
+    orientation = rot(rec.get("rotation_ue_wxyz", [1.0, 0.0, 0.0, 0.0]))
+    actor = EAA.spawn_actor_from_class(decal_cls, loc, orientation)
+    actor.set_actor_label(f"Argus_{rec['id']}")
+    comp = actor.get_component_by_class(decal_component_cls)
+    geom = rec.get("geometry") or {}
+    size = geom.get("size") or geom.get("dimensions") or rec.get("scale_ir") or [1.0, 1.0, 0.05]
+    try:
+        comp.set_editor_property("decal_size", unreal.Vector(float(size[0]) * 100.0,
+                                                               float(size[1]) * 100.0,
+                                                               float(size[2]) * 100.0))
+    except Exception:
+        actor.set_actor_scale3d(unreal.Vector(float(size[0]), float(size[1]), float(size[2])))
+    mat = materials.get(rec.get("material"))
+    if mat is not None:
+        try:
+            comp.set_editor_property("decal_material", mat)
+        except Exception:
+            pass
+    try:
+        comp.set_editor_property("sort_order", int(geom.get("sort_order", 0)))
+    except Exception:
+        pass
+    iid = int(rec.get("instance_id", 0))
+    actor.tags = list(actor.tags) + [
+        f"argus_instance_id:{iid}",
+        f"argus_semantic_class:{rec.get('semantic_class', 'prop')}",
+        "argus_decal:true",
+    ]
+    return actor
+
+
 def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
+    if rec.get("kind") == "decal" or "decal" in rec.get("tags", []):
+        return spawn_decal(rec, materials)
     g = rec["geometry"]
     meshes = []
     baked = bool(rec.get("mesh_baked_world"))
@@ -678,8 +725,20 @@ def _prepare_clean_level():
     """Ensure MAP_PATH is loaded and empty (idempotent across reruns)."""
     if EAL.does_asset_exist(MAP_PATH):
         LES.load_level(MAP_PATH)
+        cleanup_types = [
+            unreal.StaticMeshActor,
+            unreal.Light,
+            unreal.SkyLight,
+            unreal.SceneCapture2D,
+        ]
+        # Decals are regular level actors and otherwise survive a same-world
+        # rebuild, leaving stale road markings or stains in the next capture.
+        decal_cls = getattr(unreal, "DecalActor", None)
+        if decal_cls is not None:
+            cleanup_types.append(decal_cls)
+        cleanup_tuple = tuple(cleanup_types)
         for actor in list(EAA.get_all_level_actors()):
-            if isinstance(actor, (unreal.StaticMeshActor, unreal.Light, unreal.SkyLight, unreal.SceneCapture2D)):
+            if isinstance(actor, cleanup_tuple):
                 EAA.destroy_actor(actor)
     else:
         LES.new_level(MAP_PATH)

@@ -169,6 +169,24 @@ def finalize_ue5_episode(raw_episode_dir, out_episode_dir=None, depth_unit_scale
         else:
             ia = np.array(Image.open(inst_p))
             ids = ia[..., 0].astype(np.uint32) + (ia[..., 1].astype(np.uint32) << 8) + (ia[..., 2].astype(np.uint32) << 16)
+        # UE edge pixels can contain interpolated 24-bit colors that are not
+        # authored instance IDs.  Keep exact IDs and clear only values that
+        # cannot exist in the IR world, avoiding a misleading uint16 clamp to
+        # 65535 while preserving valid IDs losslessly.
+        known_ids = None
+        for candidate in (dst / "world_spec.json", src.parent / "world_spec.json"):
+            if candidate is None or not candidate.is_file():
+                continue
+            try:
+                spec = json.loads(candidate.read_text("utf-8"))
+                known_ids = {int(n["semantic"]["instance_id"]) for n in spec.get("nodes", [])
+                             if n.get("semantic") and n["semantic"].get("instance_id") is not None}
+                if known_ids:
+                    break
+            except (OSError, ValueError, TypeError, KeyError):
+                pass
+        if known_ids:
+            ids[~np.isin(ids, np.fromiter(known_ids, dtype=np.uint32))] = 0
         _write_png_gray(inst_out, np.clip(ids, 0, 65535).astype(np.uint16))
 
         # 4. Depth (UE SCS_SCENE_DEPTH in cm -> z_buffer_meters, sky/far -> NaN)

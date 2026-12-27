@@ -70,7 +70,7 @@ E:\Argus
 
 
 ## M4a / M4a.2 新增（2026-12-22）
-- `assets.import_artlibrary`：优先直读 `_catalog/CATALOG_INDEX.json`（474 项全品类按引用注册）；Binder 严格按 `license_tier == "cc0"` 隔离 GPL。
+- `assets.import_artlibrary`：优先读取 `_catalog/MERGED_CATALOG_INDEX.json`，并回退旧 `CATALOG_INDEX.json`（当前 551 项全品类按引用注册）；Binder 严格按 `license_tier == "cc0"` 隔离 GPL。
 - `generators/urban.py`：多街区城市路网 `road_network/1.0` + `urban_block/1.0`（OBB 地块切分 + 轻建筑 Split Grammar + LayoutSolver/Binder 植被与街景）。
 - `generators/terrain.py`：升级为可组合 Patch DAG（`grid` / `track` / `legacy`）+ 3D 贴地任务与 `ClearanceOracle` 障碍避让。
 - `adapters/ue5/`：`mesh_export.py`（heightfield/prism 烘焙 RH Z-up cm OBJ + 平面 `vt` UV，对接 UE 5.8 Interchange 自动转 LH）、`strategy.py`（能力协商+法线绿通道翻转）、`build_ue_scene.py`（纯 stdlib+unreal，PBR/HDRI/多网格 glTF/3 套真值材质+同步着色器屏障）、`capture_ue_episode.py`（纯 stdlib+unreal，4 路同步采集）、`finalize.py`（离线将 UE5 raw PNG/EXR 转为标准 FlowEpisode）。
@@ -114,3 +114,11 @@ E:\Argus
 - `src/argus/datasets/orthophoto.py` adds `mosaic_photographic_ortho()` with depth-pinhole projection and deterministic feather priority. `src/argus/datasets/exporters/rover_display.py` propagates photographic provenance into RoverControl map outputs.
 - `src/argus/qa/episode.py` records `crushed_black_ratio` with soft and hard thresholds.
 - `tests/test_ortho_mosaic.py`, `tests/test_ue5_m8_materials.py`, and the extended catalog tests cover the M8 behavior. Verification artifacts are under `.agent-workbench/verification/m8_*`.
+
+## M8.1 + M9 additions
+
+- `src/argus/assets/__init__.py` normalizes old, merged and incremental ArtLibrary indexes, preferring `MERGED_CATALOG_INDEX.json`.
+- `src/argus/pcg/palimpsest_assets.py` provides deterministic full-pool CC0 SemanticSlot binding, mature vegetation, facade/waterfront props, vehicles, tagged decals, and dynamic PBR/HDRI rotation. `tests/test_m9_dynamic_assets.py` locks category and GPL behavior.
+- `src/argus/adapters/ue5/__init__.py` content-addresses world assets. `build_ue_scene.py` consumes tagged decals as DecalActors and clears stale scene state. `tests/test_ue5_m9_content_address.py` locks cross-world isolation.
+- `src/argus/datasets/orthophoto.py` uses continuous bilinear footprint splatting, exposure normalization, overlap feathering, and hole filling. `tests/test_m9_ortho_continuous.py` locks no-hole behavior for coarse source frames.
+- `docs/rfc/RFC-0009-artlibrary-full-consumption-and-seamless-ue5.md` records the M8.1/M9 interfaces. Verification is under `.agent-workbench/verification/m9_*` and `.agent-workbench/verification/m9_artlibrary_ue58.json`.

@@ -181,3 +181,13 @@
 2. 正射拼接优先消费 UE 深度和针孔内参。每个像素按逆光轴距离保留最佳样本，避免高楼投影重影，并记录投影模式、覆盖尺寸和接缝 MAE。
 3. `crushed_black_ratio` 默认软告警，M8 实测用 `crushed_black_hard=True` 复核两个场景。城镇计划使用一个重复的安全街景机位满足严格门禁，同时保留四路真值与可追溯的帧元数据。
 4. M8 交付保留视觉限制说明。现有程序化建筑壳体仍然是简化几何，UE 光照、PBR、植被双面材质、水面响应和多帧正射投影已经完成。
+
+## M8.1 + M9 决策 - 2026-12-27
+
+1. ArtLibrary 导入器把 `MERGED_CATALOG_INDEX.json` 作为首选候选，同时兼容 `CATALOG_INDEX_MERGED.json`、V2、旧总索引与结构化增量格式。导入只写引用和元数据，不复制二进制，Binder 的硬门禁仍是 `license_tier == cc0`。
+2. 动态资产消费由语义槽位和确定性池轮换驱动。AssetGeom 继续保留 fallback 包围盒，Decal 使用带 `decal` 标签的引擎无关节点，由 UE5 适配器实例化为 DecalActor/DecalComponent。
+3. UE5 过程网格和 infra batch 名称包含 world content hash 前缀。跨世界构建以两个最终 `meshes` 目录文件名交集为零作为串台回归门禁，同场景重建先清理过期来源。
+4. 正射采用深度+针孔投影、双线性 footprint splat、稳健中位数曝光归一化和重叠羽化。发布的 `ortho.tif` 保留 EPSG:32649 和 `ARGUS_ORTHO_SOURCE=ue5_photographic`，RoverControl 由同一摄影栅格重投影生成。
+5. UE5 finalize 对 24-bit 实例流的抗锯齿边缘色使用当前 world_spec 的已知 ID 白名单归零，保留有效实例真值并避免伪 ID 污染 QA。
+6. 新索引中的成熟植被网格会显著增加 UE 导入内存与耗时。此次仍按用户约束串行完成两场景，后续大规模生产应按资产复杂度做预算或预烘焙 LOD。
+7. 校园 raw episode 的旧 world_hash 在离线 finalize 前同步为最终 UE manifest hash，图像和相机位姿未变，随后重新通过 Episode QA。

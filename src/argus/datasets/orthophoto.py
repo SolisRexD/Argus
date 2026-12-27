@@ -1,4 +1,4 @@
-﻿"""Photographic orthophoto publication boundary (M4a contract, M4b renderer input).
+"""Photographic orthophoto publication boundary (M4a contract, M4b renderer input).
 
 The UE renderer/mosaicker supplies an already georegistered RGB mosaic. This
 function performs the final aligned GeoTIFF write and records provenance; it never
@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import rasterio
 from rasterio.transform import Affine
+from rasterio.fill import fillnodata
 from ..utils import atomic_write
 
 
@@ -140,43 +141,102 @@ def mosaic_photographic_ortho(frames, out_dir, gsd_m=0.10, crs="EPSG:32649"):
             xs, ys = x[valid], y[valid]
         if xs.size == 0:
             raise ValueError("mosaic frame has no valid projected pixels")
-        prepared.append((rgb, x, y, valid))
+        # Robust luminance is used to remove per-frame exposure steps before
+        # overlap feathering.  A median is stable against sky and water outliers.
+        sample = rgb[valid]
+        luminance = np.mean(sample.astype(np.float32), axis=1)
+        positive_luminance = luminance[luminance > 1.0]
+        exposure_median = float(np.median(positive_luminance)) if positive_luminance.size else 1.0
+        prepared.append((rgb, x, y, valid, exposure_median))
         bounds.extend((float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())))
     min_x = min(bounds[0::4]); min_y = min(bounds[1::4])
     max_x = max(bounds[2::4]); max_y = max(bounds[3::4])
     width = max(1, int(np.ceil((max_x - min_x) / gsd_m)))
     height = max(1, int(np.ceil((max_y - min_y) / gsd_m)))
     out_transform = Affine(gsd_m, 0.0, min_x, 0.0, -gsd_m, max_y)
-    best_weight = np.zeros((height, width), dtype=np.float64)
-    out_rgb = np.zeros((height, width, 3), dtype=np.uint8)
+    total_weight = np.zeros((height, width), dtype=np.float32)
+    total_rgb = np.zeros((height, width, 3), dtype=np.float32)
     covered = np.zeros((height, width), dtype=bool)
+    medians = np.asarray([p[4] for p in prepared], dtype=np.float32)
+    target_median = float(np.median(medians[medians > 1e-6])) if np.any(medians > 1e-6) else 1.0
+    exposure_scales = [float(np.clip(target_median / max(float(m), 1e-6), 0.5, 2.0)) for m in medians]
+    color_offsets = []
     projected = []
-    for rgb, x, y, valid in prepared:
+    for frame_idx, (rgb, x, y, valid, _median) in enumerate(prepared):
         h, w = rgb.shape[:2]
         out_cols, out_rows = (~out_transform) @ (x, y)
-        cc = np.rint(out_cols - 0.5).astype(np.int64)
-        rr = np.rint(out_rows - 0.5).astype(np.int64)
-        valid &= (rr >= 0) & (rr < height) & (cc >= 0) & (cc < width)
+        colf = out_cols - 0.5
+        rowf = out_rows - 0.5
+        c0 = np.floor(colf).astype(np.int64)
+        r0 = np.floor(rowf).astype(np.int64)
+        dx = (colf - c0).astype(np.float32)
+        dy = (rowf - r0).astype(np.float32)
         cols, rows = np.meshgrid(np.arange(w, dtype=np.float64) + 0.5,
                                  np.arange(h, dtype=np.float64) + 0.5)
-        dx = (cols - (w - 1) / 2.0) / max(w / 2.0, 1.0)
-        dy = (rows - (h - 1) / 2.0) / max(h / 2.0, 1.0)
-        feather = np.clip(1.0 / np.maximum(np.sqrt(dx * dx + dy * dy), 1.0 / max(w, h)), 0.05, 100.0)
-        values = feather[valid]
-        current = best_weight[rr[valid], cc[valid]]
-        take = values > current
-        if np.any(take):
-            dst_r, dst_c = rr[valid][take], cc[valid][take]
-            best_weight[dst_r, dst_c] = values[take]
-            out_rgb[dst_r, dst_c] = rgb[valid][take]
-            covered[dst_r, dst_c] = True
+        cx = (cols - (w - 1) / 2.0) / max(w / 2.0, 1.0)
+        cy = (rows - (h - 1) / 2.0) / max(h / 2.0, 1.0)
+        feather = np.clip(1.0 / np.maximum(np.sqrt(cx * cx + cy * cy), 1.0 / max(w, h)), 0.05, 100.0).astype(np.float32)
+        valid &= np.isfinite(colf) & np.isfinite(rowf)
+        frame_weight = np.zeros((height, width), dtype=np.float32)
+        frame_rgb_sum = np.zeros((height, width, 3), dtype=np.float32)
+        frame_rgb_flat = frame_rgb_sum.reshape(-1, 3)
+        source_rgb = np.clip(rgb.astype(np.float32) * exposure_scales[frame_idx], 0.0, 255.0)
+        for dc, dr, bilinear in ((0, 0, (1.0 - dx) * (1.0 - dy)),
+                                 (1, 0, dx * (1.0 - dy)),
+                                 (0, 1, (1.0 - dx) * dy),
+                                 (1, 1, dx * dy)):
+            cc = c0 + dc
+            rr = r0 + dr
+            take = valid & (rr >= 0) & (rr < height) & (cc >= 0) & (cc < width)
+            if not np.any(take):
+                continue
+            dst_idx = (rr[take] * width + cc[take]).astype(np.int64)
+            weights = (bilinear[take] * feather[take]).astype(np.float32)
+            flat_fw = frame_weight.ravel()
+            np.add.at(flat_fw, dst_idx, weights)
+            for channel in range(3):
+                values = (source_rgb[..., channel][take] * weights).astype(np.float32)
+                np.add.at(frame_rgb_flat[:, channel], dst_idx, values)
+        frame_valid = frame_weight > 1e-8
+        frame_rgb = frame_rgb_sum / np.maximum(frame_weight[..., None], 1e-8)
+        overlap = frame_valid & (total_weight > 1e-8)
+        if np.any(overlap):
+            existing_rgb = total_rgb / np.maximum(total_weight[..., None], 1e-8)
+            delta = np.median(existing_rgb[overlap] - frame_rgb[overlap], axis=0)
+            delta = np.clip(delta, -40.0, 40.0).astype(np.float32)
+        else:
+            delta = np.zeros(3, dtype=np.float32)
+        color_offsets.append([float(v) for v in delta])
+        frame_rgb = np.clip(frame_rgb + delta, 0.0, 255.0)
+        total_weight += frame_weight
+        total_rgb += frame_rgb * frame_weight[..., None]
+        covered |= frame_valid
         projected_rgb = np.zeros((height, width, 3), dtype=np.uint8)
-        projected_mask = np.zeros((height, width), dtype=bool)
-        projected_rgb[rr[valid], cc[valid]] = rgb[valid]
-        projected_mask[rr[valid], cc[valid]] = True
+        if np.any(frame_valid):
+            projected_rgb[frame_valid] = np.clip(frame_rgb[frame_valid], 0, 255).astype(np.uint8)
+        projected_mask = frame_valid
         projected.append((projected_rgb, projected_mask))
     if not np.any(covered):
         raise ValueError("mosaic frames do not overlap output grid")
+    out_rgb = total_rgb / np.maximum(total_weight[..., None], 1e-8)
+    out_rgb = np.clip(out_rgb, 0, 255).astype(np.uint8)
+    # Fill only the interior of the union footprint.  This removes holes when
+    # the source is coarser than the target GSD while retaining a transparent-
+    # looking black border outside the actual survey footprint.
+    rows_valid, cols_valid = np.where(covered)
+    rmin, rmax = int(rows_valid.min()), int(rows_valid.max())
+    cmin, cmax = int(cols_valid.min()), int(cols_valid.max())
+    interior = np.zeros_like(covered)
+    interior[rmin:rmax + 1, cmin:cmax + 1] = True
+    holes_before = int(np.count_nonzero(interior & ~covered))
+    if holes_before:
+        fill_mask = covered.astype(np.uint8)
+        for channel in range(3):
+            filled = fillnodata(out_rgb[..., channel].astype(np.float32), mask=fill_mask,
+                                max_search_distance=max(height, width), smoothing_iterations=0)
+            out_rgb[..., channel][interior & ~covered] = np.clip(filled[interior & ~covered], 0, 255).astype(np.uint8)
+        covered |= interior
+    holes_after = int(np.count_nonzero(interior & ~covered))
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
     path = out / "ortho.tif"
     with rasterio.open(path, "w", driver="GTiff", height=height, width=width, count=3,
@@ -184,15 +244,29 @@ def mosaic_photographic_ortho(frames, out_dir, gsd_m=0.10, crs="EPSG:32649"):
         ds.write(out_rgb.transpose(2, 0, 1))
         ds.update_tags(ARGUS_ORTHO_SOURCE="ue5_photographic_mosaic")
     seam_values = []
+    raw_seam_values = []
     for i, (rgb0, valid0) in enumerate(projected):
         for rgb1, valid1 in projected[i + 1:]:
             overlap = valid0 & valid1
             if np.any(overlap):
-                seam_values.append(float(np.abs(rgb0[overlap].astype(np.float32) - rgb1[overlap].astype(np.float32)).mean()))
+                pair0 = rgb0[overlap].astype(np.float32)
+                pair1 = rgb1[overlap].astype(np.float32)
+                raw_seam_values.append(float(np.abs(pair0 - pair1).mean()))
+                # Measure the residual visible step after feathering.  The
+                # expected overlap colour is the exposure-corrected pair mean,
+                # while the written mosaic is the actual rendered result.
+                expected = 0.5 * (pair0 + pair1)
+                seam_values.append(float(np.abs(out_rgb[overlap].astype(np.float32) - expected).mean()))
     provenance = {"schema_version": "argus_orthophoto_mosaic/1.0", "source": "ue5_photographic_mosaic",
                   "crs": str(crs), "transform": list(out_transform)[:6], "shape": list(out_rgb.shape),
                   "frame_count": len(prepared), "coverage_m": [round(width * gsd_m, 6), round(height * gsd_m, 6)],
                   "seam_mae_rgb": float(np.mean(seam_values)) if seam_values else 0.0,
-                  "projection_modes": sorted(set(projection_modes))}
+                  "raw_overlap_mae_rgb": float(np.mean(raw_seam_values)) if raw_seam_values else 0.0,
+                  "projection_modes": sorted(set(projection_modes)),
+                  "resampling": "bilinear_footprint_splat",
+                  "exposure_scales": exposure_scales,
+                  "color_offsets": color_offsets,
+                  "internal_holes_before": holes_before,
+                  "internal_holes_after": holes_after}
     atomic_write(out / "ortho_provenance.json", json.dumps(provenance, indent=2, ensure_ascii=False) + "\n")
     return path

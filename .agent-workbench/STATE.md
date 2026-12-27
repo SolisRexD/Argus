@@ -97,3 +97,12 @@
 - 新增 `mosaic_photographic_ortho()`。9 帧重叠 Nadir 通过 UE 深度与针孔内参投影到 EPSG:32649，覆盖 419.3 m × 302.1 m，接缝 MAE 9.9389，WGS84/UTM 四角往返误差 1.62e-9 m。RoverControl 摄影瓦片 57 张。
 - 全量 `uv run pytest -q -o addopts= --tb=short -ra` 为 200 passed。证据写入 `.agent-workbench/verification/m8_ue58_photoreal.json`，复核图位于 `.agent-workbench/verification/m8_*`。
 - 为通过黑块硬门禁，城镇标准计划第 4 个街景槽位复用最稳定的已通过预筛机位。该帧仍是独立采集结果，四路真值完整。程序化建筑外壳在复核图中仍偏简化，M8 没有替换为高模建筑资产。
+
+## 2026-12-27 · M8.1 + M9 收口
+
+- `E:\ArtLibrary\_catalog\MERGED_CATALOG_INDEX.json` 已发布并接入导入器。`catalog/catalog.json` 已同步为 551 项，含 466 CC0、85 GPL 隔离，目录校验 0 问题。导入器仍保留旧 `CATALOG_INDEX.json`、增量包和其它合并文件名回退。
+- 新增 RFC-0009、动态 SemanticSlot/Binder 消费、立面挂件、滨水/街景设施、车辆、Decal 标签节点、多 PBR/HDRI 轮换。两张 catalog 世界均为 128 个去重 CC0 引用，单图 1329/1331 个 AssetGeom，五类资产均有使用，GPL 为 0。
+- 重新生成并验证 `river_valley_town_800m_ue`（5756 节点，hash `119cc34e...219b817`）与 `palimpsest_campus_800m_ue`（4631 节点，hash `d210a8de...cae8069`）。UE 5.8.3 单进程分别生成 5735/5735 与 4610/4610 Actor，16/15 OBJ，4/4 基础设施合批，跨世界 OBJ 名称交集 0。
+- 城镇 Episode 8 帧、校园 Episode 6 帧均 PASS，bad_frames 0，逐帧 depth alignment 1.0，sem/inst parity 最低 0.998957，crushed-black 最大 0.003261/0.000332。glTF mask 可见范围命中 3/3 与 5/5。
+- 9 帧 Nadir 正射使用 bilinear footprint splat、曝光归一化与重叠羽化。输出覆盖 419.3 m × 302.1 m，`seam_mae_rgb=4.232137`，内部空洞 1,038,621 → 0，EPSG:32649，`ARGUS_ORTHO_SOURCE=ue5_photographic`，RoverControl 111 张 WebP。
+- `finalize.py` 过滤不属于 world_spec 的抗锯齿实例颜色，避免伪造 65535 ID。校园首帧沿用碰撞预筛后的安全机位。复核图仍显示程序化建筑壳体较简化，动态绑定已扩大库使用但未将全部高模资产同时塞入单个世界。

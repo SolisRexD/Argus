@@ -42,6 +42,8 @@ def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tup
             "asset_mode": "catalog",
             "asset_geom_count": int(getattr(scene, "_m7_catalog_geom_count", 0)),
             "asset_ref_count": len(getattr(scene, "_m7_catalog_refs", {})),
+            "asset_category_counts": dict(getattr(scene, "_m9_catalog_category_counts", {})),
+            "asset_ids": list(getattr(scene, "_m9_catalog_asset_ids", [])),
             "license_policy": "license_tier==cc0",
         }
     return world, attachments, provenance
