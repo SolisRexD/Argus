@@ -175,6 +175,13 @@ def qa(world_dir: Path, dataset_dir: Path, episode: Path = typer.Option(None)):
     typer.echo(("QA PASS" if report["passed"] else "QA FAIL") + f" -> {dataset_dir / 'qa_report.html'}")
     if episode is not None:
         er = qa_episode(world_dir, episode)
+        if "m10" in w.extensions:
+            from .qa.foundation import gate_visual_fidelity
+            vf, vm = gate_visual_fidelity(episode)
+            er["findings"].extend(vars(f) for f in vf)
+            er.setdefault("metrics", {})["m10_visual_fidelity"] = vm
+            er["passed"] = er["passed"] and not any(f.severity == "error" for f in vf)
+            (episode / "episode_qa.json").write_text(json.dumps(er, indent=2, ensure_ascii=False), "utf-8")
         typer.echo(("EPISODE QA PASS" if er["passed"] else "EPISODE QA FAIL") + f" -> {episode / 'episode_qa.json'}")
         for f in er["findings"]:
             if f["severity"] == "error":

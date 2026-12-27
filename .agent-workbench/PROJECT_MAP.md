@@ -122,3 +122,11 @@ E:\Argus
 - `src/argus/adapters/ue5/__init__.py` content-addresses world assets. `build_ue_scene.py` consumes tagged decals as DecalActors and clears stale scene state. `tests/test_ue5_m9_content_address.py` locks cross-world isolation.
 - `src/argus/datasets/orthophoto.py` uses continuous bilinear footprint splatting, exposure normalization, overlap feathering, and hole filling. `tests/test_m9_ortho_continuous.py` locks no-hole behavior for coarse source frames.
 - `docs/rfc/RFC-0009-artlibrary-full-consumption-and-seamless-ue5.md` records the M8.1/M9 interfaces. Verification is under `.agent-workbench/verification/m9_*` and `.agent-workbench/verification/m9_artlibrary_ue58.json`.
+
+## M10 3A additions
+
+- `docs/rfc/RFC-0010-3a-terrain-roads-grounding-and-splatmap.md` defines opt-in terrain erosion, splat channels, road/bridge continuity, grounding and UE/preview contracts.
+- `src/argus/pcg/hydrology.py` and `src/argus/pcg/road_assembly.py` implement M10 terrain and bridge geometry. `src/argus/qa/foundation.py` implements grounding, continuity, asset sanity and visual-fidelity gates.
+- `src/argus/adapters/ue5/build_ue_scene.py` builds four-channel terrain splat materials with normalized metric UVs. `src/argus/datasets/exporters/occupancy.py` preserves lane centerline free space.
+- `configs/generators/*_800m_m10.yaml` are the M10 catalog presets. Verification artifacts are under `.agent-workbench/verification/m10_*`.
+- `tests/test_m10_{terrain_splat,roads,assets_grounding,foundation_qa}.py` and `tests/test_ue5_m10_render_contract.py` cover the M10 additions.

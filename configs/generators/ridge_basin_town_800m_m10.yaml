@@ -1,0 +1,12 @@
+# M10 non-axis-aligned terrain proof scene.
+theme: ridge_basin
+extent_m: 800
+river_width_m: 14
+relief_m: 48
+tributaries: 2
+lake: true
+georef: nwpu_changan
+asset_mode: catalog
+catalog_path: catalog/catalog.json
+m10: true
+hydrology_yaw_deg: 28

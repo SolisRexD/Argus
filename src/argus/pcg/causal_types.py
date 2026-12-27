@@ -220,6 +220,11 @@ class HydrologyField:
     lakes: list[list[Vec2]] = field(default_factory=list)
     floodplain_m: float = 0.0
     wavelength_m: float = 0.0
+    # Four-channel terrain material weights, co-registered with grid.elevation.
+    splatmap: np.ndarray | None = None
+    splat_channels: tuple[str, ...] = (
+        "meadow_grass", "forest_floor", "wet_bank_pebble", "steep_rock"
+    )
 
     def eval(self, x, y):
         return self.grid.sample("elevation", x, y)
@@ -228,10 +233,25 @@ class HydrologyField:
         return float(self.eval(x, y))
 
     def publish(self, attachments: dict) -> dict:
-        return dict(grid=self.grid.publish(attachments), main=self.main, width_m=self.width_m,
-                    tributaries=self.tributaries, tributary_widths_m=self.tributary_widths_m,
-                    lakes=self.lakes, floodplain_m=self.floodplain_m, wavelength_m=self.wavelength_m,
-                    water=self.water.__geo_interface__)
+        grid = self.grid.publish(attachments)
+        result = dict(grid=grid, main=self.main, width_m=self.width_m,
+                      tributaries=self.tributaries, tributary_widths_m=self.tributary_widths_m,
+                      lakes=self.lakes, floodplain_m=self.floodplain_m, wavelength_m=self.wavelength_m,
+                      water=self.water.__geo_interface__)
+        if self.splatmap is not None:
+            if self.splatmap.ndim != 3 or self.splatmap.shape[-1] != 4:
+                raise ValueError("splatmap must be HxWx4")
+            weights = np.asarray(self.splatmap, dtype=np.float32)
+            if not np.isfinite(weights).all() or np.any(weights < -1e-6):
+                raise ValueError("splatmap contains invalid weights")
+            sums = weights.sum(axis=-1)
+            if not np.allclose(sums, 1.0, atol=2e-4):
+                raise ValueError("splatmap channels must sum to one")
+            path = "attachments/biome/splatmap.f32.npy"
+            attachments[path] = weights
+            result["splatmap_file"] = path
+            result["splat_channels"] = list(self.splat_channels)
+        return result
 
 
 class BridgeSpan(CausalModel):

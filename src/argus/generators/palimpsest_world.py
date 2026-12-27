@@ -34,6 +34,15 @@ def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tup
         "theme": cfg["theme"], "hydrology": field.publish(attachments),
         "graph": graph.publish(), "lots": [lot.model_dump(mode="json") for lot in lots],
     }
+    if bool(cfg.get("m10", cfg.get("m10_3a", False))):
+        world.extensions["m10"] = {
+            "schema_version": "m10_foundation/1.0",
+            "terrain": {"splat_channels": ["meadow_grass", "forest_floor",
+                                              "wet_bank_pebble", "steep_rock"],
+                         "erosion": "stream_power_plus_thermal"},
+            "road": {"junction_returns": "circular_fillet", "bridge_structure": True},
+            "grounding": {"contract": "pivot_at_bottom", "max_positive_error_m": 0.06},
+        }
     if cfg.get("asset_mode", "proxy") == "catalog":
         from ..pcg.palimpsest_assets import attach_catalog_to_world
         attach_catalog_to_world(world, scene, cfg)

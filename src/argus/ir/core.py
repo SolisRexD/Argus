@@ -110,6 +110,21 @@ class HeightfieldGeom(StrictModel):
     size: tuple[float, float]    # metres (sx, sy), centred on node local origin
     rows: int = Field(ge=2)
     cols: int = Field(ge=2)
+    # Optional M10 terrain material weights. The attachment is an HxWx4
+    # float32 array whose channels are named by ``splat_channels`` and sum to 1.
+    # Keeping these fields optional preserves worldspec/1.1 readers.
+    splatmap_file: str | None = None
+    splat_channels: tuple[str, ...] = (
+        "meadow_grass", "forest_floor", "wet_bank_pebble", "steep_rock"
+    )
+
+    @model_validator(mode="after")
+    def _splat_contract(self):
+        if self.splatmap_file is not None and len(self.splat_channels) != 4:
+            raise ValueError("heightfield splatmap requires exactly four channels")
+        if len(set(self.splat_channels)) != len(self.splat_channels):
+            raise ValueError("heightfield splat channels must be unique")
+        return self
 
 
 class MeshGeom(StrictModel):
@@ -196,6 +211,10 @@ class AssetRef(StrictModel):
     dimensions_m: Vec3 | None = None
     pivot_offset: Vec3 = (0.0, 0.0, 0.0)
     front_axis: str = "+X"
+    # Optional structured ArtLibrary inference.  Engines may ignore this
+    # metadata, while binders and grounding QA use it to reject cross-domain
+    # assets and choose a support contract.
+    pcg: dict = {}
 
 
 class Material(StrictModel):

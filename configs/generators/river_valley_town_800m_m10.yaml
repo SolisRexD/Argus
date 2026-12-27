@@ -1,0 +1,11 @@
+# M7 opt-in catalog mode. Proxy mode remains the default in the base config.
+theme: town
+extent_m: 800
+river_width_m: 18
+relief_m: 36
+tributaries: 1
+lake: false
+georef: nwpu_changan
+asset_mode: catalog
+catalog_path: catalog/catalog.json
+m10: true

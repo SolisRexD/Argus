@@ -108,6 +108,22 @@ class UE5Adapter(EngineAdapter):
                 dst = out / n.geometry.file
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(Path(world_dir) / n.geometry.file, dst)
+                if n.geometry.splatmap_file:
+                    splat_src = Path(world_dir) / n.geometry.splatmap_file
+                    splat_dst = out / n.geometry.splatmap_file
+                    splat_dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(splat_src, splat_dst)
+                    # UE imports PNG/TGA textures directly. Keep the IR
+                    # float32 attachment as the source of truth and provide a
+                    # lossless 8-bit visualization/weight texture for the
+                    # runtime material graph.
+                    try:
+                        from PIL import Image
+                        splat = np.load(splat_src, allow_pickle=False)
+                        Image.fromarray(np.clip(np.rint(splat * 255.0), 0, 255).astype(np.uint8), mode="RGBA").save(
+                            splat_dst.with_suffix(".png"))
+                    except Exception as exc:
+                        raise RuntimeError(f"failed to materialize terrain splatmap {splat_src}: {exc}") from exc
 
     def _export_actor(self, world, world_dir, node, mesh_dir: Path) -> dict:
         t, q = world.world_pose(node)
@@ -130,7 +146,9 @@ class UE5Adapter(EngineAdapter):
             h, xmin, ymin, dx, dy = heightfield_grid(world, node, world_dir)
             rel = f"meshes/{safe_name(node.id)}.obj"
             stats = export_heightfield_obj(h, xmin, ymin, dx, dy, mesh_dir / f"{safe_name(node.id)}.obj")
-            rec.update(mesh_file=rel, mesh_baked_world=True, mesh_stats=stats)
+            rec.update(mesh_file=rel, mesh_baked_world=True, mesh_stats=stats,
+                       splatmap_file=g.splatmap_file,
+                       splat_channels=list(g.splat_channels))
         elif g.kind == "primitive" and g.shape == "prism":
             rel = f"meshes/{safe_name(node.id)}.obj"
             stats = export_prism_obj(g.polygon, g.holes, g.height, t, q, sc,
@@ -428,6 +446,13 @@ class UE5Adapter(EngineAdapter):
             manifest.update({"mesh_dedup": mesh_dedup, "infra_batches": infra_batches,
                              "water_material": {"base_color": [0.03, 0.18, 0.24], "roughness": 0.06,
                                                  "specular": 0.90, "metallic": 0.0, "uv_scale_m": 8.0}})
+        terrain = next((a for a in actors if a.get("kind") == "heightfield" and a.get("splatmap_file")), None)
+        if terrain:
+            manifest["terrain_splatmap"] = {
+                "file": str(Path(terrain["splatmap_file"]).with_suffix(".png")).replace("\\", "/"),
+                "channels": terrain.get("splat_channels", []),
+                "source": terrain["splatmap_file"],
+            }
         atomic_write(out / "ue_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
         here = Path(__file__).parent
         shutil.copyfile(here / "build_ue_scene.py", out / "build_ue_scene.py")

@@ -232,8 +232,13 @@ def build_pbr_materials():
         tex_root = ROOT / "assets" / pbr_id if pbr_id else None
         tex_dest = f"/Game/Argus/Textures/{pbr_id}" if pbr_id else ""
         uv_scale = mat_rec.get("uv_scale_m", [1.0, 1.0])
-        uv_u = 1.0 / max(float(uv_scale[0] if uv_scale else 1.0) * 100.0, 1.0)
-        uv_v = 1.0 / max(float(uv_scale[1] if uv_scale else 1.0) * 100.0, 1.0)
+        # OBJ ``vt`` coordinates are authored in IR metres.  UE imports the
+        # mesh as centimetres, while texture tiling is a world/material
+        # concern.  Do not convert the manifest's metre tile size a second
+        # time here.  The previous ``* 100`` made a 2 m tile effectively
+        # 200 m and rendered PBR surfaces as a flat colour.
+        uv_u = 1.0 / max(float(uv_scale[0] if uv_scale else 1.0), 1e-6)
+        uv_v = 1.0 / max(float(uv_scale[1] if uv_scale else 1.0), 1e-6)
 
         def _coords(x, y):
             tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, x, y)
@@ -360,6 +365,85 @@ def build_water_material():
             _connect_expr(scale, "", uv_mul, "B")
             _connect_expr(uv_mul, "", nnode, "UVs")
             _connect_prop(nnode, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    MEL.recompile_material(asset)
+    EAL.save_loaded_asset(asset)
+    return asset
+
+
+def build_terrain_splat_material():
+    """Build the four-channel terrain blend from the exported M10 weight map."""
+    cfg = M.get("terrain_splatmap") or {}
+    rel = cfg.get("file")
+    if not rel:
+        return None
+    source = ROOT / rel
+    if not source.is_file():
+        raise RuntimeError(f"Argus: terrain splatmap missing: {source}")
+    path = "/Game/Argus/Materials/M_ArgusTerrainSplat"
+    if EAL.does_asset_exist(path):
+        asset = EAL.load_asset(path)
+        MEL.delete_all_material_expressions(asset)
+    else:
+        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_ArgusTerrainSplat", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
+        )
+    asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
+    asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    tex = import_texture(source, "/Game/Argus/Textures/Terrain", is_normal=False)
+    if tex is None:
+        raise RuntimeError(f"Argus: failed to import terrain splatmap: {source}")
+    try:
+        tex.set_editor_property("srgb", False)
+        EAL.save_loaded_asset(tex)
+    except Exception:
+        pass
+    tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, -900, 60)
+    # Procedural OBJ exporters use metric planar UVs.  The terrain spans
+    # roughly 800 m, so normalize those coordinates into the splat texture's
+    # [0, 1] domain instead of repeating a 1 m map hundreds of times.
+    terrain = next((a for a in M.get("actors", []) if a.get("kind") == "heightfield"), {})
+    extent = terrain.get("geometry", {}).get("size", [800.0, 800.0])
+    uv_extent = max(float(extent[0]), float(extent[1]), 1.0)
+    uv_mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, -820, 60)
+    uv_factor = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -1020, 180)
+    uv_factor.set_editor_property("r", 1.0 / uv_extent)
+    uv_add = MEL.create_material_expression(asset, unreal.MaterialExpressionAdd, -650, 60)
+    uv_offset = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -820, 220)
+    uv_offset.set_editor_property("r", 0.5)
+    _connect_expr(tc, "", uv_mul, "A")
+    _connect_expr(uv_factor, "", uv_mul, "B")
+    _connect_expr(uv_mul, "", uv_add, "A")
+    _connect_expr(uv_offset, "", uv_add, "B")
+    sample = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -680, 60)
+    sample.texture = tex
+    _linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+    sample.set_editor_property("sampler_type", _linear)
+    sample.sampler_type = _linear
+    _connect_expr(uv_add, "", sample, "UVs")
+
+    def color(x, y, rgb):
+        n = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, x, y)
+        n.set_editor_property("constant", unreal.LinearColor(float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0))
+        return n
+
+    def lerp(a, b, alpha, x, y):
+        n = MEL.create_material_expression(asset, unreal.MaterialExpressionLinearInterpolate, x, y)
+        _connect_expr(a, "", n, "A")
+        _connect_expr(b, "", n, "B")
+        _connect_expr(sample, alpha, n, "Alpha")
+        return n
+
+    meadow = color(-420, -220, (0.34, 0.54, 0.22))
+    forest = color(-420, -80, (0.16, 0.30, 0.18))
+    wet = color(-420, 60, (0.24, 0.30, 0.24))
+    rock = color(-420, 200, (0.42, 0.38, 0.34))
+    a = lerp(meadow, forest, "G", -140, -150)
+    b = lerp(a, wet, "B", 80, -40)
+    c = lerp(b, rock, "A", 300, 80)
+    _connect_prop(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, 300, 260)
+    rough.set_editor_property("r", 0.78)
+    _connect_prop(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
     return asset
@@ -747,6 +831,9 @@ def _prepare_clean_level():
 def main():
     _prepare_clean_level()
     materials = build_pbr_materials()
+    terrain_mat = build_terrain_splat_material()
+    if terrain_mat is not None:
+        materials["grass"] = terrain_mat
     materials["__water__"] = build_water_material()
     mesh_cache = {}
     dedup_cache = {}

@@ -249,6 +249,13 @@ def _import_catalog_index(root: Path, index_path: Path, root_var: str, limit: in
         vocab = _first_value(item, "open_vocab", "tags", "keywords", default=[])
         if isinstance(vocab, str):
             vocab = [vocab]
+        # The merged publisher index carries the structured PCG inference used
+        # by the M10 outdoor binder.  Preserve it verbatim so importing the
+        # catalog never throws away role, attachment, size, or environment
+        # constraints.  Older indexes simply omit the field.
+        pcg = _first_value(item, "pcg", "pcg_metadata", default={})
+        if not isinstance(pcg, dict):
+            pcg = {}
         entries.append({
             "asset_id": _first_value(item, "asset_id", "id", "uid"), "root_var": root_var, "rel_path": rel,
             "category": _first_value(item, "category", "asset_type", "kind"), "primary_file": primary,
@@ -257,6 +264,7 @@ def _import_catalog_index(root: Path, index_path: Path, root_var: str, limit: in
             "semantic_hint": concept,
             "semantic_class": _first_value(item, "semantic_class", "ontology_class", default="prop"),
             "open_vocab": list(vocab or []), "tags": list(vocab or []),
+            "pcg": pcg,
             "confidence": _first_value(item, "confidence", "classification_confidence", default="low"),
             "verified_by_human": bool(_first_value(item, "verified_by_human", "verified", default=False)),
             "quality_status": _first_value(item, "quality_status", "status"),
@@ -326,6 +334,7 @@ def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", lim
                         "semantic_class": cls,
                         "open_vocab": vocab,
                         "tags": tags,
+                        "pcg": meta.get("pcg") or cls_meta.get("pcg") or {},
                         "confidence": cls_meta.get("confidence", "low"),
                         "verified_by_human": cls_meta.get("verified_by_human", False),
                         "dimensions_m": list(dims) if dims else None,

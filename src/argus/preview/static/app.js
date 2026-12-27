@@ -205,6 +205,17 @@ if (P.heightfield) {
   const tint = new THREE.Color();
   for (let i = 0; i < hf.data.length; i++) {
     const u = Math.max(0, Math.min(1, (hf.data[i] - zmin) / dz));
+    if (hf.splat && hf.splat.length >= (i + 1) * 4) {
+      // M10 channel order is meadow, forest floor, wet bank, steep rock.
+      // Blend display colours directly from the normalized physical weights.
+      const k = i * 4;
+      tint.setRGB(0.43, 0.62, 0.29).multiplyScalar(hf.splat[k]);
+      const forestTint = new THREE.Color(0.18, 0.34, 0.22).multiplyScalar(hf.splat[k + 1]);
+      const wetTint = new THREE.Color(0.43, 0.39, 0.25).multiplyScalar(hf.splat[k + 2]);
+      const rockTint = new THREE.Color(0.48, 0.45, 0.42).multiplyScalar(hf.splat[k + 3]);
+      tint.add(forestTint).add(wetTint).add(rockTint).toArray(cols, i * 3);
+      continue;
+    }
     if (hf.moisture) {
       // Same north-first vertex order as the DTM. Expose dry, steep ridges
       // as scree rather than painting the entire upper third grey.

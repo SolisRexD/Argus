@@ -42,6 +42,20 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
             heightfield = {"data": [round(float(v), 3) for v in h_disp[::-1].ravel()],
                            "rows": int(h_disp.shape[0]), "cols": int(h_disp.shape[1]),
                            "size": list(g.size), "t": t.tolist()}
+            # Optional M10 four-channel terrain weights share the DTM lattice.
+            # Keep them in the preview payload so Three.js can render the same
+            # physical/biome split as the engine adapters.  Older worlds simply
+            # omit this field and retain the historical elevation tint.
+            splat_file = getattr(g, "splatmap_file", None)
+            if splat_file:
+                splat = np.load(world_dir / splat_file, allow_pickle=False)
+                if splat.ndim != 3 or splat.shape[-1] != 4:
+                    raise ValueError("heightfield splatmap must be HxWx4")
+                if splat.shape[:2] != h.shape:
+                    raise ValueError("heightfield splatmap and DTM must share a lattice")
+                splat_lod = splat[::stride, ::stride][::-1]
+                heightfield["splat"] = [round(float(v), 5) for v in splat_lod.ravel()]
+                heightfield["splat_channels"] = list(getattr(g, "splat_channels", ()) or ())
             if site:
                 grid = site["hydrology"]["grid"]
                 moisture = np.load(world_dir / grid["layers"]["moisture"], allow_pickle=False)

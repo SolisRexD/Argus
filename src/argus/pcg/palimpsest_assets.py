@@ -11,6 +11,9 @@ import random
 import re
 from pathlib import Path
 
+import numpy as np
+from shapely.geometry import LineString, Point
+
 from ..catalog.binder import Binder, SemanticSlot
 from ..ir.core import AssetGeom, AssetRef, Node, Semantic, Physics, PrimitiveGeom, Transform
 
@@ -70,6 +73,64 @@ _WATER_HINTS = ("pier", "dock", "ship", "boat", "buoy", "barrel", "wooden_pier")
 _STREET_HINTS = ("seating", "bench", "lamp", "hydrant", "trash", "barrel", "crate", "manhole")
 _VEHICLE_HINTS = ("car", "vehicle", "covered_car", "truck", "van", "suv")
 
+# Publisher inference is authoritative when present, while these lexical
+# guards protect old records that predate the ``pcg`` object.  A land/river
+# world must never accidentally consume ocean craft, beacons, aircraft, or
+# indoor light/plant props merely because they match a broad model slot.
+_CROSS_DOMAIN_BLOCK = (
+    "ship", "boat", "yacht", "sailboat", "buoy", "sea_marker", "beacon",
+    "aircraft", "airplane", "helicopter", "jet", "chandelier", "ceiling_lamp",
+    "lightbulb", "desk_lamp", "table_lamp", "hanging_industrial_lamp",
+    "potted_plant", "planter", "indoor_plant",
+)
+_INDOOR_LIGHT_BLOCK = ("chandelier", "ceiling_lamp", "lightbulb", "desk_lamp",
+                       "table_lamp", "hanging_industrial_lamp")
+
+
+def _pcg(asset: dict) -> dict:
+    value = asset.get("pcg")
+    return value if isinstance(value, dict) else {}
+
+
+def _asset_allowed(asset: dict, context: str = "land") -> bool:
+    """Return whether an ArtLibrary record is valid for an outdoor slot.
+
+    ``pcg`` role/environment data wins over broad category labels.  The
+    lexical fallback intentionally errs on the side of exclusion for legacy
+    records with no structured metadata.
+    """
+    # Restrict hard blocks to authoritative identifiers/concepts.  Open-vocab
+    # tags on a legitimate pier often mention ``ship`` or ``maritime`` and
+    # must not turn that structure into a false negative.
+    identity = " ".join(str(asset.get(k, "")) for k in ("asset_id", "semantic_hint", "semantic_class")).lower()
+    if any(re.search(r"(?<![a-z0-9])" + re.escape(h) + r"(?![a-z0-9])", identity)
+           for h in _CROSS_DOMAIN_BLOCK):
+        return False
+    role = str(_pcg(asset).get("role") or "").lower()
+    surface = _pcg(asset).get("environment", {})
+    surfaces = {str(x).lower() for x in (surface.get("surface_class", []) if isinstance(surface, dict) else [])}
+    if context == "waterfront":
+        # Piers and waterfront structures are welcome, but a vessel or buoy is
+        # still rejected by the global guard above.
+        return role == "waterfront_structure" or bool({"water_edge", "waterfront"} & surfaces) \
+            or any(_contains_hint(asset, h) for h in ("pier", "dock", "wooden_pier"))
+    if context == "facade":
+        return role == "wall_attachment" or bool({"building_facade", "wall_finish"} & surfaces) \
+            or any(_contains_hint(asset, h) for h in _FACADE_HINTS)
+    if context == "vegetation":
+        return asset.get("category") == "vegetation_3d" and role in ("", "vegetation", "rock") \
+            and not any(_contains_hint(asset, h) for h in ("potted", "planter", "indoor"))
+    if context == "vehicle":
+        return asset.get("semantic_class") in (None, "", "vehicle", "car") \
+            or any(_contains_hint(asset, h) for h in _VEHICLE_HINTS)
+    # Generic municipal props must be authored for a paved/outdoor support,
+    # never an indoor-only attachment or an explicitly foreign domain.
+    if role in ("wall_attachment", "waterfront_structure"):
+        return False
+    if any(_contains_hint(asset, h) for h in _INDOOR_LIGHT_BLOCK):
+        return False
+    return True
+
 
 def _cc0_entries(catalog: dict, category: str | None = None) -> list[dict]:
     return sorted((a for a in catalog.get("assets", [])
@@ -92,8 +153,9 @@ def _contains_hint(asset: dict, hint: str) -> bool:
                      _haystack(asset)) is not None
 
 
-def _dynamic_pool(catalog: dict, category: str, hints: tuple[str, ...] = ()) -> list[dict]:
-    pool = _cc0_entries(catalog, category)
+def _dynamic_pool(catalog: dict, category: str, hints: tuple[str, ...] = (),
+                  context: str = "land") -> list[dict]:
+    pool = [a for a in _cc0_entries(catalog, category) if _asset_allowed(a, context)]
     if not hints:
         return pool
     matched = [a for a in pool if any(_contains_hint(a, h) for h in hints)]
@@ -118,6 +180,54 @@ def _asset_scale(ref: AssetRef, target_max_m: float) -> tuple[float, float, floa
     return (scalar, scalar, scalar)
 
 
+def _source_support_z(source) -> float:
+    """Estimate the support plane from the pre-upgrade proxy geometry."""
+    geom = getattr(source, "geometry", None)
+    t = float(getattr(getattr(source, "transform", None), "t", (0, 0, 0))[2])
+    if geom is None:
+        return t
+    kind = getattr(geom, "kind", None)
+    if kind == "primitive":
+        shape = getattr(geom, "shape", "box")
+        if shape == "box":
+            return t - float(geom.size[2]) * .5
+        if shape == "cylinder":
+            return t - float(geom.height) * .5
+        # Prisms are authored from their base plane.
+        return t
+    if kind == "mesh" and geom.bounds_min is not None:
+        scale = float(getattr(getattr(source, "transform", None), "s", (1, 1, 1))[2])
+        return t + float(geom.bounds_min[2]) * scale
+    return t
+
+
+def ground_asset_node(node: Node, ref: AssetRef, support_z: float,
+                      embed_m: float = 0.0) -> float:
+    """Place an AssetGeom by its scaled bottom bbox and record the contract.
+
+    AssetLibrary references use a centered fallback box, with ``pivot_offset``
+    describing any authored pivot displacement.  This keeps the operation
+    engine-independent and gives QA an explicit support/bottom error to check.
+    """
+    dims = tuple(float(v) for v in (ref.dimensions_m or (1.0, 1.0, 1.0)))
+    scale = tuple(float(v) for v in node.transform.s)
+    pivot = tuple(float(v) for v in (ref.pivot_offset or (0.0, 0.0, 0.0)))
+    local_bottom = pivot[2] * scale[2] - .5 * dims[2] * scale[2]
+    target_bottom = float(support_z) - float(embed_m)
+    t = list(node.transform.t)
+    t[2] = target_bottom - local_bottom
+    node.transform.t = tuple(t)
+    actual_bottom = float(t[2] + local_bottom)
+    err = actual_bottom - float(support_z)
+    attrs = node.semantic.attributes if node.semantic is not None else {}
+    attrs.update({"support_z": float(support_z), "bottom_z": actual_bottom,
+                  "grounding_error_m": err, "grounding_mode": "pivot_at_bottom",
+                  "embed_m": float(embed_m)})
+    if node.semantic is not None:
+        node.semantic.attributes = attrs
+    return err
+
+
 def _append_detail_node(scene, source, ref: AssetRef, node_id: str, instance_id: int,
                         tags: list[str], offset: tuple[float, float, float], target_max_m: float,
                         material: str | None = None) -> Node:
@@ -138,6 +248,20 @@ def _append_detail_node(scene, source, ref: AssetRef, node_id: str, instance_id:
                                   open_vocab=list(tags), attributes={"catalog_role": tags[0]}),
                 physics=Physics(body="static", collision="box"), material=material,
                 tags=list(dict.fromkeys(tags + ["catalog_asset"])))
+    # Details are grounded against the source support plane.  Facade props use
+    # a derived outer edge anchor instead of the historical building-centre
+    # offset.  A future facade socket can override this without changing the
+    # generic contract.
+    support_z = _source_support_z(source) + float(offset[2])
+    if "facade_attachment" in tags:
+        if getattr(geom, "kind", None) == "primitive" and getattr(geom, "shape", "") == "box":
+            edge = float(geom.size[1]) * .5 + .05
+            node.transform.t = (node.transform.t[0], node.transform.t[1] + edge, node.transform.t[2])
+        elif getattr(geom, "kind", None) == "mesh" and geom.bounds_min and geom.bounds_max:
+            edge = float(geom.bounds_max[1]) + .05
+            node.transform.t = (node.transform.t[0], edge, node.transform.t[2])
+        node.semantic.attributes["facade_anchor"] = "derived_outer_edge"
+    ground_asset_node(node, ref, support_z, embed_m=0.02 if "decal" not in tags else 0.01)
     scene.nodes.append(node)
     return node
 
@@ -214,14 +338,15 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     for node in source_nodes:
         choices = _node_asset_choices(node)
         tags = set(node.tags)
+        support_z = _source_support_z(node)
         role = ""
         if "vegetation" in tags:
             role = "vegetation"
             # Consume the complete CC0 vegetation pool, with mature crowns
             # first in the cycle so 800m scenes do not look like sapling farms.
-            mature = [a for a in _dynamic_pool(catalog, "vegetation_3d")
+            mature = [a for a in _dynamic_pool(catalog, "vegetation_3d", context="vegetation")
                       if any(_contains_hint(a, h) for h in _VEG_MATURE_HINTS)]
-            all_veg = mature + [a for a in _dynamic_pool(catalog, "vegetation_3d") if a not in mature]
+            all_veg = mature + [a for a in _dynamic_pool(catalog, "vegetation_3d", context="vegetation") if a not in mature]
             key = next((k for k in ("conifer", "riparian", "broadleaf", "shrub", "scree", "pebble", "rock") if k in tags), "grass")
             # Keep ecological families coherent while still rotating through
             # mature assets.  Trees and shrubs use a broad pool, ground cover
@@ -262,6 +387,11 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         target_dims = None
         if node.semantic and node.semantic.attributes:
             target_h = node.semantic.attributes.get("height_m")
+        if target_h is None:
+            pcg_height = (_pcg(next((a for a in catalog.get("assets", [])
+                                     if a.get("asset_id") == ref.asset_id), {})).get("height_m"))
+            if pcg_height is not None and "vegetation" in tags:
+                target_h = float(pcg_height)
         if old is not None and getattr(old, "kind", None) == "primitive":
             # Preserve the exact M6 proxy footprint for municipal objects. A
             # uniform Binder scale would make narrow lamp poles too wide.
@@ -284,7 +414,9 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
             # Keep the authored M6 clearance footprint while using one scalar
             # on every axis.  Shrub assets provide fuller crowns without the
             # non-uniform XYZ stretch that made tree_small_02 look like a pole.
-            uniform_target = float(max(target_dims[:2]) if target_dims else (target_h or max(dims)))
+            # Tree height is the ecological target.  Using a narrow crown
+            # diameter here was the source of the M9 branch-like trees.
+            uniform_target = float(target_h or max(dims))
             uniform = uniform_target / max(max(dims), 1e-6)
             node.transform.s = (uniform, uniform, uniform)
         if getattr(old, "kind", None) == "mesh" and old.bounds_min and old.bounds_max:
@@ -292,6 +424,41 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
             node.transform.t = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2,
                                 lo[2] + float(target_h or (hi[2] - lo[2])) / 2)
         node.geometry = AssetGeom(asset_id=ref.asset_id)
+        if node.semantic is not None:
+            node.semantic.attributes["asset_pcg"] = dict(ref.pcg or {})
+        ground_asset_node(node, ref, support_z,
+                          embed_m=0.10 if "vegetation" in tags else 0.01)
+        # Mature catalog crowns are wider than the former proxy cylinders.
+        # Keep street trees on the furnishing strip instead of letting the
+        # upgraded canopy intrude into a driving lane.  The correction is
+        # deterministic and then re-runs the bottom-pivot grounding contract
+        # against the shifted support sample.
+        if "vegetation" in tags and getattr(scene, "lanes", None):
+            radius = max(float(dims[0]), float(dims[1])) * float(node.transform.s[0]) * 0.5
+            for lane in scene.lanes.values():
+                line = LineString([(p[0], p[1]) for p in lane.centerline])
+                q = line.interpolate(line.project(Point(node.transform.t[0], node.transform.t[1])))
+                dx, dy = float(node.transform.t[0] - q.x), float(node.transform.t[1] - q.y)
+                dist = (dx * dx + dy * dy) ** 0.5
+                # Use a generous furnishing-strip margin because the fallback
+                # box is axis-aligned while the imported canopy may have a
+                # rotated glTF footprint.
+                # Keep a small numerical buffer beyond the geometric canopy
+                # radius so the validator's buffered lane polygon cannot
+                # report a sliver of overlap after asset replacement.
+                clearance = float(lane.width_m) * 0.5 + radius + 2.5
+                if dist < clearance:
+                    if dist < 1e-6:
+                        tangent = np.asarray(line.interpolate(min(line.length, line.project(q) + 0.5)).coords[0]) - np.asarray(q.coords[0])
+                        dx, dy = -float(tangent[1]), float(tangent[0])
+                        dist = max((dx * dx + dy * dy) ** 0.5, 1e-6)
+                    shift = (clearance - dist) / dist
+                    t = list(node.transform.t)
+                    t[0] += dx * shift; t[1] += dy * shift
+                    node.transform.t = tuple(t)
+            if hasattr(scene, "terrain_z"):
+                support_z = scene.terrain_z(node.transform.t[0], node.transform.t[1])
+                ground_asset_node(node, ref, support_z, embed_m=0.10)
         converted += 1
 
     # Facade details make the building massing readable from oblique views.
@@ -300,7 +467,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     # this function.
     next_instance = max((n.semantic.instance_id for n in scene.nodes if n.semantic), default=0) + 1
     buildings = [n for n in source_nodes if n.semantic and n.semantic.cls == "building"]
-    facade_pool = _dynamic_pool(catalog, "model_3d", _FACADE_HINTS)
+    facade_pool = _dynamic_pool(catalog, "model_3d", _FACADE_HINTS, context="facade")
     for i, source in enumerate(buildings[:: max(1, len(buildings) // 96)][:96]):
         if not facade_pool:
             break
@@ -308,14 +475,14 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
         _append_detail_node(scene, source, ref, f"m9_facade_{i:03d}_{aid}", next_instance,
                             ["facade_attachment", "building_detail", "catalog_asset"],
-                            (0.0, -0.5, 1.2), 1.4, "building")
+                            (0.0, 0.0, 0.0), 1.4, "building")
         next_instance += 1
 
     # Water-edge props use the pier/boat/barrel subset where available.  If a
     # world has only a narrow river, the same deterministic path still adds a
     # handful of visible bank objects without changing hydrology geometry.
     water_nodes = [n for n in source_nodes if "water" in n.tags]
-    water_pool = _dynamic_pool(catalog, "model_3d", _WATER_HINTS)
+    water_pool = _dynamic_pool(catalog, "model_3d", _WATER_HINTS, context="waterfront")
     for i, source in enumerate(water_nodes[:24]):
         if not water_pool:
             break
@@ -329,7 +496,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     # A few parked vehicles are selected from the vehicle/covered-car pool when
     # the library has one.  Existing generated car bodies continue to provide
     # the dense traffic baseline.
-    vehicle_pool = _dynamic_pool(catalog, "model_3d", _VEHICLE_HINTS)
+    vehicle_pool = _dynamic_pool(catalog, "model_3d", _VEHICLE_HINTS, context="vehicle")
     vehicle_nodes = [n for n in source_nodes if n.semantic and n.semantic.cls == "vehicle"]
     for i, source in enumerate(vehicle_nodes[:32]):
         if not vehicle_pool:

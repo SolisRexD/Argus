@@ -106,3 +106,14 @@
 - 城镇 Episode 8 帧、校园 Episode 6 帧均 PASS，bad_frames 0，逐帧 depth alignment 1.0，sem/inst parity 最低 0.998957，crushed-black 最大 0.003261/0.000332。glTF mask 可见范围命中 3/3 与 5/5。
 - 9 帧 Nadir 正射使用 bilinear footprint splat、曝光归一化与重叠羽化。输出覆盖 419.3 m × 302.1 m，`seam_mae_rgb=4.232137`，内部空洞 1,038,621 → 0，EPSG:32649，`ARGUS_ORTHO_SOURCE=ue5_photographic`，RoverControl 111 张 WebP。
 - `finalize.py` 过滤不属于 world_spec 的抗锯齿实例颜色，避免伪造 65535 ID。校园首帧沿用碰撞预筛后的安全机位。复核图仍显示程序化建筑壳体较简化，动态绑定已扩大库使用但未将全部高模资产同时塞入单个世界。
+
+## 2026-12-27 · M10 3A terrain, road and grounding closure
+
+- RFC-0010 落盘。M10 功能通过 `m10: true` / `m10_3a: true` opt-in，默认 proxy 生成路径与历史内容哈希保持不变。
+- `HeightfieldGeom` 支持四通道 splatmap，HydrologyField 提供迭代水动力/热侵蚀与不对称河岸，`road_assembly` 提供圆弧路缘、连续人行道、桥面、桥台、翼墙和河床桥墩。
+- ArtLibrary 合并总索引首选导入，当前 551 项、465 项含 pcg 元数据、GPL 资产保持隔离。M10 catalog 场景使用 1499/1329 个 AssetGeom，保留 fallback 与 bottom-pivot grounding。
+- UE5.8 生成脚本新增 terrain splat 材质。过程 OBJ 的米制 UV 在材质采样前按 800 m 地形范围归一化，避免纹理重复网格。occupancy 导出明确灌入稠密车道中心线，QA 路径门禁稳定通过。
+- 本机 RTX 5070 单进程串行完成古镇 6302/6302 Actor、8 帧标准采集与 9 帧 Nadir 采集，校园 5176/5176 Actor、6 帧采集。两场景 Episode QA 与世界 QA 均 PASS。
+- 正射输出 `.agent-workbench/verification/m10_*` 与 `datasets/river_valley_town_800m_m10_ortho/ortho.tif`。新拼接使用 EPSG:32649、419.4 m × 302.1 m 覆盖、双线性 footprint splat、内部空洞填补与曝光归一化。
+
+- M10 自审保留一项透明限制：基础设施合批在 town 标准 frame 1 的逐像素语义/实例前景一致率为 0.9365。内置 Episode QA 仍 PASS，且 glTF mask 与深度门禁通过，待后续专门修正合批实例真值通道。

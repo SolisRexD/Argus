@@ -13,8 +13,27 @@ from ..utils import atomic_write, canonical_json, fingerprint, sha256_file
 from .core import WorldSpec
 
 
+def _world_dump(world: WorldSpec) -> dict:
+    """Serialize additive M10 fields only when they carry information.
+
+    Pydantic emits optional defaults in ``model_dump``. Remove empty M10
+    metadata from legacy proxy worlds so their historical content hash stays
+    stable while populated splatmaps and pcg records remain serialized.
+    """
+    data = world.model_dump(mode="json", by_alias=True)
+    for node in data.get("nodes", []):
+        geom = node.get("geometry")
+        if isinstance(geom, dict) and geom.get("kind") == "heightfield" and not geom.get("splatmap_file"):
+            geom.pop("splatmap_file", None)
+            geom.pop("splat_channels", None)
+    for asset in data.get("assets", []):
+        if isinstance(asset, dict) and not asset.get("pcg"):
+            asset.pop("pcg", None)
+    return data
+
+
 def content_hash(world: WorldSpec) -> str:
-    return fingerprint(world.model_dump(mode="json", by_alias=True))
+    return fingerprint(_world_dump(world))
 
 
 def save_world(world: WorldSpec, world_dir, attachments: dict[str, np.ndarray | str | bytes] | None = None,
@@ -29,7 +48,7 @@ def save_world(world: WorldSpec, world_dir, attachments: dict[str, np.ndarray | 
             np.save(buf, np.asarray(payload, dtype=np.float32), allow_pickle=False)
             atomic_write(world_dir / name, buf.getvalue())
     atomic_write(world_dir / "world_spec.json",
-                 json.dumps(world.model_dump(mode="json", by_alias=True), ensure_ascii=False,
+                 json.dumps(_world_dump(world), ensure_ascii=False,
                             indent=2, allow_nan=False))
     prov = {"argus_version": __version__, "content_hash": content_hash(world),
             "saved_at": datetime.now(timezone.utc).isoformat(), **(provenance or {})}

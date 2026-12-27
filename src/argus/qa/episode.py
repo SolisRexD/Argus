@@ -111,8 +111,12 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
                     f"frame {fr['frame_idx']}: rendered/claimed {rendered/claimed:.2f} < 0.10 (AABB overestimate)")
     add("episode.bad_frames", bad_frames == 0, f"bad frames (penetration/wall): {bad_frames}/{len(frames)}")
     # real imported glTF assets must appear in rendered instance masks with correct ids
+    # Surface decals are projected texture assets.  They do not own a visible
+    # mesh instance and therefore must not be required to appear in the RGB24
+    # instance mask.  Model and vegetation assets remain covered by this gate.
     asset_iids = {n.semantic.instance_id for n in world.nodes
-                  if n.geometry is not None and n.geometry.kind == "asset" and n.semantic is not None}
+                  if n.geometry is not None and n.geometry.kind == "asset" and n.semantic is not None
+                  and (getattr(next((a for a in world.assets if a.asset_id == n.geometry.asset_id), None), "pcg", {}) or {}).get("role") != "decal"}
     if asset_iids:
         seen = set()
         for fr in frames:
@@ -132,6 +136,9 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
         min_pixel_fraction = 0.005 if "palimpsest" in world.extensions else 0.0
         for n in world.nodes:
             if n.geometry is None or n.geometry.kind != "asset" or n.semantic is None:
+                continue
+            ref = next((a for a in world.assets if a.asset_id == n.geometry.asset_id), None)
+            if (getattr(ref, "pcg", {}) or {}).get("role") == "decal":
                 continue
             if n.semantic.instance_id in scoped:
                 continue

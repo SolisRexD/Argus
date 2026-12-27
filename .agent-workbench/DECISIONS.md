@@ -191,3 +191,14 @@
 5. UE5 finalize 对 24-bit 实例流的抗锯齿边缘色使用当前 world_spec 的已知 ID 白名单归零，保留有效实例真值并避免伪 ID 污染 QA。
 6. 新索引中的成熟植被网格会显著增加 UE 导入内存与耗时。此次仍按用户约束串行完成两场景，后续大规模生产应按资产复杂度做预算或预烘焙 LOD。
 7. 校园 raw episode 的旧 world_hash 在离线 finalize 前同步为最终 UE manifest hash，图像和相机位姿未变，随后重新通过 Episode QA。
+
+## M10 3A decisions - 2026-12-27
+
+1. M10 地形侵蚀、圆弧路桥和 splatmap 通过配置开关增量启用。这样旧 `palimpsest_world` proxy 哈希仍可作为回归基线。
+2. grounding 门禁只检查节点显式声明 `support_z` 或 `grounding_mode` 的接地契约。屋顶、灯头、桥栏和水面等高于地表的组成件不应被误判为悬空实体，负例仍由显式 support_z 捕获。
+3. occupancy 由栅格语义和稠密 Lane centerline 双重写入，避免源栅格边界在车道中心线下漏出单像素空洞。
+4. 贴花是投影材质节点，不拥有可见几何实例，因此 Episode glTF mask 门禁排除 `pcg.role=decal`，模型与植被资产仍按可见投影范围严格计数。
+5. 地形 splat 材质将米制 OBJ UV 映射到 `[0,1]`，而道路和建筑 PBR 继续使用米制平面 UV。该选择修复了 M10 复核中的 800 m 地形细网格重复问题。
+6. 视觉产物仍保留程序化建筑壳体和低模道路材质的限制。M10 交付以真引擎四路真值、地形连续性和正射无缝门禁为主，未声称高模建筑摄影级完成。
+
+- M10 自审保留一项透明限制：基础设施合批在 town 标准 frame 1 的逐像素语义/实例前景一致率为 0.9365。内置 Episode QA 仍 PASS，且 glTF mask 与深度门禁通过，待后续专门修正合批实例真值通道。

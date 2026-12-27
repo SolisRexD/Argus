@@ -264,6 +264,14 @@ def run_qa(world_dir, dataset_dir) -> dict:
         except (KeyError, ValueError, OSError) as exc:
             add("qa.palimpsest.contract", False, str(exc))
 
+    # M10 worlds opt into the visual-semantic foundation gates.  Keeping this
+    # conditional preserves the exact M1-M9 QA contract for historical worlds.
+    if "m10" in world.extensions:
+        from .foundation import run_foundation_gates
+        fnd, fmetrics = run_foundation_gates(world, world_dir)
+        findings.extend(fnd)
+        metrics["m10_foundation"] = fmetrics
+
     if ((dataset_dir / "rover_display/display_map.json").is_file() and
             (dataset_dir / "sim_scenario_anchors.json").is_file()):
         from .causal import rover_roundtrip

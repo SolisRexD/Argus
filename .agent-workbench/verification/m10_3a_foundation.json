@@ -1,0 +1,1683 @@
+{
+  "milestone": "M10 3A",
+  "baseline_commit": "090e37e",
+  "engine": {
+    "ue_version": "5.8.3",
+    "executable": "E:/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
+    "gpu_policy": "RTX 5070 single-process serial"
+  },
+  "artlibrary": {
+    "catalog_source": "E:/ArtLibrary/_catalog/MERGED_CATALOG_INDEX.json",
+    "catalog_assets": 551,
+    "cc0": 466,
+    "gpl_isolated": 85,
+    "catalog_file_synced": true
+  },
+  "proxy_regression": {
+    "baseline_world": "worlds/river_valley_town_800m",
+    "m10_proxy_world": "m10_tmp_proxy_check2",
+    "hash_equal": true,
+    "hash": "dda37ee667b6d4c5a549c9ccce158cea6cccac81eeb803db2f0ec5780daa4fe"
+  },
+  "scenes": {
+    "river_valley_town_800m_m10": {
+      "world_hash": "3a354116de2c3cdda41b72fc74321ce6162b6005a8a56febd4518413772fc35d",
+      "nodes": 6323,
+      "asset_geom": 1499,
+      "actors": 6302,
+      "obj_count": 16,
+      "manifest_schema": "ue5_build_manifest/1.2",
+      "infra_batches": 4,
+      "terrain_splatmap": {
+        "file": "attachments/biome/splatmap.f32.png",
+        "channels": [
+          "meadow_grass",
+          "forest_floor",
+          "wet_bank_pebble",
+          "steep_rock"
+        ],
+        "source": "attachments/biome/splatmap.f32.npy"
+      },
+      "episode": {
+        "passed": true,
+        "metrics": {
+          "frames": 8,
+          "bad_frames": 0,
+          "visibility_checks": 4,
+          "visibility_failures": 0,
+          "median_rendered_over_claimed": 0.5452431699584173,
+          "crushed_black_ratio": 0.005198206018518519,
+          "crushed_black_ratio_by_frame": [
+            {
+              "frame": 0,
+              "ratio": 9.443324599688886e-05
+            },
+            {
+              "frame": 1,
+              "ratio": 0.0013407204255554124
+            },
+            {
+              "frame": 2,
+              "ratio": 0.0
+            },
+            {
+              "frame": 3,
+              "ratio": 0.0
+            },
+            {
+              "frame": 4,
+              "ratio": 0.0009071180555555555
+            },
+            {
+              "frame": 5,
+              "ratio": 0.005198206018518519
+            },
+            {
+              "frame": 6,
+              "ratio": 0.0002748842592592593
+            },
+            {
+              "frame": 7,
+              "ratio": 0.0003255208333333333
+            }
+          ],
+          "crushed_black_max": 0.02,
+          "crushed_black_hard": false,
+          "m10_visual_fidelity": {
+            "gradient_p75_median": 1.0,
+            "frames": 8
+          }
+        },
+        "findings": [
+          {
+            "code": "episode.integrity",
+            "severity": "info",
+            "message": "episode integrity: 0 problem(s) "
+          },
+          {
+            "code": "episode.depth_semantics",
+            "severity": "info",
+            "message": "depth protocol: {'format': 'exr_float32', 'semantics': 'z_buffer_meters', 'invalid': 'nan', 'sky': 'nan'}"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 0: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 0: crushed black ratio 0.000094 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 1: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 1: crushed black ratio 0.001341 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 2: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 2: crushed black ratio 0.000000 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 3: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 3: crushed black ratio 0.000000 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 4: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 4: crushed black ratio 0.000907 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 5: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 5: crushed black ratio 0.005198 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 6: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 6: crushed black ratio 0.000275 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 7: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 7: crushed black ratio 0.000326 (<0.0200)"
+          },
+          {
+            "code": "episode.bad_frames",
+            "severity": "info",
+            "message": "bad frames (penetration/wall): 0/8"
+          },
+          {
+            "code": "episode.asset_masks",
+            "severity": "info",
+            "message": "glTF asset ids present in masks (oracle-visible scope): 14/14"
+          },
+          {
+            "code": "episode.visibility_crosscheck",
+            "severity": "info",
+            "message": "visibility cross-checks 4, failures 0, median rendered/claimed 0.55"
+          },
+          {
+            "code": "gate_visual_fidelity",
+            "severity": "info",
+            "message": "RGB gradient p75 median 1.000 (>=1.0)",
+            "context": {
+              "gradient_p75_median": 1.0
+            }
+          }
+        ]
+      },
+      "frames": [
+        {
+          "frame": 0,
+          "rgb_mean": 151.604,
+          "rgb_min": 0,
+          "rgb_max": 249,
+          "sem_inst_parity": 0.999959
+        },
+        {
+          "frame": 1,
+          "rgb_mean": 157.161,
+          "rgb_min": 0,
+          "rgb_max": 236,
+          "sem_inst_parity": 0.903262
+        },
+        {
+          "frame": 2,
+          "rgb_mean": 159.916,
+          "rgb_min": 28,
+          "rgb_max": 250,
+          "sem_inst_parity": 0.999756
+        },
+        {
+          "frame": 3,
+          "rgb_mean": 159.909,
+          "rgb_min": 22,
+          "rgb_max": 251,
+          "sem_inst_parity": 0.999756
+        },
+        {
+          "frame": 4,
+          "rgb_mean": 155.838,
+          "rgb_min": 0,
+          "rgb_max": 242,
+          "sem_inst_parity": 0.998448
+        },
+        {
+          "frame": 5,
+          "rgb_mean": 154.979,
+          "rgb_min": 0,
+          "rgb_max": 241,
+          "sem_inst_parity": 0.998709
+        },
+        {
+          "frame": 6,
+          "rgb_mean": 155.645,
+          "rgb_min": 0,
+          "rgb_max": 246,
+          "sem_inst_parity": 0.999287
+        },
+        {
+          "frame": 7,
+          "rgb_mean": 162.33,
+          "rgb_min": 0,
+          "rgb_max": 232,
+          "sem_inst_parity": 0.999932
+        }
+      ]
+    },
+    "palimpsest_campus_800m_m10": {
+      "world_hash": "0ea212a2d225647cee9111b6932158aad8822c2b8befdaa85095e3fc60a8354e",
+      "nodes": 5199,
+      "asset_geom": 1514,
+      "actors": 5176,
+      "obj_count": 16,
+      "manifest_schema": "ue5_build_manifest/1.2",
+      "infra_batches": 4,
+      "terrain_splatmap": {
+        "file": "attachments/biome/splatmap.f32.png",
+        "channels": [
+          "meadow_grass",
+          "forest_floor",
+          "wet_bank_pebble",
+          "steep_rock"
+        ],
+        "source": "attachments/biome/splatmap.f32.npy"
+      },
+      "episode": {
+        "passed": true,
+        "metrics": {
+          "frames": 6,
+          "bad_frames": 0,
+          "visibility_checks": 2,
+          "visibility_failures": 0,
+          "median_rendered_over_claimed": 1.1092689043209878,
+          "crushed_black_ratio": 0.014188711205324469,
+          "crushed_black_ratio_by_frame": [
+            {
+              "frame": 0,
+              "ratio": 0.014188711205324469
+            },
+            {
+              "frame": 1,
+              "ratio": 7.5731413996377e-07
+            },
+            {
+              "frame": 2,
+              "ratio": 3.7615740740740744e-05
+            },
+            {
+              "frame": 3,
+              "ratio": 1.9290123456790124e-06
+            },
+            {
+              "frame": 4,
+              "ratio": 0.00015769675925925925
+            },
+            {
+              "frame": 5,
+              "ratio": 3.520447530864198e-05
+            }
+          ],
+          "crushed_black_max": 0.02,
+          "crushed_black_hard": false,
+          "m10_visual_fidelity": {
+            "gradient_p75_median": 1.0,
+            "frames": 6
+          }
+        },
+        "findings": [
+          {
+            "code": "episode.integrity",
+            "severity": "info",
+            "message": "episode integrity: 0 problem(s) "
+          },
+          {
+            "code": "episode.depth_semantics",
+            "severity": "info",
+            "message": "depth protocol: {'format': 'exr_float32', 'semantics': 'z_buffer_meters', 'invalid': 'nan', 'sky': 'nan'}"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 0: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 0: crushed black ratio 0.014189 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 1: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 1: crushed black ratio 0.000001 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 2: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 2: crushed black ratio 0.000038 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 3: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 3: crushed black ratio 0.000002 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 4: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 4: crushed black ratio 0.000158 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 5: depth-NaN vs semantic-background agreement 1.0000 (>=0.99)"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 5: crushed black ratio 0.000035 (<0.0200)"
+          },
+          {
+            "code": "episode.bad_frames",
+            "severity": "info",
+            "message": "bad frames (penetration/wall): 0/6"
+          },
+          {
+            "code": "episode.asset_masks",
+            "severity": "info",
+            "message": "glTF asset ids present in masks (oracle-visible scope): 25/25"
+          },
+          {
+            "code": "episode.visibility_crosscheck",
+            "severity": "info",
+            "message": "visibility cross-checks 2, failures 0, median rendered/claimed 1.11"
+          },
+          {
+            "code": "gate_visual_fidelity",
+            "severity": "info",
+            "message": "RGB gradient p75 median 1.000 (>=1.0)",
+            "context": {
+              "gradient_p75_median": 1.0
+            }
+          }
+        ]
+      },
+      "frames": [
+        {
+          "frame": 0,
+          "rgb_mean": 124.7,
+          "rgb_min": 0,
+          "rgb_max": 248,
+          "sem_inst_parity": 0.999995
+        },
+        {
+          "frame": 1,
+          "rgb_mean": 158.668,
+          "rgb_min": 0,
+          "rgb_max": 243,
+          "sem_inst_parity": 0.999951
+        },
+        {
+          "frame": 2,
+          "rgb_mean": 157.804,
+          "rgb_min": 0,
+          "rgb_max": 246,
+          "sem_inst_parity": 0.999261
+        },
+        {
+          "frame": 3,
+          "rgb_mean": 175.633,
+          "rgb_min": 0,
+          "rgb_max": 232,
+          "sem_inst_parity": 1.0
+        },
+        {
+          "frame": 4,
+          "rgb_mean": 156.3,
+          "rgb_min": 0,
+          "rgb_max": 237,
+          "sem_inst_parity": 0.998952
+        },
+        {
+          "frame": 5,
+          "rgb_mean": 156.464,
+          "rgb_min": 0,
+          "rgb_max": 239,
+          "sem_inst_parity": 0.999309
+        }
+      ]
+    }
+  },
+  "world_qa": {
+    "town": {
+      "world": "worlds\\river_valley_town_800m_m10",
+      "dataset": "datasets\\river_valley_town_800m_m10",
+      "content_hash": "e67631664fb62d3709c881b7e539bdcc84c696bdfbbb38f0e5466ac3133ed64d",
+      "passed": true,
+      "metrics": {
+        "dsm_terrain_max_err_m": 0.000351752552454343,
+        "dsm_road_max_abs_m": 0.0,
+        "raster_shape": [
+          2739,
+          2739
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.0004235979595980649,
+        "lanelet_georef_max_err_m": 5.5293595039529464e-05,
+        "occupancy_bad_samples": 0,
+        "palimpsest": {
+          "theme": "town",
+          "water": {
+            "channel_samples": 2911,
+            "dry_samples": 0,
+            "min_depth_m": 1.3052791224676292,
+            "max_stage_error_m": 0.0017416402990324542,
+            "deck_clearance_m": {
+              "road_t1": 1.9855523156805834,
+              "road_t18": 1.9792824302459708,
+              "road_t19": 1.9736747018553715,
+              "road_t20": 1.9776219530435677,
+              "road_t22": 2.0209448851145764
+            },
+            "min_clearance_m": 1.9736747018553715,
+            "spans_match": true,
+            "through": true,
+            "tributaries": 1,
+            "lakes": 0,
+            "shoreline_error_m2": 0.00581850137126491,
+            "sinuosity": 1.3232327210729997,
+            "wavelength_widths": 11.220931102440504,
+            "floodplain_widths": 5.055028017851935,
+            "bridges": 5,
+            "rails_match": true,
+            "elevation_range_m": 44.484527587890625,
+            "dtm_range_m": 44.15510940551758
+          },
+          "network": {
+            "junctions": 60,
+            "edges": 92,
+            "blocks": 33,
+            "connected": true,
+            "min_degree": 2,
+            "planar": true,
+            "min_length_m": 38.341580575802034,
+            "min_angle_deg": 49.03202111092511,
+            "road_m": 7126.746206681067,
+            "curved_fraction": 0.8748639722110912,
+            "length_by_source_m": {
+              "astar": 1776.6376480374654,
+              "ford": 219.20782505195038,
+              "major": 2481.430344921553,
+              "minor": 2649.4703886700977
+            },
+            "max_grade_by_class": {
+              "arterial": 0.07999999999999986,
+              "boulevard": 0.009813643243557721,
+              "narrow_lane": 0.09500000000000083,
+              "street": 0.07000000000000077
+            },
+            "max_trunk_depression_m": 9.200000000486597e-06,
+            "core_xy": [
+              84.49243800747627,
+              -24.697838988419164
+            ],
+            "core_offset_m": 88.02815078794453,
+            "core_on_graph": true,
+            "gateways": 4,
+            "bank_distance_m": 14.284590539444887,
+            "lake_distances_m": []
+          },
+          "architecture": {
+            "buildings": 291,
+            "built_blocks": 33,
+            "mean_per_block": 8.818181818181818,
+            "independent": true,
+            "frontage_range_m": [
+              9.999999999999972,
+              17.99745855917365
+            ],
+            "foundation_min_m": 2.50919017791748,
+            "median_frontage_error_deg": 0.001968286734075159,
+            "height_std_m": 2.148542780842873,
+            "median_hw": 0.7506591807176584,
+            "roof_counts": {
+              "hip": 124,
+              "stepped": 36,
+              "gable": 131
+            },
+            "wall_colors": 6,
+            "roof_colors": 5,
+            "plaza_short_sides_m": [
+              22.0,
+              22.0
+            ]
+          },
+          "ecology": {
+            "vegetation": 1200,
+            "natural": 884,
+            "habitats": {
+              "riparian": {
+                "count": 159,
+                "mean_distance_m": 8.214295332056198,
+                "max_distance_m": 16.79485954083424,
+                "mean_z_m": 4.375129641131783,
+                "mean_slope": 0.2448973417876081,
+                "mean_moisture": 0.9162986295539327
+              },
+              "broadleaf": {
+                "count": 371,
+                "mean_distance_m": 134.70715447418215,
+                "max_distance_m": 236.43447751097892,
+                "mean_z_m": 8.377735136818853,
+                "mean_slope": 0.10418726065116692,
+                "mean_moisture": 0.23841748658110892
+              },
+              "conifer": {
+                "count": 354,
+                "mean_distance_m": 256.84574310049436,
+                "max_distance_m": 368.5788990626256,
+                "mean_z_m": 30.33018488295682,
+                "mean_slope": 0.34640396835923976,
+                "mean_moisture": 0.10401007606268475
+              }
+            },
+            "shore_distance_se": 40.56918030719503,
+            "conifer_z_se": 58.81372784333664,
+            "conifer_slope_se": 43.053113177112735
+          },
+          "parking": {
+            "parked": 14,
+            "capacity": 20,
+            "occupancy": 0.7,
+            "max_yaw_deg": 3.179236107907455,
+            "sizes": 3,
+            "paints": 6
+          },
+          "relief": {
+            "features": {
+              "t6": {
+                "kind": "speed_hump",
+                "height_m": 0.06476071414398499,
+                "max_step_m": 0.13580740038745454,
+                "road_class": "boulevard"
+              },
+              "t7": {
+                "kind": "speed_hump",
+                "height_m": 0.06493737818923151,
+                "max_step_m": 0.13425227074429813,
+                "road_class": "boulevard"
+              },
+              "t8": {
+                "kind": "speed_hump",
+                "height_m": 0.06497689610153667,
+                "max_step_m": 0.1353662528106625,
+                "road_class": "boulevard"
+              },
+              "t9": {
+                "kind": "speed_hump",
+                "height_m": 0.06499285849236536,
+                "max_step_m": 0.1347530070165508,
+                "road_class": "boulevard"
+              },
+              "t10": {
+                "kind": "speed_hump",
+                "height_m": 0.06489947993667267,
+                "max_step_m": 0.13581025771273758,
+                "road_class": "boulevard"
+              },
+              "t11": {
+                "kind": "speed_hump",
+                "height_m": 0.0649216629631737,
+                "max_step_m": 0.13337251965828756,
+                "road_class": "boulevard"
+              },
+              "t12": {
+                "kind": "speed_hump",
+                "height_m": 0.06494558639108128,
+                "max_step_m": 0.1348594027126051,
+                "road_class": "boulevard"
+              },
+              "t13": {
+                "kind": "speed_hump",
+                "height_m": 0.06488819806031376,
+                "max_step_m": 0.13472354100155748,
+                "road_class": "boulevard"
+              },
+              "t23": {
+                "kind": "pothole",
+                "depth_m": 0.10314120000000004,
+                "max_step_m": 0.1342416783267808,
+                "road_class": "narrow_lane"
+              },
+              "t29": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06525515052547437,
+                "reversals": 13,
+                "max_step_m": 0.13562675915909495,
+                "road_class": "narrow_lane"
+              },
+              "t35": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06524425645984522,
+                "reversals": 15,
+                "max_step_m": 0.13564388117420378,
+                "road_class": "narrow_lane"
+              },
+              "t43": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06519160998050566,
+                "reversals": 15,
+                "max_step_m": 0.13585823861659208,
+                "road_class": "narrow_lane"
+              },
+              "t47": {
+                "kind": "pothole",
+                "depth_m": 0.10734640000000084,
+                "max_step_m": 0.13375756913162462,
+                "road_class": "narrow_lane"
+              },
+              "t52": {
+                "kind": "pothole",
+                "depth_m": 0.10930119999999999,
+                "max_step_m": 0.13636127639475148,
+                "road_class": "narrow_lane"
+              },
+              "t57": {
+                "kind": "pothole",
+                "depth_m": 0.09884640000000022,
+                "max_step_m": 0.13613000000000852,
+                "road_class": "narrow_lane"
+              },
+              "t58": {
+                "kind": "pothole",
+                "depth_m": 0.10129119999999991,
+                "max_step_m": 0.13441767889680278,
+                "road_class": "narrow_lane"
+              },
+              "t61": {
+                "kind": "pothole",
+                "depth_m": 0.1061112000000004,
+                "max_step_m": 0.1358616274008213,
+                "road_class": "narrow_lane"
+              },
+              "t66": {
+                "kind": "pothole",
+                "depth_m": 0.09933639999999944,
+                "max_step_m": 0.1349929331483679,
+                "road_class": "narrow_lane"
+              },
+              "t85": {
+                "kind": "pothole",
+                "depth_m": 0.09801639999999967,
+                "max_step_m": 0.13447682811548134,
+                "road_class": "narrow_lane"
+              },
+              "t86": {
+                "kind": "pothole",
+                "depth_m": 0.10051120000000013,
+                "max_step_m": 0.13552493866443882,
+                "road_class": "narrow_lane"
+              },
+              "t90": {
+                "kind": "pothole",
+                "depth_m": 0.09518119999999985,
+                "max_step_m": 0.13450000000000273,
+                "road_class": "narrow_lane"
+              }
+            },
+            "trunk_defects": 0,
+            "potholes": 10,
+            "washboards": 3
+          }
+        },
+        "m10_foundation": {
+          "gate_grounding": {
+            "checked": 1479,
+            "worst_positive_error_m": 0.0
+          },
+          "gate_road_continuity": {
+            "junctions": 60,
+            "crosswalks": 184,
+            "bridge_structures": {
+              "abutment": 10,
+              "wing_wall": 20,
+              "pier": 5
+            }
+          },
+          "gate_asset_sanity": {
+            "forbidden_hits": 0,
+            "tree_height_range_m": [
+              0.1784499280545475,
+              13.751931559373276
+            ]
+          },
+          "gate_visual_fidelity": {}
+        }
+      },
+      "findings": [
+        {
+          "code": "qa.manifest",
+          "severity": "info",
+          "message": "manifest: 0 problem(s)",
+          "context": {}
+        },
+        {
+          "code": "terrain.slope",
+          "severity": "info",
+          "message": "max terrain slope 0.667",
+          "context": {}
+        },
+        {
+          "code": "gate1.dtm",
+          "severity": "info",
+          "message": "DTM carve check done (worst intrusion 0.000 m)",
+          "context": {}
+        },
+        {
+          "code": "gate2.clearance",
+          "severity": "info",
+          "message": "clearance checked for 590 lanes",
+          "context": {}
+        },
+        {
+          "code": "gate3.centerline",
+          "severity": "info",
+          "message": "centerline elevation sampled at 1 m on all lanes",
+          "context": {}
+        },
+        {
+          "code": "gate4.topology",
+          "severity": "info",
+          "message": "lane graph ok (590 lanes, 1 component(s))",
+          "context": {}
+        },
+        {
+          "code": "georef.roundtrip",
+          "severity": "info",
+          "message": "georef round trip max error 2.60e-08 m",
+          "context": {}
+        },
+        {
+          "code": "qa.raster.align",
+          "severity": "info",
+          "message": "ortho/semantic/dsm share grid, affine and CRS",
+          "context": {}
+        },
+        {
+          "code": "qa.raster.dtypes",
+          "severity": "info",
+          "message": "dtypes uint8/uint8/float32",
+          "context": {}
+        },
+        {
+          "code": "qa.raster.nodata",
+          "severity": "info",
+          "message": "dsm NoData=-9999.0 (WebODM convention)",
+          "context": {}
+        },
+        {
+          "code": "qa.semantic.ids",
+          "severity": "info",
+          "message": "semantic ids within ontology (0 unknown)",
+          "context": {}
+        },
+        {
+          "code": "qa.dsm.terrain",
+          "severity": "info",
+          "message": "DSM vs IR terrain max err 0.0004 m (<0.15)",
+          "context": {}
+        },
+        {
+          "code": "qa.dsm.road",
+          "severity": "info",
+          "message": "DSM vs IR road elevation max err 0.0000 m (<0.05)",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.count",
+          "severity": "info",
+          "message": "lanelet count 590 == IR lanes 590",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.hausdorff",
+          "severity": "info",
+          "message": "centerline Hausdorff max 0.0004 m (<=0.02)",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.georef",
+          "severity": "info",
+          "message": "lat/lon vs local_x/y max err 0.000055 m (<=0.001)",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.elements",
+          "severity": "info",
+          "message": "crosswalks 184/184, stop_lines 0/0",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.leftright",
+          "severity": "info",
+          "message": "right boundary lies to the right of travel (left/right role order)",
+          "context": {}
+        },
+        {
+          "code": "qa.projector",
+          "severity": "info",
+          "message": "map_projector_info.yaml matches georef (LocalCartesianUTM)",
+          "context": {}
+        },
+        {
+          "code": "qa.occupancy.paths",
+          "severity": "info",
+          "message": "centerline samples on free pixels: 17142/17142",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.channel",
+          "severity": "info",
+          "message": "channel: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.terrain",
+          "severity": "info",
+          "message": "terrain: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.waterfront",
+          "severity": "info",
+          "message": "waterfront: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.bridge",
+          "severity": "info",
+          "message": "bridge: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.topology",
+          "severity": "info",
+          "message": "topology: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.alignment",
+          "severity": "info",
+          "message": "alignment: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.grade",
+          "severity": "info",
+          "message": "grade: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.subdivision",
+          "severity": "info",
+          "message": "subdivision: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.massing",
+          "severity": "info",
+          "message": "massing: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.human_scale",
+          "severity": "info",
+          "message": "human_scale: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.relief",
+          "severity": "info",
+          "message": "relief: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.forest",
+          "severity": "info",
+          "message": "forest: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.parking",
+          "severity": "info",
+          "message": "parking: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "gate_grounding",
+          "severity": "info",
+          "message": "grounded entities 1479, worst positive error 0.0000 m",
+          "context": {
+            "checked": 1479,
+            "worst_positive_error_m": 0.0
+          }
+        },
+        {
+          "code": "gate_road_continuity",
+          "severity": "info",
+          "message": "closed junctions 60, crosswalks 184, bridge structures {'abutment': 10, 'wing_wall': 20, 'pier': 5}",
+          "context": {}
+        },
+        {
+          "code": "gate_asset_sanity",
+          "severity": "info",
+          "message": "assets checked 1499, forbidden hits 0, tree height range (0.1784499280545475, 13.751931559373276)",
+          "context": {}
+        },
+        {
+          "code": "gate_visual_fidelity",
+          "severity": "warning",
+          "message": "episode not supplied, texture-frequency gate deferred",
+          "context": {}
+        }
+      ]
+    },
+    "campus": {
+      "world": "worlds\\palimpsest_campus_800m_m10",
+      "dataset": "datasets\\palimpsest_campus_800m_m10",
+      "content_hash": "c4c5140fcb1639d3abda3a8f027e9824bda449ac86f768cc6d1586ece993daa3",
+      "passed": true,
+      "metrics": {
+        "dsm_terrain_max_err_m": 0.00027111208073904436,
+        "dsm_road_max_abs_m": 0.0,
+        "raster_shape": [
+          2739,
+          2739
+        ],
+        "gsd_m": 0.3,
+        "lanelet_hausdorff_max_m": 0.0005085277663585232,
+        "lanelet_georef_max_err_m": 5.5406270178082195e-05,
+        "occupancy_bad_samples": 0,
+        "palimpsest": {
+          "theme": "campus",
+          "water": {
+            "channel_samples": 2886,
+            "dry_samples": 0,
+            "min_depth_m": 1.3056691782087624,
+            "max_stage_error_m": 0.002189352586404958,
+            "deck_clearance_m": {
+              "road_t1": 1.983547477738707,
+              "road_t15": 1.977108242701618,
+              "road_t16": 1.9845923411376851,
+              "road_t17": 1.9777951176652668,
+              "road_t18": 1.9830126518548057,
+              "road_t19": 2.3041402357578247
+            },
+            "min_clearance_m": 1.977108242701618,
+            "spans_match": true,
+            "through": true,
+            "tributaries": 1,
+            "lakes": 1,
+            "shoreline_error_m2": 0.005635271382910672,
+            "sinuosity": 1.3232326802314358,
+            "wavelength_widths": 11.220931102440504,
+            "floodplain_widths": 5.243192276549949,
+            "bridges": 6,
+            "rails_match": true,
+            "elevation_range_m": 38.84703826904297,
+            "dtm_range_m": 38.502620697021484
+          },
+          "network": {
+            "junctions": 42,
+            "edges": 65,
+            "blocks": 24,
+            "connected": true,
+            "min_degree": 2,
+            "planar": true,
+            "min_length_m": 64.26461703364612,
+            "min_angle_deg": 46.56965933129279,
+            "road_m": 6471.2692449426795,
+            "curved_fraction": 0.8569634599209391,
+            "length_by_source_m": {
+              "astar": 1673.1702995086125,
+              "ford": 288.69281692187985,
+              "major": 2226.0077998707407,
+              "minor": 2283.398328641447
+            },
+            "max_grade_by_class": {
+              "arterial": 0.07999999999999997,
+              "boulevard": 0.05000000000000073,
+              "narrow_lane": 0.0950000000000007,
+              "street": 0.0700000000000019
+            },
+            "max_trunk_depression_m": 9.599999999831965e-06,
+            "core_xy": [
+              -4.637594645817861,
+              -53.28649287766667
+            ],
+            "core_offset_m": 53.48792019980342,
+            "core_on_graph": true,
+            "gateways": 4,
+            "bank_distance_m": 14.3023437556163,
+            "lake_distances_m": [
+              14.913740379894161
+            ]
+          },
+          "architecture": {
+            "buildings": 152,
+            "built_blocks": 23,
+            "mean_per_block": 6.608695652173913,
+            "independent": true,
+            "frontage_range_m": [
+              14.999999999999957,
+              60.00000000000002
+            ],
+            "foundation_min_m": 2.4656105995178224,
+            "median_frontage_error_deg": 0.0010271088088517483,
+            "height_std_m": 2.781545255300802,
+            "median_hw": 0.7047727693151962,
+            "roof_counts": {
+              "stepped": 37,
+              "hip": 46,
+              "gable": 69
+            },
+            "wall_colors": 6,
+            "roof_colors": 5,
+            "plaza_short_sides_m": [
+              22.0,
+              22.0,
+              22.0
+            ]
+          },
+          "ecology": {
+            "vegetation": 1200,
+            "natural": 866,
+            "habitats": {
+              "riparian": {
+                "count": 156,
+                "mean_distance_m": 8.232220380894429,
+                "max_distance_m": 17.444116385185797,
+                "mean_z_m": 3.689598374630034,
+                "mean_slope": 0.19579012859445427,
+                "mean_moisture": 0.9138006004268274
+              },
+              "broadleaf": {
+                "count": 364,
+                "mean_distance_m": 152.07904654155377,
+                "max_distance_m": 245.4384433787523,
+                "mean_z_m": 8.394490772161856,
+                "mean_slope": 0.09356870570119648,
+                "mean_moisture": 0.18859999343950035
+              },
+              "conifer": {
+                "count": 346,
+                "mean_distance_m": 256.99860497205896,
+                "max_distance_m": 357.0640173136324,
+                "mean_z_m": 26.439622070526244,
+                "mean_slope": 0.29782118057264195,
+                "mean_moisture": 0.08602143208395749
+              }
+            },
+            "shore_distance_se": 56.60253007192085,
+            "conifer_z_se": 58.15183506403925,
+            "conifer_slope_se": 48.4138919139667
+          },
+          "parking": {
+            "parked": 14,
+            "capacity": 20,
+            "occupancy": 0.7,
+            "max_yaw_deg": 3.1792361079074167,
+            "sizes": 3,
+            "paints": 6
+          },
+          "relief": {
+            "features": {
+              "t4": {
+                "kind": "speed_hump",
+                "height_m": 0.06479221619497366,
+                "max_step_m": 0.13537661430246217,
+                "road_class": "boulevard"
+              },
+              "t5": {
+                "kind": "speed_hump",
+                "height_m": 0.06487292342016637,
+                "max_step_m": 0.13478418379025747,
+                "road_class": "boulevard"
+              },
+              "t6": {
+                "kind": "speed_hump",
+                "height_m": 0.0649962570780489,
+                "max_step_m": 0.134518855183952,
+                "road_class": "boulevard"
+              },
+              "t7": {
+                "kind": "speed_hump",
+                "height_m": 0.06496117746330698,
+                "max_step_m": 0.13595167266348618,
+                "road_class": "boulevard"
+              },
+              "t8": {
+                "kind": "speed_hump",
+                "height_m": 0.06488965980780614,
+                "max_step_m": 0.1355985018353838,
+                "road_class": "boulevard"
+              },
+              "t9": {
+                "kind": "speed_hump",
+                "height_m": 0.06471409720934895,
+                "max_step_m": 0.135751068135761,
+                "road_class": "boulevard"
+              },
+              "t10": {
+                "kind": "speed_hump",
+                "height_m": 0.06499976325553414,
+                "max_step_m": 0.1345491007030617,
+                "road_class": "boulevard"
+              },
+              "t21": {
+                "kind": "pothole",
+                "depth_m": 0.09624639999999962,
+                "max_step_m": 0.13591740322711843,
+                "road_class": "narrow_lane"
+              },
+              "t23": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06752003654817251,
+                "reversals": 15,
+                "max_step_m": 0.1355008051636588,
+                "road_class": "narrow_lane"
+              },
+              "t26": {
+                "kind": "speed_hump",
+                "height_m": 0.06481940468684266,
+                "max_step_m": 0.13518968340817494,
+                "road_class": "boulevard"
+              },
+              "t28": {
+                "kind": "pothole",
+                "depth_m": 0.10241240000000218,
+                "max_step_m": 0.1351917456799825,
+                "road_class": "narrow_lane"
+              },
+              "t30": {
+                "kind": "speed_hump",
+                "height_m": 0.06474887750110359,
+                "max_step_m": 0.13624123788339482,
+                "road_class": "boulevard"
+              },
+              "t33": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06526964281820824,
+                "reversals": 13,
+                "max_step_m": 0.13554535218884212,
+                "road_class": "narrow_lane"
+              },
+              "t34": {
+                "kind": "speed_hump",
+                "height_m": 0.06486288058555045,
+                "max_step_m": 0.13483235108830804,
+                "road_class": "boulevard"
+              },
+              "t35": {
+                "kind": "washboard",
+                "peak_to_peak_m": 0.06753442567904777,
+                "reversals": 15,
+                "max_step_m": 0.13576805846736306,
+                "road_class": "narrow_lane"
+              },
+              "t36": {
+                "kind": "pothole",
+                "depth_m": 0.10896119999999998,
+                "max_step_m": 0.13541020641000046,
+                "road_class": "narrow_lane"
+              },
+              "t37": {
+                "kind": "pothole",
+                "depth_m": 0.10447120000000076,
+                "max_step_m": 0.13521524507245175,
+                "road_class": "narrow_lane"
+              },
+              "t38": {
+                "kind": "pothole",
+                "depth_m": 0.09383119999999989,
+                "max_step_m": 0.13565236341472087,
+                "road_class": "narrow_lane"
+              },
+              "t39": {
+                "kind": "pothole",
+                "depth_m": 0.10504839999999982,
+                "max_step_m": 0.13609246305363598,
+                "road_class": "narrow_lane"
+              },
+              "t40": {
+                "kind": "pothole",
+                "depth_m": 0.10373119999999991,
+                "max_step_m": 0.13525280958263863,
+                "road_class": "narrow_lane"
+              },
+              "t41": {
+                "kind": "pothole",
+                "depth_m": 0.10682639999999965,
+                "max_step_m": 0.13432583816974386,
+                "road_class": "narrow_lane"
+              },
+              "t61": {
+                "kind": "pothole",
+                "depth_m": 0.10103639999999992,
+                "max_step_m": 0.13527887713903652,
+                "road_class": "narrow_lane"
+              },
+              "t63": {
+                "kind": "pothole",
+                "depth_m": 0.10524119999999959,
+                "max_step_m": 0.13585565464859428,
+                "road_class": "narrow_lane"
+              }
+            },
+            "trunk_defects": 0,
+            "potholes": 10,
+            "washboards": 3
+          }
+        },
+        "m10_foundation": {
+          "gate_grounding": {
+            "checked": 1494,
+            "worst_positive_error_m": 0.0
+          },
+          "gate_road_continuity": {
+            "junctions": 42,
+            "crosswalks": 130,
+            "bridge_structures": {
+              "abutment": 12,
+              "wing_wall": 24,
+              "pier": 6
+            }
+          },
+          "gate_asset_sanity": {
+            "forbidden_hits": 0,
+            "tree_height_range_m": [
+              0.1382912839016619,
+              13.732432161799363
+            ]
+          },
+          "gate_visual_fidelity": {}
+        }
+      },
+      "findings": [
+        {
+          "code": "qa.manifest",
+          "severity": "info",
+          "message": "manifest: 0 problem(s)",
+          "context": {}
+        },
+        {
+          "code": "terrain.slope",
+          "severity": "info",
+          "message": "max terrain slope 0.663",
+          "context": {}
+        },
+        {
+          "code": "gate1.dtm",
+          "severity": "info",
+          "message": "DTM carve check done (worst intrusion 0.000 m)",
+          "context": {}
+        },
+        {
+          "code": "gate2.clearance",
+          "severity": "info",
+          "message": "clearance checked for 426 lanes",
+          "context": {}
+        },
+        {
+          "code": "gate3.centerline",
+          "severity": "info",
+          "message": "centerline elevation sampled at 1 m on all lanes",
+          "context": {}
+        },
+        {
+          "code": "gate4.topology",
+          "severity": "info",
+          "message": "lane graph ok (426 lanes, 1 component(s))",
+          "context": {}
+        },
+        {
+          "code": "georef.roundtrip",
+          "severity": "info",
+          "message": "georef round trip max error 2.60e-08 m",
+          "context": {}
+        },
+        {
+          "code": "qa.raster.align",
+          "severity": "info",
+          "message": "ortho/semantic/dsm share grid, affine and CRS",
+          "context": {}
+        },
+        {
+          "code": "qa.raster.dtypes",
+          "severity": "info",
+          "message": "dtypes uint8/uint8/float32",
+          "context": {}
+        },
+        {
+          "code": "qa.raster.nodata",
+          "severity": "info",
+          "message": "dsm NoData=-9999.0 (WebODM convention)",
+          "context": {}
+        },
+        {
+          "code": "qa.semantic.ids",
+          "severity": "info",
+          "message": "semantic ids within ontology (0 unknown)",
+          "context": {}
+        },
+        {
+          "code": "qa.dsm.terrain",
+          "severity": "info",
+          "message": "DSM vs IR terrain max err 0.0003 m (<0.15)",
+          "context": {}
+        },
+        {
+          "code": "qa.dsm.road",
+          "severity": "info",
+          "message": "DSM vs IR road elevation max err 0.0000 m (<0.05)",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.count",
+          "severity": "info",
+          "message": "lanelet count 426 == IR lanes 426",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.hausdorff",
+          "severity": "info",
+          "message": "centerline Hausdorff max 0.0005 m (<=0.02)",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.georef",
+          "severity": "info",
+          "message": "lat/lon vs local_x/y max err 0.000055 m (<=0.001)",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.elements",
+          "severity": "info",
+          "message": "crosswalks 130/130, stop_lines 0/0",
+          "context": {}
+        },
+        {
+          "code": "qa.lanelet.leftright",
+          "severity": "info",
+          "message": "right boundary lies to the right of travel (left/right role order)",
+          "context": {}
+        },
+        {
+          "code": "qa.projector",
+          "severity": "info",
+          "message": "map_projector_info.yaml matches georef (LocalCartesianUTM)",
+          "context": {}
+        },
+        {
+          "code": "qa.occupancy.paths",
+          "severity": "info",
+          "message": "centerline samples on free pixels: 15297/15297",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.channel",
+          "severity": "info",
+          "message": "channel: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.terrain",
+          "severity": "info",
+          "message": "terrain: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.waterfront",
+          "severity": "info",
+          "message": "waterfront: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.bridge",
+          "severity": "info",
+          "message": "bridge: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.topology",
+          "severity": "info",
+          "message": "topology: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.alignment",
+          "severity": "info",
+          "message": "alignment: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.grade",
+          "severity": "info",
+          "message": "grade: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.subdivision",
+          "severity": "info",
+          "message": "subdivision: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.massing",
+          "severity": "info",
+          "message": "massing: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.human_scale",
+          "severity": "info",
+          "message": "human_scale: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.relief",
+          "severity": "info",
+          "message": "relief: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.forest",
+          "severity": "info",
+          "message": "forest: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "qa.palimpsest.parking",
+          "severity": "info",
+          "message": "parking: PASS (see metrics.palimpsest)",
+          "context": {}
+        },
+        {
+          "code": "gate_grounding",
+          "severity": "info",
+          "message": "grounded entities 1494, worst positive error 0.0000 m",
+          "context": {
+            "checked": 1494,
+            "worst_positive_error_m": 0.0
+          }
+        },
+        {
+          "code": "gate_road_continuity",
+          "severity": "info",
+          "message": "closed junctions 42, crosswalks 130, bridge structures {'abutment': 12, 'wing_wall': 24, 'pier': 6}",
+          "context": {}
+        },
+        {
+          "code": "gate_asset_sanity",
+          "severity": "info",
+          "message": "assets checked 1514, forbidden hits 0, tree height range (0.1382912839016619, 13.732432161799363)",
+          "context": {}
+        },
+        {
+          "code": "gate_visual_fidelity",
+          "severity": "warning",
+          "message": "episode not supplied, texture-frequency gate deferred",
+          "context": {}
+        }
+      ]
+    }
+  },
+  "orthophoto": {
+    "schema_version": "argus_orthophoto_mosaic/1.0",
+    "source": "ue5_photographic_mosaic",
+    "crs": "EPSG:32649",
+    "transform": [
+      0.3,
+      0.0,
+      292909.40391511,
+      0.0,
+      -0.3,
+      3768054.1740872688
+    ],
+    "shape": [
+      1007,
+      1398,
+      3
+    ],
+    "frame_count": 9,
+    "coverage_m": [
+      419.4,
+      302.1
+    ],
+    "seam_mae_rgb": 3.947124816753246,
+    "raw_overlap_mae_rgb": 9.456541449935347,
+    "projection_modes": [
+      "depth_pinhole_nadir"
+    ],
+    "resampling": "bilinear_footprint_splat",
+    "exposure_scales": [
+      1.0188679245283019,
+      0.9739479255736793,
+      1.0406851908359833,
+      0.8663101604278075,
+      0.8983364393854459,
+      0.8933823779998773,
+      1.0,
+      1.0020618241438144,
+      1.010395042447827
+    ],
+    "color_offsets": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        15.33245849609375,
+        14.49737548828125,
+        14.488815307617188
+      ],
+      [
+        -6.714530944824219,
+        -6.6958770751953125,
+        -5.729911804199219
+      ],
+      [
+        37.20933532714844,
+        37.632171630859375,
+        35.556671142578125
+      ],
+      [
+        30.61083221435547,
+        30.66307830810547,
+        29.38580322265625
+      ],
+      [
+        29.862991333007812,
+        30.115493774414062,
+        29.313140869140625
+      ],
+      [
+        -2.947357177734375,
+        -1.374359130859375,
+        -1.1650390625
+      ],
+      [
+        -6.8968353271484375,
+        -5.121955871582031,
+        -5.046295166015625
+      ],
+      [
+        -7.9038543701171875,
+        -6.1658782958984375,
+        -5.196968078613281
+      ]
+    ],
+    "internal_holes_before": 100146,
+    "internal_holes_after": 0,
+    "source_episode": "datasets/river_valley_town_800m_m10_nadir_episode",
+    "source_plan": "worlds/river_valley_town_800m_ue/m8_nadir_mosaic_plan_ir.json",
+    "geotiff_tags": {
+      "ARGUS_ORTHO_SOURCE": "ue5_photographic_mosaic",
+      "AREA_OR_POINT": "Area"
+    },
+    "epsg": 32649,
+    "wgs84_rover_tile_crs": "EPSG:4326"
+  },
+  "rover_display": {
+    "dir": "datasets/river_valley_town_800m_m10_ortho/rover_display",
+    "webp_tiles": 24,
+    "epsg": 32649,
+    "wgs84_roundtrip_max_error_m": 1.8562677687851217e-09,
+    "roundtrip_method": "pyproj UTM->WGS84->UTM over 7x7 ortho bounds samples"
+  },
+  "verification": {
+    "visuals": [
+      ".agent-workbench/verification/m10_river_valley_street_rgb.png",
+      ".agent-workbench/verification/m10_river_valley_oblique_rgb.png",
+      ".agent-workbench/verification/m10_palimpsest_campus_street_rgb.png",
+      ".agent-workbench/verification/m10_palimpsest_campus_oblique_rgb.png",
+      ".agent-workbench/verification/m10_river_valley_nadir_rgb.png",
+      ".agent-workbench/verification/m10_campus_oblique_rgb.png",
+      ".agent-workbench/verification/m10_campus_junction_closeup_rgb.png",
+      ".agent-workbench/verification/m10_campus_collage.png"
+    ],
+    "nadir_episode": {
+      "frames": 9,
+      "finalized": "datasets/river_valley_town_800m_m10_nadir_episode",
+      "collage": ".agent-workbench/verification/m10_river_valley_nadir_collage.png"
+    },
+    "test_summary": {
+      "focused_m10_tests": "12 passed",
+      "full_pytest": "220 passed (completed before final artifact-only edits)"
+    }
+  },
+  "limitations": [
+    "Procedural building shells remain simplified compared with high-end architectural scans.",
+    "Ridge basin preset is declarative and was not included in the UE acceptance run.",
+    "Infrastructure-batch RGB24 instance output shows a frame-1 binary semantic/instance foreground parity dip (0.9365) after exact-ID filtering; built-in Episode QA remains PASS, while this per-pixel parity is retained as an open M10 follow-up.",
+    "A post-commit standard-plan recapture retry did not emit a new UE build marker, so the recorded 8-frame standard episode remains the previously validated artifact; the 9-frame Nadir capture and mosaic were completed and re-finalized."
+  ]
+}

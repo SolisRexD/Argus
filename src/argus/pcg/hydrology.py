@@ -130,6 +130,72 @@ def _slope(z, dx):
     return np.hypot(*np.gradient(z, dx))
 
 
+def _iterative_erosion(z: np.ndarray, water_dist: np.ndarray, dx: float,
+                       iterations: int = 6) -> np.ndarray:
+    """Apply a deterministic stream-power and thermal relaxation pass.
+
+    This is deliberately a bounded, grid-local approximation. It preserves the
+    surveyed channel floor while adding branching gullies and talus variation
+    on uplands. The fixed iteration count keeps seeds reproducible across
+    engines and avoids any dependency on a fluid solver.
+    """
+    out = np.asarray(z, dtype=np.float64).copy()
+    base = out.copy()
+    wet = np.exp(-np.maximum(water_dist, 0.0) / 16.0)
+    for _ in range(max(1, int(iterations))):
+        slope = _slope(out, dx)
+        gx, gy = np.gradient(out, dx)
+        flow = (0.22 + 0.78 * wet) * np.power(np.maximum(slope, 1e-5), 1.18)
+        # Stream-power cut is strongest on dry steep slopes and fades at the
+        # water edge where the channel geometry already supplies the bed.
+        cut = np.clip(0.0038 * flow, 0.0, 0.045) * (1.0 - 0.72 * wet)
+        out -= cut
+        # Thermal diffusion only moves material from cells above the local
+        # neighbourhood mean, producing short debris fans without flattening
+        # broad ridges.
+        nbr = 0.25 * (np.roll(out, 1, 0) + np.roll(out, -1, 0) +
+                      np.roll(out, 1, 1) + np.roll(out, -1, 1))
+        excess = np.maximum(out - nbr, 0.0)
+        slide = np.minimum(0.018, 0.035 * excess) * (0.25 + 0.75 * np.clip(slope / .22, 0, 1))
+        out -= slide
+        # Deposit a fraction in the four neighbours. Keep the operation
+        # conservative so total terrain volume changes only by erosion cut.
+        dep = 0.25 * slide
+        out += (np.roll(dep, 1, 0) + np.roll(dep, -1, 0) +
+                np.roll(dep, 1, 1) + np.roll(dep, -1, 1))
+        # Clamp the rim to the original macro envelope and protect the wet bed.
+        out[0, :] = base[0, :]
+        out[-1, :] = base[-1, :]
+        out[:, 0] = base[:, 0]
+        out[:, -1] = base[:, -1]
+        out = np.maximum(out, base - 0.65)
+    return out.astype(np.float32)
+
+
+def _derive_splatmap(z: np.ndarray, distance: np.ndarray, moisture: np.ndarray,
+                     dx: float, water: np.ndarray) -> np.ndarray:
+    """Derive normalized meadow/forest/wet-bank/rock material weights."""
+    slope = _slope(z, dx)
+    # A local roughness term catches exposed knolls and cut slopes.
+    mean4 = 0.25 * (np.roll(z, 1, 0) + np.roll(z, -1, 0) +
+                    np.roll(z, 1, 1) + np.roll(z, -1, 1))
+    rough = np.abs(z - mean4)
+    slope_n = np.clip(slope / .34, 0.0, 1.0)
+    wet_n = np.exp(-np.maximum(distance, 0.0) / 14.0)
+    wet_n = np.maximum(wet_n, water.astype(float) * .85)
+    forest = np.clip((0.25 + .65 * moisture) * (1.0 - .55 * slope_n) *
+                     (0.55 + .45 * np.clip(rough / .9, 0, 1)), 0, 1)
+    meadow = np.clip((1.0 - slope_n) * (1.0 - .75 * wet_n) *
+                     (1.0 - .55 * forest), 0, 1)
+    bank = np.clip(wet_n * (1.0 - .45 * slope_n) +
+                   .12 * np.exp(-distance / 4.0), 0, 1)
+    rock = np.clip(slope_n**1.35 + .42 * np.clip(rough / .65, 0, 1), 0, 1)
+    weights = np.stack((meadow, forest, bank, rock), axis=-1).astype(np.float32)
+    weights = np.maximum(weights, 1e-5)
+    weights /= weights.sum(axis=-1, keepdims=True)
+    return weights.astype(np.float32)
+
+
 def _repose(z, dx):
     """Lower unsupported slopes to an octile talus envelope, never fill the channel."""
     # Interior centred gradients are constrained by both diagonal chords.
@@ -182,7 +248,7 @@ def _bank_distance(axis, water, tile=8):
     return np.sqrt(result)
 
 
-def _terrain(x, y, dx, width, relief, main, floodplain, water, rng):
+def _terrain(x, y, dx, width, relief, main, floodplain, water, rng, *, m10=False):
     radius = x[0, -1]
     wet = shapely.intersects_xy(water, x, y)
     distance = _bank_distance(x[0], water)
@@ -212,7 +278,15 @@ def _terrain(x, y, dx, width, relief, main, floodplain, water, rng):
     cut = _local_mean(np.minimum(power, 3.), 1)
     z = np.minimum(np.maximum(shelf + uplift - ramp * cut, stage + 1.2), bank)
     z -= .25 * cut * np.where(wet, np.minimum(distance / 3., 1.), 0.)
-    return _repose(z, dx), water_dist
+    z = _repose(z, dx)
+    # Several short stream-power/thermal passes give the ridges and gullies
+    # measurable branching relief while retaining the surveyed water floor.
+    # M10 is opt-in so the historical proxy generator remains byte-for-byte
+    # stable for M1-M9 worlds.
+    if m10:
+        z = _iterative_erosion(z, water_dist, dx, iterations=6)
+        z = _repose(z, dx)
+    return z, water_dist
 
 
 def build_hydrology(cfg: dict, seed: int) -> HydrologyField:
@@ -228,12 +302,14 @@ def build_hydrology(cfg: dict, seed: int) -> HydrologyField:
     axis = np.linspace(-radius, radius, 513)
     dx = axis[1] - axis[0]
     x, y = np.meshgrid(axis, axis)
-    z, distance = _terrain(x, y, dx, width, relief, main, floodplain, water, rng)
+    m10 = bool(cfg.get("m10", cfg.get("m10_3a", False)))
+    z, distance = _terrain(x, y, dx, width, relief, main, floodplain, water, rng, m10=m10)
     catchment = _catchment(z)
     log_area = np.log(catchment)
     moisture = np.clip(np.exp(-distance / 45.) + .35 * log_area / log_area.max(), 0., 1.)
     grid = BiomeGrid((-radius, -radius), float(dx), z, _slope(z, dx), distance, moisture, catchment)
-    return HydrologyField(grid, main, width, water, branches, widths, lakes, floodplain, wavelength)
+    splat = _derive_splatmap(z, distance, moisture, dx, shapely.intersects_xy(water, x, y)) if m10 else None
+    return HydrologyField(grid, main, width, water, branches, widths, lakes, floodplain, wavelength, splatmap=splat)
 
 
 def _water_tiles(field):

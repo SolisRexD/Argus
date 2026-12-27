@@ -134,6 +134,7 @@ class Binder:
         ref = AssetRef(asset_id=a["asset_id"], root_var=a.get("root_var"), rel_path=a.get("rel_path"),
                        content_hash=mesh_sha, mesh_rel_path=a.get("mesh_rel_path"),
                        dimensions_m=tuple(dims), pivot_offset=tuple(a.get("pivot_offset") or (0, 0, 0)),
+                       pcg=dict(a.get("pcg") or {}),
                        fallback=PrimitiveGeom(shape="box", size=size))
         return b, ref
 

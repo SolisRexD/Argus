@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from shapely.geometry import LineString, MultiPoint, Point
+from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
 from .. import __version__
 from ..ir.core import (CameraIntrinsics, Environment, GeneratorInfo, Georef, HeightfieldGeom,
@@ -28,6 +28,66 @@ def _quat_yaw_pitch(yaw: float, pitch: float) -> tuple[float, float, float, floa
         qp = np.array([math.cos(pitch / 2), 0.0, math.sin(pitch / 2), 0.0])
         q = quat_mul(q, qp)
     return tuple(float(v) for v in q)
+
+
+def circular_fillet(center_xy, arm_a, arm_b, radius: float, step: float = 0.5) -> np.ndarray:
+    """Return a tangent circular return between two road arms.
+
+    ``arm_a`` and ``arm_b`` point from the junction centre toward the two arm
+    mouths.  The returned points run from the first tangent point to the
+    second and are sampled by arc length, so narrow or wide returns never
+    acquire a visible polygonal corner.
+    """
+    p = np.asarray(center_xy, float)[:2]
+    a = np.asarray(arm_a, float)[:2]
+    b = np.asarray(arm_b, float)[:2]
+    na, nb = np.linalg.norm(a), np.linalg.norm(b)
+    if na < 1e-9 or nb < 1e-9 or radius <= 0:
+        return np.vstack([p + a, p + b])
+    a, b = a / na, b / nb
+    dot = float(np.clip(np.dot(a, b), -1.0, 1.0))
+    theta = float(np.arccos(dot))
+    if theta < 1e-3 or abs(np.pi - theta) < 1e-3:
+        return np.vstack([p + a * radius, p + b * radius])
+    tangent = radius * np.tan(theta / 2.0)
+    bis = a + b
+    bis /= max(float(np.linalg.norm(bis)), 1e-9)
+    circle = p + bis * radius / np.sin(theta / 2.0)
+    q0, q1 = p + a * tangent, p + b * tangent
+    ang0, ang1 = np.arctan2(q0[1] - circle[1], q0[0] - circle[0]), np.arctan2(q1[1] - circle[1], q1[0] - circle[0])
+    # The interior return follows the shorter turn. For a left turn this is
+    # clockwise around the circle, and for a right turn counter-clockwise.
+    turn = float(a[0] * b[1] - a[1] * b[0])
+    direction = -1.0 if turn >= 0 else 1.0
+    delta = (ang1 - ang0) % (2 * np.pi) if direction > 0 else -((ang0 - ang1) % (2 * np.pi))
+    n = max(3, int(np.ceil(abs(delta) * radius / max(step, 0.05))))
+    ang = ang0 + np.linspace(0.0, delta, n + 1)
+    return circle + radius * np.column_stack([np.cos(ang), np.sin(ang)])
+
+
+def _fillet_strip(points: np.ndarray, inner_r: float, outer_r: float, z: float,
+                  thickness: float = 0.08) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]]]:
+    """Build a thin annular mesh around a sampled return arc."""
+    points = np.asarray(points, float)
+    c = points.mean(axis=0)
+    radial = points - c
+    radial /= np.maximum(np.linalg.norm(radial, axis=1, keepdims=True), 1e-9)
+    lo, hi = points - radial * inner_r, points + radial * outer_r
+    top = np.column_stack([lo, np.full(len(lo), z)])
+    top2 = np.column_stack([hi, np.full(len(hi), z)])
+    bot = np.column_stack([lo, np.full(len(lo), z - thickness)])
+    bot2 = np.column_stack([hi, np.full(len(hi), z - thickness)])
+    verts = np.vstack([top, top2, bot, bot2])
+    n = len(points)
+    faces = []
+    for i in range(n - 1):
+        j = i + 1
+        faces.extend([(i, j, n + j), (i, n + j, n + i),
+                      (2*n + i, 3*n + i, 3*n + j), (2*n + i, 3*n + j, 2*n + j)])
+    # cap the ends so each return is a closed solid.
+    faces.extend([(0, 2*n, 3*n), (0, 3*n, n),
+                  (n-1, 2*n+n-1, 3*n+n-1), (n-1, 3*n+n-1, 2*n-1)])
+    return verts, np.asarray(faces, np.int32), [tuple(x) for x in top[:, :2]] + [tuple(x) for x in top2[::-1, :2]]
 
 
 class RoadScene:
@@ -216,11 +276,77 @@ def _bridge_rails(scene, edge, points, widths, arc, spans):
             scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "height_m": .95}
 
 
+def _bridge_structure(scene, edge, points, widths, arc, spans):
+    """Emit an engineered bridge assembly for every wet span.
+
+    The road ribbon remains the driving surface. These explicit structural
+    nodes give downstream physics and rendering adapters a deck, banked
+    abutments/wing walls, and piers that continue below the water bed.
+    """
+    for i, span in enumerate(spans):
+        line = LineString(points[:, :2])
+        station = line.project(Point(span.center))
+        s0, s1 = max(0.0, station - span.length_m / 2), min(float(arc[-1]), station + span.length_m / 2)
+        p0 = np.asarray(line.interpolate(s0).coords[0], float)
+        p1 = np.asarray(line.interpolate(s1).coords[0], float)
+        tangent = p1 - p0
+        length = float(np.linalg.norm(tangent))
+        if length < 1e-3:
+            continue
+        tangent /= length
+        yaw = float(np.arctan2(tangent[1], tangent[0]))
+        mid = 0.5 * (p0 + p1)
+        # Deck thickness is structural and sits directly under the asphalt.
+        iz = int(np.clip(np.searchsorted(arc, station), 0, len(points) - 1))
+        deck_z = float(points[iz, 2] - 0.10)
+        deck_w = float(widths[iz] * 2 + edge.curb_width_m * 2 + edge.sidewalk_width_m * 2)
+        scene.add_box(f"bridge_deck_{edge.edge_id}_{i}", mid[0], mid[1], deck_z,
+                      max(length, span.length_m), deck_w, 0.42, "bridge", yaw=yaw,
+                      mat="concrete", tags=["bridge", "deck", "structural"])
+        scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "span_index": i,
+                                               "structure": "deck", "thickness_m": 0.42}
+        # Abutments are embedded into the dry banks at the two span ends.
+        normal = np.array([-tangent[1], tangent[0]])
+        for side, end in enumerate((p0, p1)):
+            # The final DTM is assembled after road meshes.  Use the local
+            # deck profile as the bank datum here, then the cut/fill pass
+            # reconciles the abutment footprint with the terrain.
+            bank_z = deck_z - 0.02
+            az = min(deck_z - 0.05, bank_z + 0.05)
+            scene.add_box(f"bridge_abutment_{edge.edge_id}_{i}_{side}", end[0], end[1], az,
+                          3.2, deck_w + 1.6, max(0.8, az - float(span.water_z) + 0.9),
+                          "bridge", yaw=yaw, mat="concrete", tags=["bridge", "abutment", "structural"])
+            scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "span_index": i,
+                                                   "structure": "abutment", "bank_side": side}
+            # Splayed wing walls retain the approach fill and close the sidewalk.
+            for wing in (-1, 1):
+                wp = end + tangent * (-1 if side == 0 else 1) * 1.4 + normal * wing * (deck_w * 0.52)
+                scene.add_box(f"bridge_wing_{edge.edge_id}_{i}_{side}_{wing:+d}", wp[0], wp[1], az,
+                              2.8, 0.38, max(0.7, az - float(span.water_z) + 0.7),
+                              "bridge", yaw=yaw + wing * 0.24, mat="concrete",
+                              tags=["bridge", "wing_wall", "structural"])
+                scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "span_index": i,
+                                                       "structure": "wing_wall", "bank_side": side}
+        # At least one pier for long spans. Piers descend below the water
+        # surface, making the support relationship explicit to collision users.
+        pier_count = max(1, int(np.ceil(span.length_m / 24.0)) - 1)
+        for pi in range(pier_count):
+            u = (pi + 1) / (pier_count + 1)
+            q = p0 * (1 - u) + p1 * u
+            scene.add_cyl(f"bridge_pier_{edge.edge_id}_{i}_{pi}", q[0], q[1],
+                          float(span.water_z - 2.5), 0.65, max(2.5, deck_z - float(span.water_z) + 2.5),
+                          "bridge", mat="concrete")
+            scene.nodes[-1].tags.extend(["bridge", "pier", "structural"])
+            scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "span_index": i,
+                                                   "structure": "pier", "water_z": float(span.water_z)}
+
+
 def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[RoadEdgeSpec],
                   topo: TopographyField | HydrologyField, cfg: dict, *, bounds=None,
                   refine_relief=False, bridges: list[BridgeSpan] | None = None) -> RoadScene:
     """Sweep a planar graph. Optional bounds=((xmin,ymin),(xmax,ymax)) fix the DTM extent."""
     scene = RoadScene()
+    m10_enabled = bool(cfg.get("m10", cfg.get("m10_3a", False)))
     spans: dict[str, list[BridgeSpan]] = {}
     for span in bridges or ():
         spans.setdefault(span.edge_id, []).append(span)
@@ -308,6 +434,8 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
                       tags=[e.road_class] if refine_relief else None)
         if e.edge_id in spans:
             ir_nodes[-1].tags.append("bridge")
+            if m10_enabled:
+                _bridge_structure(scene, e, pts_3d, w_prof, arc, spans[e.edge_id])
             _bridge_rails(scene, e, pts_3d, w_prof, arc, spans[e.edge_id])
         for hi, hz in enumerate(e_haz):
             hazard_records.append({**hz, "edge_id": e.edge_id})
@@ -387,6 +515,46 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
         for e in inc_edges[nid]:
             other = e.v if e.u == nid else e.u
             neighbors.append(other)
+        if m10_enabled:
+            # Tangent returns are explicit geometry rather than relying on a
+            # convex-hull apron.  This closes each corner and keeps sidewalk and
+            # curb strips continuous through the junction.
+            arm_data = []
+            for e in inc_edges[nid]:
+                other = e.v if e.u == nid else e.u
+                ctrl = np.asarray(e.control_pts[1] if e.u == nid else e.control_pts[-2], float)
+                d = ctrl - np.asarray(center_xy, float)
+                if np.linalg.norm(d) > 1e-6:
+                    arm_data.append((float(np.arctan2(d[1], d[0])), d, e))
+            arm_data.sort(key=lambda x: x[0])
+            for fi, ((_, da, ea), (_, db, eb)) in enumerate(zip(arm_data, arm_data[1:] + arm_data[:1])):
+                width = max(float(ea.lane_width_m), float(eb.lane_width_m))
+                ret_r = max(2.8, width * 0.95)
+                arc = circular_fillet(center_xy, da, db, ret_r, step=0.35)
+                road_geom = Polygon([tuple(map(float, center_xy))] + [tuple(map(float, p)) for p in arc])
+                if not road_geom.is_valid:
+                    road_geom = road_geom.buffer(0)
+                if road_geom.geom_type == "MultiPolygon":
+                    road_geom = max(road_geom.geoms, key=lambda g: g.area)
+                road_poly = [tuple(map(float, p)) for p in list(road_geom.exterior.coords)[:-1]]
+                rv, rf = build_flat_polygon_mesh(road_poly, z_j + 0.012, thickness=0.14)
+                add_mesh_node(f"curb_return_road_{nid}_{fi}", rv, rf, "road", "asphalt",
+                              fp_pts=road_poly, friction=0.9, tags=["junction_return", "fillet"])
+                # Curbs and sidewalks follow the same arc and are independently
+                # represented for semantic and collision consumers.
+                line = LineString(arc)
+                for kind, width_m, mat in (("curb_border", float(ea.curb_width_m), "concrete"),
+                                           ("sidewalk", float(ea.curb_width_m + ea.sidewalk_width_m), "concrete")):
+                    if width_m <= 0.05:
+                        continue
+                    poly = line.buffer(width_m, cap_style=2, join_style=1)
+                    if poly.is_empty:
+                        continue
+                    poly = max(getattr(poly, "geoms", [poly]), key=lambda g: g.area)
+                    fp = [tuple(map(float, p)) for p in list(poly.exterior.coords)[:-1]]
+                    vv, ff = build_flat_polygon_mesh(fp, z_j + (0.10 if kind == "curb_border" else 0.04), thickness=0.08)
+                    add_mesh_node(f"{kind}_return_{nid}_{fi}", vv, ff, kind, mat, fp_pts=fp,
+                                  friction=0.85, tags=["junction_return", "fillet"])
         jkind = "cross" if len(neighbors) >= 4 else ("tee" if len(neighbors) == 3 else "straight")
         junctions.append(Junction(id=f"J_{nid}", kind=jkind, polygon=apron_poly))
 
@@ -494,10 +662,32 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
         blend = np.clip((distance - 1.5 * dx) / 4.5, 0., 1.)
         h_final = (h_base + (h_final - h_base) * blend**2 * (3 - 2*blend)).astype(np.float32)
     attachments["attachments/terrain.f32.npy"] = h_final
+    splatmap = getattr(topo, "splatmap", None) if bool(cfg.get("m10", cfg.get("m10_3a", False))) else None
+    splat_file = None
+    splat_channels = ("meadow_grass", "forest_floor", "wet_bank_pebble", "steep_rock")
+    if splatmap is not None:
+        splatmap = np.asarray(splatmap, dtype=np.float32)
+        if splatmap.ndim == 3 and splatmap.shape[-1] == 4 and splatmap.shape[:2] != h_final.shape:
+            # The construction DTM may use a coarser adaptive lattice than
+            # hydrology. Resample each weight channel onto the final road grid
+            # so the terrain material remains co-registered with the exported
+            # heightfield.
+            base_origin = getattr(getattr(topo, "grid", None), "origin", (xmin, ymin))
+            base_dx = float(getattr(getattr(topo, "grid", None), "dx", dx))
+            splatmap = np.stack([
+                sample_heightfield(splatmap[..., k], base_origin[0], base_origin[1], base_dx, base_dx, X, Y)
+                for k in range(4)
+            ], axis=-1).astype(np.float32)
+            splatmap = np.maximum(splatmap, 1e-6)
+            splatmap /= splatmap.sum(axis=-1, keepdims=True)
+        if splatmap.shape[:2] == h_final.shape and splatmap.ndim == 3 and splatmap.shape[-1] == 4:
+            splat_file = "attachments/biome/splatmap.f32.npy"
+            attachments[splat_file] = splatmap
     ir_nodes.append(Node(
         id="terrain",
         transform=Transform(t=(cx_w, cy_w, 0.0)),
-        geometry=HeightfieldGeom(file="attachments/terrain.f32.npy", size=(span, span), rows=n_grid, cols=n_grid),
+        geometry=HeightfieldGeom(file="attachments/terrain.f32.npy", size=(span, span), rows=n_grid, cols=n_grid,
+                                 splatmap_file=splat_file, splat_channels=splat_channels),
         semantic=Semantic(cls="grass", instance_id=len(ir_nodes) + 1),
         physics=Physics(friction=0.9),
         material="grass",
