@@ -55,3 +55,29 @@ def test_proxy_mode_hash_is_unchanged():
     cfg = _config("river_valley_town_800m.yaml")
     world, _, _ = generate(cfg, 42, "river_valley_town_800m")
     assert content_hash(world) == BASE_PROXY_HASH
+
+
+def test_catalog_vegetation_uses_uniform_scale_and_dense_cc0_mix(tmp_path):
+    cfg = _config("river_valley_town_800m_ue.yaml")
+    world, attachments, provenance = generate(cfg, 42, "river_valley_town_800m_ue")
+    out = tmp_path / "world"
+    save_world(world, out, attachments, provenance)
+    by_id = {a.asset_id: a for a in world.assets}
+    vegetation = [n for n in world.nodes
+                  if "vegetation" in n.tags and getattr(n.geometry, "kind", None) == "asset"]
+    assert len(vegetation) >= 1000
+    assert all(max(abs(float(v) - float(n.transform.s[0])) for v in n.transform.s) < 1e-9
+               for n in vegetation)
+    assert all(by_id[n.geometry.asset_id].asset_id == n.geometry.asset_id for n in vegetation)
+    assert all(by_id[n.geometry.asset_id].asset_id.startswith("polyhaven_") for n in vegetation)
+    assert sum(n.geometry.asset_id == "polyhaven_tree_small_02" for n in vegetation) < len(vegetation) * 0.35
+
+
+def test_both_m8_catalog_presets_validate(tmp_path):
+    for name, world_id in (("river_valley_town_800m_ue.yaml", "river_valley_town_800m_ue"),
+                           ("palimpsest_campus_800m_ue.yaml", "palimpsest_campus_800m_ue")):
+        cfg = _config(name)
+        world, attachments, provenance = generate(cfg, 42, world_id)
+        out = tmp_path / world_id
+        save_world(world, out, attachments, provenance)
+        assert not [f for f in validate_world(world, out) if f.severity == "error"]

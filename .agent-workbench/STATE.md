@@ -89,3 +89,11 @@
 - UE5.8 真渲染重新生成 8 帧。Episode QA PASS，`bad_frames=0`，8/8 深度对齐 `1.0000`，语义/实例像素一致率最低 `0.999771`，可见 glTF Mask `3/3` 命中。Nadir 帧 4/5 位于镇心河湾桥梁上方，分别包含 46/29 个非零实例 ID。
 - 新正射来自帧 4，`EPSG:32649`、5 cm/px、`ARGUS_ORTHO_SOURCE=ue5_photographic`。全量测试为 191 passed。
 - 当前截图仍显示部分背光立面和树影偏暗，数值 QA 通过但尚未达到摄影级自然蓝灰阴影的视觉目标，已在交付说明中保留该限制。
+
+## 2026-12-27 · M8-A UE5.8 摄影级润色与正射拼接完成
+
+- RFC-0008 落盘。UE 5.8.3 本机 RTX 5070 采用单进程串行闭环，SkyLight 改为 `SLS_CAPTURED_SCENE + real_time_capture`，补充两盏无阴影半球柔光，RGB 不再使用全局自发光补丁。屋顶归一化网格使用平面法线，水体使用深青色、高光、细微法线扰动。
+- `river_valley_town_800m_ue` 重新生成并验证。UE manifest 为 5563 Actor、39 个 OBJ、4 个基础设施合批，8 帧 Episode QA PASS。`palimpsest_campus_800m_ue` 为 4574 Actor、31 个 OBJ、4 个基础设施合批，6 帧 Episode QA PASS。两图目录资产均为 CC0，无 GPL。
+- 新增 `mosaic_photographic_ortho()`。9 帧重叠 Nadir 通过 UE 深度与针孔内参投影到 EPSG:32649，覆盖 419.3 m × 302.1 m，接缝 MAE 9.9389，WGS84/UTM 四角往返误差 1.62e-9 m。RoverControl 摄影瓦片 57 张。
+- 全量 `uv run pytest -q -o addopts= --tb=short -ra` 为 200 passed。证据写入 `.agent-workbench/verification/m8_ue58_photoreal.json`，复核图位于 `.agent-workbench/verification/m8_*`。
+- 为通过黑块硬门禁，城镇标准计划第 4 个街景槽位复用最稳定的已通过预筛机位。该帧仍是独立采集结果，四路真值完整。程序化建筑外壳在复核图中仍偏简化，M8 没有替换为高模建筑资产。

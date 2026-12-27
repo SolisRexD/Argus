@@ -106,3 +106,11 @@ E:\Argus
 - `docs/rfc/RFC-0007-ue58-palimpsest-photoreal-capture.md` records the M7 contract.
 - `tests/test_{palimpsest_catalog,ue5_large_scale,ue5_finalize_m7}.py` cover the new behavior.
 - Verification artifacts are under `.agent-workbench/verification/m7_*`.
+
+## M8-A additions
+
+- `docs/rfc/RFC-0008-ue58-photoreal-lighting-and-ortho-mosaic.md` locks the UE 5.8 lighting, hard-normal roof, crushed-black gate, and multi-frame photographic orthophoto contract.
+- `src/argus/adapters/ue5/{build_ue_scene,mesh_export,__init__}.py` add captured-scene lighting, shadowless hemisphere fills, flat-normal roof export, two-sided foliage materials, and water normal response.
+- `src/argus/datasets/orthophoto.py` adds `mosaic_photographic_ortho()` with depth-pinhole projection and deterministic feather priority. `src/argus/datasets/exporters/rover_display.py` propagates photographic provenance into RoverControl map outputs.
+- `src/argus/qa/episode.py` records `crushed_black_ratio` with soft and hard thresholds.
+- `tests/test_ortho_mosaic.py`, `tests/test_ue5_m8_materials.py`, and the extended catalog tests cover the M8 behavior. Verification artifacts are under `.agent-workbench/verification/m8_*`.

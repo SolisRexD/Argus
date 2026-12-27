@@ -14,7 +14,7 @@ from ...ir.transforms import position, rotation
 from ...utils import atomic_write, quat_from_yaw
 from ..base import Capabilities, EngineAdapter, negotiate
 from .mesh_export import (export_heightfield_obj, export_prism_obj, normalized_obj_sha256,
-                          safe_name, _merge_obj_text)
+                          safe_name, _merge_obj_text, write_obj_flat_normals)
 from .strategy import _normal_flip, choose_strategy
 
 
@@ -273,8 +273,20 @@ class UE5Adapter(EngineAdapter):
             unit = (cv_local - ccenter) / cdims
             digest = normalized_obj_sha256(source_paths[0])[:16]
             template = mesh_dir / f"template_{safe_name('_'.join(map(str, key)))}_{digest}.obj"
-            atomic_write(template, write_obj_mesh(unit * 100.0, cf,
-                         header="# Argus UE5 normalized shared mesh (RH Z-up cm; planar vt)"))
+            # Roof templates use independent face vertices so UE5 receives
+            # hard planar normals instead of a smoothed ridge. Other shared
+            # families retain the legacy compact writer.
+            if key[0] == "lot":
+                template_text = write_obj_flat_normals(
+                    unit * 100.0, cf,
+                    header="# Argus UE5 normalized roof mesh (RH Z-up cm; flat normals; planar vt)"
+                )
+            else:
+                template_text = write_obj_mesh(
+                    unit * 100.0, cf,
+                    header="# Argus UE5 normalized shared mesh (RH Z-up cm; planar vt)"
+                )
+            atomic_write(template, template_text)
             normalized_keep.add(template)
             for rec, path in zip(members, source_paths):
                 v_cm, _ = load_obj_mesh(path)
@@ -403,8 +415,8 @@ class UE5Adapter(EngineAdapter):
         }
         if m7_mode:
             manifest.update({"mesh_dedup": mesh_dedup, "infra_batches": infra_batches,
-                             "water_material": {"base_color": [0.05, 0.32, 0.38], "roughness": 0.08,
-                                                 "specular": 0.85, "metallic": 0.0, "uv_scale_m": 8.0}})
+                             "water_material": {"base_color": [0.03, 0.18, 0.24], "roughness": 0.06,
+                                                 "specular": 0.90, "metallic": 0.0, "uv_scale_m": 8.0}})
         atomic_write(out / "ue_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
         here = Path(__file__).parent
         shutil.copyfile(here / "build_ue_scene.py", out / "build_ue_scene.py")

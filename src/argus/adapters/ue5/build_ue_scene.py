@@ -106,12 +106,39 @@ def _first_asset_of(dest_dir: str, cls):
     return hits[0] if hits else None
 
 
+VEGETATION_ASSET_HINTS = ("fir_sapling", "pine_sapling", "tree_small", "shrub_", "grass_")
+
+
+def _enable_foliage_two_sided(meshes: list) -> None:
+    """Enable two-sided leaf materials when UE exposes editable interfaces."""
+    changed = 0
+    for mesh in meshes:
+        try:
+            static_materials = mesh.get_editor_property("static_materials")
+        except Exception:
+            static_materials = []
+        for slot in static_materials or []:
+            try:
+                mat = slot.get_editor_property("material_interface")
+                if mat is None:
+                    continue
+                mat.set_editor_property("two_sided", True)
+                EAL.save_loaded_asset(mat)
+                changed += 1
+            except Exception:
+                continue
+    if changed:
+        unreal.log(f"Argus: foliage two-sided materials enabled={changed}")
+
+
 def import_gltf_meshes(aid: str, cache: dict):
     if aid in cache:
         return cache[aid]
     dest = f"/Game/Argus/Assets/{aid}"
     existing = _all_assets_of(dest, unreal.StaticMesh)
     if existing:
+        if any(hint in aid.lower() for hint in VEGETATION_ASSET_HINTS):
+            _enable_foliage_two_sided(existing)
         cache[aid] = existing
         return existing
     strategy = next((a for a in M["strategy"]["assets"] if a["asset_id"] == aid), None)
@@ -131,6 +158,8 @@ def import_gltf_meshes(aid: str, cache: dict):
     else:
         unreal.log_warning(f"Argus: mesh source {source} missing; expecting preimported {dest}")
     meshes = _all_assets_of(dest, unreal.StaticMesh)
+    if any(hint in aid.lower() for hint in VEGETATION_ASSET_HINTS):
+        _enable_foliage_two_sided(meshes)
     cache[aid] = meshes
     return meshes
 
@@ -299,20 +328,24 @@ def build_water_material():
         )
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    base = cfg.get("base_color", [0.05, 0.32, 0.38])
+    base = cfg.get("base_color", [0.03, 0.18, 0.24])
     c = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -420, -120)
     c.set_editor_property("constant", unreal.LinearColor(float(base[0]), float(base[1]), float(base[2]), 1.0))
     _connect_prop(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
     rough = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -420, 40)
-    rough.set_editor_property("r", float(cfg.get("roughness", 0.08)))
+    rough.set_editor_property("r", float(cfg.get("roughness", 0.06)))
     _connect_prop(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     spec = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -420, 200)
-    spec.set_editor_property("r", float(cfg.get("specular", 0.85)))
+    spec.set_editor_property("r", float(cfg.get("specular", 0.90)))
     _connect_prop(spec, "", unreal.MaterialProperty.MP_SPECULAR)
     # A tightly tiled CC0 normal map provides small-scale ripples without
     # turning the river into a flat plastic sheet.  The source is bundled by
     # the normal PBR catalog path, so this remains deterministic and local.
-    normal_candidates = list((ROOT / "assets").glob("*/**/*normal*.png")) + list((ROOT / "assets").glob("*/**/*nor_gl*.png"))
+    normal_candidates = sorted(
+        p for p in ROOT.joinpath("assets").glob("*/*")
+        if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".tga", ".exr"}
+        and any(k in p.name.lower() for k in ("normal", "nor_gl", "nor_dx"))
+    )
     if normal_candidates:
         ntex = import_texture(normal_candidates[0], "/Game/Argus/Textures/Water", is_normal=True)
         if ntex:
@@ -320,9 +353,12 @@ def build_water_material():
             nnode.texture = ntex
             nnode.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
             tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, -620, 300)
-            tc.set_editor_property("tiling_u", 8.0)
-            tc.set_editor_property("tiling_v", 8.0)
-            _connect_expr(tc, "", nnode, "UVs")
+            scale = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -500, 300)
+            scale.set_editor_property("r", 8.0)
+            uv_mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, -360, 300)
+            _connect_expr(tc, "", uv_mul, "A")
+            _connect_expr(scale, "", uv_mul, "B")
+            _connect_expr(uv_mul, "", nnode, "UVs")
             _connect_prop(nnode, "RGB", unreal.MaterialProperty.MP_NORMAL)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
@@ -470,15 +506,32 @@ def spawn_environment():
             _import_file(hits[0], f"/Game/Argus/HDRI/{hdri_id}")
             cube = _first_asset_of(f"/Game/Argus/HDRI/{hdri_id}", unreal.TextureCube)
             if cube:
-                # Keep real-time capture enabled.  UE 5.8 otherwise accepts
-                # the cubemap asset but leaves the movable skylight's
-                # irradiance cache black until a later editor refresh.
-                try:
-                    sky_comp.set_editor_property("real_time_capture", True)
-                except Exception:
-                    pass
-                sky_comp.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
-                sky_comp.set_editor_property("cubemap", cube)
+                unreal.log(f"Argus: imported HDRI cubemap {cube.get_path_name()} for captured-scene sky")
+    # UE5.8's specified-cubemap and realtime-capture modes conflict. Use the
+    # captured scene path with SkyAtmosphere so the movable skylight receives
+    # a valid hemispherical irradiance cache after the compile barrier.
+    try:
+        sky_comp.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_CAPTURED_SCENE)
+        sky_comp.set_editor_property("real_time_capture", True)
+    except Exception as exc:
+        raise RuntimeError(f"Argus: cannot configure captured-scene SkyLight: {exc}") from exc
+    def _spawn_fill(label: str, azimuth: float, pitch: float, color: tuple[int, int, int], intensity: float):
+        actor = EAA.spawn_actor_from_class(
+            unreal.DirectionalLight, unreal.Vector(0, 0, 1000),
+            unreal.Rotator(roll=0.0, pitch=-float(pitch), yaw=float(azimuth) % 360.0),
+        )
+        actor.set_actor_label(label)
+        comp = actor.light_component
+        comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+        comp.set_editor_property("cast_shadows", False)
+        comp.set_editor_property("intensity", float(intensity))
+        comp.set_editor_property("light_color", unreal.Color(*color, 255))
+        return actor
+
+    azimuth = float(sky.get("sun_azimuth_deg", 140.0))
+    _spawn_fill("Argus_SkyFill_Cool", azimuth + 180.0, 50.0, (184, 214, 255), 1.6)
+    _spawn_fill("Argus_GroundBounce_Warm", azimuth + 90.0, 25.0, (220, 208, 185), 0.75)
+
     lights = env.get("lights") or []
     if not lights:
         az = float(sky.get("sun_azimuth_deg", 140.0))

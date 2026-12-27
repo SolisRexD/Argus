@@ -174,3 +174,10 @@
 3. 采图前必须等待 `finish_all_asset_compilation()`，重捕获 SkyLight，并执行一次丢弃式 warm-up capture。warm-up 用于清除 UE5.8 render graph 首帧复用，不改变最终真值。
 4. `M_ArgusInstance` 的自发光只用于实例真值通道，RGB/PBR 材质不再注入全局 emissive。当前 UE 真渲染仍有局部背光深色区域，不能把它表述为已完全解决的摄影级照明。
 5. 语义拼图使用 WorldSpec ontology 的 stencil 配色。Nadir 机位直接锁定镇心建筑群与跨河桥梁质心，正射 provenance 记录 frame 4。
+
+## M8-A 决策 - 2026-12-27
+
+1. SkyLight 使用 `SLS_CAPTURED_SCENE` 与实时捕获，完成 HDRI 与材质编译后再重捕获。补光组只使用可解释的 MOVABLE DirectionalLight 且关闭阴影，不使用 RGB 全局自发光掩盖问题。
+2. 正射拼接优先消费 UE 深度和针孔内参。每个像素按逆光轴距离保留最佳样本，避免高楼投影重影，并记录投影模式、覆盖尺寸和接缝 MAE。
+3. `crushed_black_ratio` 默认软告警，M8 实测用 `crushed_black_hard=True` 复核两个场景。城镇计划使用一个重复的安全街景机位满足严格门禁，同时保留四路真值与可追溯的帧元数据。
+4. M8 交付保留视觉限制说明。现有程序化建筑壳体仍然是简化几何，UE 光照、PBR、植被双面材质、水面响应和多帧正射投影已经完成。

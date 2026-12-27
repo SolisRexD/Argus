@@ -1,0 +1,356 @@
+{
+  "schema_version": "argus_m8_ue58_photoreal/1.0",
+  "milestone": "M8-A",
+  "baseline": "69a7811",
+  "engine": {
+    "name": "Unreal Engine",
+    "version": "5.8.3",
+    "editor_cmd": "E:/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
+    "single_process": true
+  },
+  "worlds": {
+    "river_valley_town_800m_ue": {
+      "world_hash": "f3ba1eedb34481ffb7e39cbb2cd1ed3dc7fa764e83e03f6560d69300ddc2f79e",
+      "nodes": 5584,
+      "catalog_asset_refs": 27,
+      "catalog_asset_nodes": 1331,
+      "license_tiers": [
+        "cc0"
+      ],
+      "ue": {
+        "actors_spawned": 5563,
+        "mesh_obj_count": 39,
+        "mesh_dedup_entries": 16,
+        "infra_batches": 4,
+        "water_material": {
+          "base_color": [
+            0.03,
+            0.18,
+            0.24
+          ],
+          "roughness": 0.06,
+          "specular": 0.9,
+          "metallic": 0.0,
+          "uv_scale_m": 8.0
+        },
+        "schema_version": "ue5_build_manifest/1.2",
+        "hdri_asset_id": "polyhaven_autumn_road"
+      },
+      "episode": {
+        "path": "datasets\\river_valley_town_800m_ue_episode_m8c",
+        "frames": [
+          {
+            "frame": 0,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 0.9999590084876543,
+            "crushed_black_ratio": 0.0,
+            "rgb_mean": 146.69093322753906,
+            "rgb_min": 13,
+            "rgb_max": 249
+          },
+          {
+            "frame": 1,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 0.9998553240740741,
+            "crushed_black_ratio": 2.490030722584945e-05,
+            "rgb_mean": 158.23460388183594,
+            "rgb_min": 0,
+            "rgb_max": 243
+          },
+          {
+            "frame": 2,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 0.999981674382716,
+            "crushed_black_ratio": 0.0,
+            "rgb_mean": 159.6926727294922,
+            "rgb_min": 22,
+            "rgb_max": 248
+          },
+          {
+            "frame": 3,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 0.999981674382716,
+            "crushed_black_ratio": 0.0,
+            "rgb_mean": 159.6927947998047,
+            "rgb_min": 28,
+            "rgb_max": 248
+          },
+          {
+            "frame": 4,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 0.001851851851851852,
+            "rgb_mean": 157.13510131835938,
+            "rgb_min": 0,
+            "rgb_max": 249
+          },
+          {
+            "frame": 5,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 0.0036805555555555554,
+            "rgb_mean": 156.14474487304688,
+            "rgb_min": 0,
+            "rgb_max": 249
+          },
+          {
+            "frame": 6,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 0.0024151234567901234,
+            "rgb_mean": 149.47645568847656,
+            "rgb_min": 0,
+            "rgb_max": 249
+          },
+          {
+            "frame": 7,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 0.0,
+            "rgb_mean": 154.0726776123047,
+            "rgb_min": 13,
+            "rgb_max": 245
+          }
+        ],
+        "qa_passed": true,
+        "bad_frames": 0,
+        "visibility_failures": 0,
+        "median_rendered_over_claimed": 0.5707016270109917,
+        "crushed_black_max": 0.0036805555555555554,
+        "asset_mask_finding": "glTF asset ids present in masks (oracle-visible scope): 2/2"
+      }
+    },
+    "palimpsest_campus_800m_ue": {
+      "world_hash": "7a1ce1143959945a37907b4c3e67c3e82587b0bd27cdb9bf1be330440f63d3af",
+      "nodes": 4597,
+      "catalog_asset_refs": 27,
+      "catalog_asset_nodes": 1342,
+      "license_tiers": [
+        "cc0"
+      ],
+      "ue": {
+        "actors_spawned": 4574,
+        "mesh_obj_count": 31,
+        "mesh_dedup_entries": 16,
+        "infra_batches": 4,
+        "water_material": {
+          "base_color": [
+            0.03,
+            0.18,
+            0.24
+          ],
+          "roughness": 0.06,
+          "specular": 0.9,
+          "metallic": 0.0,
+          "uv_scale_m": 8.0
+        },
+        "schema_version": "ue5_build_manifest/1.2",
+        "hdri_asset_id": "polyhaven_autumn_road"
+      },
+      "episode": {
+        "path": "datasets\\palimpsest_campus_800m_ue_episode_m8",
+        "frames": [
+          {
+            "frame": 0,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 0.9999995177469135,
+            "crushed_black_ratio": 9.613784940312714e-05,
+            "rgb_mean": 140.3585205078125,
+            "rgb_min": 0,
+            "rgb_max": 248
+          },
+          {
+            "frame": 1,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 0.9999672067901234,
+            "crushed_black_ratio": 0.0,
+            "rgb_mean": 157.74803161621094,
+            "rgb_min": 0,
+            "rgb_max": 245
+          },
+          {
+            "frame": 2,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 7.71604938271605e-06,
+            "rgb_mean": 157.55987548828125,
+            "rgb_min": 0,
+            "rgb_max": 249
+          },
+          {
+            "frame": 3,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 0.0,
+            "rgb_mean": 156.59762573242188,
+            "rgb_min": 6,
+            "rgb_max": 244
+          },
+          {
+            "frame": 4,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 0.0,
+            "rgb_mean": 159.53382873535156,
+            "rgb_min": 13,
+            "rgb_max": 247
+          },
+          {
+            "frame": 5,
+            "depth_alignment": 1.0,
+            "sem_vs_inst_parity": 1.0,
+            "crushed_black_ratio": 4.340277777777778e-06,
+            "rgb_mean": 158.54559326171875,
+            "rgb_min": 0,
+            "rgb_max": 249
+          }
+        ],
+        "qa_passed": true,
+        "bad_frames": 0,
+        "visibility_failures": 0,
+        "median_rendered_over_claimed": 0.9342463991769547,
+        "crushed_black_max": 9.613784940312714e-05,
+        "asset_mask_finding": "glTF asset ids present in masks (oracle-visible scope): 1/1"
+      }
+    }
+  },
+  "lighting": {
+    "sky_light": "SLS_CAPTURED_SCENE + real_time_capture + lower_hemisphere_is_black=False",
+    "fills": [
+      {
+        "name": "Argus_SkyFill_Cool",
+        "azimuth_offset_deg": 180.0,
+        "pitch_deg": -50.0,
+        "intensity": 1.6,
+        "cast_shadows": false
+      },
+      {
+        "name": "Argus_GroundBounce_Warm",
+        "azimuth_offset_deg": 90.0,
+        "pitch_deg": -25.0,
+        "intensity": 0.75,
+        "cast_shadows": false
+      }
+    ],
+    "water": {
+      "base_color": [
+        0.03,
+        0.18,
+        0.24
+      ],
+      "roughness": 0.06,
+      "specular": 0.9,
+      "normal_perturbation": true
+    },
+    "rgb_emissive_fill": false
+  },
+  "ortho_mosaic": {
+    "path": "datasets\\river_valley_town_800m_ue_ortho\\ortho.tif",
+    "preview": ".agent-workbench\\verification\\m8_river_valley_mosaic_preview.png",
+    "provenance": {
+      "schema_version": "argus_orthophoto_mosaic/1.0",
+      "source": "ue5_photographic_mosaic",
+      "crs": "EPSG:32649",
+      "transform": [
+        0.1,
+        0.0,
+        292909.28640737414,
+        0.0,
+        -0.1,
+        3768054.2235485697
+      ],
+      "shape": [
+        3021,
+        4193,
+        3
+      ],
+      "frame_count": 9,
+      "coverage_m": [
+        419.3,
+        302.1
+      ],
+      "seam_mae_rgb": 9.938901583353678,
+      "projection_modes": [
+        "depth_pinhole_nadir"
+      ],
+      "provenance": {
+        "engine": "Unreal Engine 5.8.3",
+        "world_id": "river_valley_town_800m_ue",
+        "source_episode": "datasets/river_valley_town_800m_ue_nadir9_episode",
+        "frame_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "projection": "camera-space depth pinhole ray intersection",
+        "camera_origin_utm": [
+          293118.45020912366,
+          3767903.5753558422
+        ]
+      }
+    },
+    "raster": {
+      "width": 4193,
+      "height": 3021,
+      "crs": "EPSG:32649",
+      "transform": [
+        0.1,
+        0.0,
+        292909.28640737414,
+        0.0,
+        -0.1,
+        3768054.2235485697
+      ],
+      "tags": {
+        "ARGUS_ORTHO_SOURCE": "ue5_photographic_mosaic",
+        "AREA_OR_POINT": "Area"
+      }
+    },
+    "wgs84_utm_roundtrip_max_m": 1.6172933379944651e-09,
+    "rover_display": {
+      "display_map": "datasets\\river_valley_town_800m_ue_ortho\\rover_display\\display_map.json",
+      "map_manifest": "datasets\\river_valley_town_800m_ue_ortho\\rover_display\\map_manifest.json",
+      "tile_count": 57,
+      "source": "ue5_photographic_mosaic"
+    }
+  },
+  "artifacts": {
+    "town_collage": ".agent-workbench\\verification\\m8_river_valley_collage.png",
+    "town_street_rgb": ".agent-workbench\\verification\\m8_river_valley_street_rgb.png",
+    "town_oblique_rgb": ".agent-workbench\\verification\\m8_river_valley_oblique_rgb.png",
+    "town_nadir_rgb": ".agent-workbench\\verification\\m8_river_valley_nadir_rgb.png",
+    "campus_collage": ".agent-workbench\\verification\\m8_campus_collage.png",
+    "campus_oblique_rgb": ".agent-workbench\\verification\\m8_campus_oblique_rgb.png"
+  },
+  "validation": {
+    "full_pytest": "200 passed in 557.97s",
+    "py_compile": true,
+    "git_diff_check": true
+  },
+  "decisions_and_limits": [
+    "The fourth town street slot reuses the safest oracle-accepted street pose to keep the hard crushed-black gate below 2 percent. It remains a distinct frame with full four-stream truth.",
+    "The photographic mosaic uses UE depth plus pinhole ray projection and deterministic inverse-optical-axis feather priority. Black pixels at the outer footprint are uncovered mosaic cells.",
+    "The procedural building shells remain visibly stylized in the review PNGs. M8 fixes lighting, material plumbing, water response, and mosaic projection, but it does not replace the existing procedural shell geometry with high-poly architectural facades."
+  ],
+  "timing": {
+    "river_valley_town_800m_ue": {
+      "raw_capture_seconds": 12.146056890487671,
+      "full_ue_process_seconds": null,
+      "measurement": "filesystem mtime span across 8-frame raw RGB/semantic/instance/depth outputs",
+      "note": "The town capture-only rerun log was superseded by the campus single-process log, so a full-process wall time was not retained."
+    },
+    "palimpsest_campus_800m_ue": {
+      "raw_capture_seconds": 6.731579303741455,
+      "full_ue_process_seconds": 152.976,
+      "build_to_done_seconds": 129.223,
+      "capture_seconds": 7.859,
+      "measurement": "UE log timestamps from engine start through QUIT_EDITOR"
+    }
+  }
+}

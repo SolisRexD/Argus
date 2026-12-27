@@ -50,6 +50,7 @@ def _file_sha256(path: Path) -> str:
 
 def _warp_to_wgs84(src_tif: Path, dst_tif: Path) -> Path:
     with rasterio.open(src_tif) as src:
+        source_tags = src.tags()
         dst_crs = "EPSG:4326"
         transform, width, height = calculate_default_transform(
             src.crs, dst_crs, src.width, src.height, *src.bounds
@@ -77,6 +78,8 @@ def _warp_to_wgs84(src_tif: Path, dst_tif: Path) -> Path:
                     dst_crs=dst_crs,
                     resampling=Resampling.bilinear,
                 )
+            if source_tags:
+                dst.update_tags(**source_tags)
     return dst_tif
 
 
@@ -99,6 +102,9 @@ def export_rover_display(world: WorldSpec, ortho_tif: Path, out_dir: Path,
 
     gr = GeoRef(world.georef)
     with rasterio.open(wgs_tif) as raster:
+        source_tags = raster.tags()
+        ortho_source = source_tags.get("ARGUS_ORTHO_SOURCE", "")
+        photographic = ortho_source.startswith("ue5_photographic")
         west, south, east, north = raster.bounds
         east_scale, north_scale = metres_per_degree((south + north) / 2.0)
         width_m = (east - west) * east_scale
@@ -163,6 +169,8 @@ def export_rover_display(world: WorldSpec, ortho_tif: Path, out_dir: Path,
             },
             "tile_source": {
                 "type": "LOCAL_RASTER_PYRAMID",
+                "source": ortho_source or "geotiff",
+                "photographic": photographic,
                 "url_template": f"/maps/{slug}/{{level}}/{{x}}/{{y}}.webp",
                 "tile_size": TILE_SIZE,
                 "max_level": ml,

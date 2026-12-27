@@ -14,7 +14,8 @@ from ..observers.episode import DEPTH_SEMANTICS, DEPTH_FORMATS, validate_episode
 from ..utils import atomic_write
 
 
-def qa_episode(world_dir, episode_dir) -> dict:
+def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
+               crushed_black_hard: bool = False) -> dict:
     world_dir, ep = Path(world_dir), Path(episode_dir)
     world = load_world(world_dir)
     oracles = Oracles(world, world_dir)
@@ -28,6 +29,9 @@ def qa_episode(world_dir, episode_dir) -> dict:
     problems = validate_episode(ep)
     add("episode.integrity", not problems, f"episode integrity: {len(problems)} problem(s) " + "; ".join(problems[:3]))
     meta = json.loads((ep / "meta.json").read_text("utf-8")) if (ep / "meta.json").is_file() else {}
+    qa_cfg = meta.get("qa", {}) if isinstance(meta.get("qa", {}), dict) else {}
+    crushed_black_hard = bool(crushed_black_hard or qa_cfg.get("crushed_black_hard", False))
+    crushed_black_max = float(qa_cfg.get("crushed_black_max", crushed_black_max))
     frames = [json.loads(l) for l in (ep / "frames.jsonl").read_text("utf-8").splitlines() if l.strip()] if (ep / "frames.jsonl").is_file() else []
     add("episode.depth_semantics", meta.get("depth", {}).get("semantics") in DEPTH_SEMANTICS
         and meta.get("depth", {}).get("format") in DEPTH_FORMATS,
@@ -36,6 +40,7 @@ def qa_episode(world_dir, episode_dir) -> dict:
     vis_checks = 0
     vis_fail = 0
     ratios = []
+    crushed_black_by_frame = []
     for fr in frames:
         t = fr["t"]
         # penetration / wall-hug: camera must be clear of obstacles and above ground
@@ -54,6 +59,8 @@ def qa_episode(world_dir, episode_dir) -> dict:
             continue
         sem = np.array(Image.open(ep / fr["files"]["semantic"]))
         inst = np.array(Image.open(ep / fr["files"]["instance"])).astype(np.int64)
+        rgb_path = ep / fr["files"].get("rgb", "")
+        rgb = np.array(Image.open(rgb_path).convert("RGB")) if rgb_path.is_file() else None
         depth = (np.load(ep / fr["files"]["depth"]) if meta["depth"]["format"] == "npy_float32"
                  else __import__("argus.datasets.exr", fromlist=["read_exr_float32"]).read_exr_float32(
                      ep / fr["files"]["depth"]))
@@ -74,6 +81,20 @@ def qa_episode(world_dir, episode_dir) -> dict:
         fin = depth[np.isfinite(depth)]
         if fin.size and (fin.min() < 0.05 or fin.max() > 2000):
             add("episode.depth_range", False, f"frame {fr['frame_idx']}: depth out of range")
+        if rgb is not None:
+            semantic_foreground = np.any(sem != 0, axis=-1) if sem.ndim == 3 else sem != 0
+            non_sky = np.isfinite(depth) & semantic_foreground
+            if np.any(non_sky):
+                luminance = rgb.astype(np.float32).mean(axis=-1)
+                crushed = float((luminance[non_sky] < 12.0).mean())
+            else:
+                crushed = 0.0
+            crushed_black_by_frame.append({"frame": int(fr["frame_idx"]), "ratio": crushed})
+            message = f"frame {fr['frame_idx']}: crushed black ratio {crushed:.6f} (<{float(crushed_black_max):.4f})"
+            if crushed >= float(crushed_black_max) and not crushed_black_hard:
+                findings.append({"code": "episode.crushed_black", "severity": "warning", "message": message})
+            else:
+                add("episode.crushed_black", crushed < float(crushed_black_max), message)
         # Oracle prefilter claim vs rendered truth
         for cls, claimed in fr.get("meta", {}).get("visibility", {}).items():
             if claimed <= 0:
@@ -133,9 +154,14 @@ def qa_episode(world_dir, episode_dir) -> dict:
     add("episode.visibility_crosscheck", vis_fail == 0,
         f"visibility cross-checks {vis_checks}, failures {vis_fail}" +
         (f", median rendered/claimed {np.median(ratios):.2f}" if ratios else ""))
+    crushed_max = max((x["ratio"] for x in crushed_black_by_frame), default=0.0)
     metrics.update({"frames": len(frames), "bad_frames": bad_frames,
                     "visibility_checks": vis_checks, "visibility_failures": vis_fail,
-                    "median_rendered_over_claimed": float(np.median(ratios)) if ratios else None})
+                    "median_rendered_over_claimed": float(np.median(ratios)) if ratios else None,
+                    "crushed_black_ratio": crushed_max,
+                    "crushed_black_ratio_by_frame": crushed_black_by_frame,
+                    "crushed_black_max": float(crushed_black_max),
+                    "crushed_black_hard": bool(crushed_black_hard)})
     passed = not any(f["severity"] == "error" for f in findings)
     report = {"passed": passed, "metrics": metrics, "findings": findings}
     atomic_write(ep / "episode_qa.json", json.dumps(report, indent=2, ensure_ascii=False))

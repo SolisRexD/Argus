@@ -96,6 +96,32 @@ def _write_obj(verts_cm: np.ndarray, faces: np.ndarray, normals: np.ndarray | No
     return "\n".join(lines) + "\n"
 
 
+def write_obj_flat_normals(verts: np.ndarray, faces: np.ndarray,
+                           header: str = "# Argus UE5 flat-normal mesh (RH Z-up cm)") -> str:
+    """Serialize an OBJ with independent vertices and one planar normal per face.
+
+    Roof facets must not share smoothed vertex normals. Duplicating each triangle
+    vertex makes the hard-normal contract explicit to Interchange and preserves
+    the input AABB and winding exactly.
+    """
+    vertices = np.asarray(verts, dtype=np.float64)
+    triangles = np.asarray(faces, dtype=np.int32)
+    if triangles.ndim != 2 or triangles.shape[1] != 3:
+        raise ValueError("flat-normal OBJ requires triangular faces")
+    if len(triangles) == 0:
+        return header + "\n"
+    flat = vertices[triangles].reshape(-1, 3)
+    a, b, c = flat[0::3], flat[1::3], flat[2::3]
+    fn = np.cross(b - a, c - a)
+    lengths = np.linalg.norm(fn, axis=1, keepdims=True)
+    normals = fn / np.maximum(lengths, 1e-12)
+    flat_normals = np.repeat(normals, 3, axis=0)
+    flat_faces = np.arange(len(flat), dtype=np.int32).reshape(-1, 3)
+    return _write_obj(flat, flat_faces, flat_normals).replace(
+        "# Argus UE5 procedural mesh (RH Z-up cm; Interchange OBJ -> UE5 LH cm)", header, 1
+    )
+
+
 def _orient_faces(verts: np.ndarray, faces: np.ndarray, expected_normals: np.ndarray) -> np.ndarray:
     """Ensure every triangle's RH cross product agrees with expected_normals."""
     out = faces.copy()

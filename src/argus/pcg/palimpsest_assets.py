@@ -16,9 +16,12 @@ from ..ir.core import AssetGeom, AssetRef
 
 VEGETATION = {
     "conifer": ("polyhaven_fir_sapling", "polyhaven_fir_sapling_medium", "polyhaven_pine_sapling_small"),
-    "broadleaf": ("polyhaven_tree_small_02",),
-    "riparian": ("polyhaven_tree_small_02", "polyhaven_shrub_01", "polyhaven_shrub_02",
-                 "polyhaven_shrub_03", "polyhaven_shrub_04"),
+    # Dense shrub crowns dominate the broadleaf/riparian mix.  The sparse
+    # tree_small_02 asset remains a minority fallback for height variation.
+    "broadleaf": ("polyhaven_shrub_01", "polyhaven_shrub_02", "polyhaven_shrub_03",
+                  "polyhaven_shrub_04", "polyhaven_tree_small_02"),
+    "riparian": ("polyhaven_shrub_01", "polyhaven_shrub_02", "polyhaven_shrub_03",
+                 "polyhaven_shrub_04", "polyhaven_tree_small_02"),
     "shrub": ("polyhaven_shrub_01", "polyhaven_shrub_02", "polyhaven_shrub_03", "polyhaven_shrub_04"),
     "grass": ("polyhaven_grass_medium_01", "polyhaven_grass_bermuda_01"),
     "rock": ("polyhaven_boulder_01", "polyhaven_namaqualand_boulder_06", "polyhaven_rock_07"),
@@ -154,9 +157,9 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         # turns the source crown into an implausibly thin pole and violates
         # the ArtLibrary asset's authored proportions.
         if "vegetation" in set(node.tags):
-            # Preserve the authored footprint for lane clearance while still
-            # applying one scalar to every axis.  Crown height then follows
-            # the source asset's own aspect ratio.
+            # Keep the authored M6 clearance footprint while using one scalar
+            # on every axis.  Shrub assets provide fuller crowns without the
+            # non-uniform XYZ stretch that made tree_small_02 look like a pole.
             uniform_target = float(max(target_dims[:2]) if target_dims else (target_h or max(dims)))
             uniform = uniform_target / max(max(dims), 1e-6)
             node.transform.s = (uniform, uniform, uniform)
