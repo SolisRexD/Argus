@@ -130,3 +130,11 @@ E:\Argus
 - `src/argus/adapters/ue5/build_ue_scene.py` builds four-channel terrain splat materials with normalized metric UVs. `src/argus/datasets/exporters/occupancy.py` preserves lane centerline free space.
 - `configs/generators/*_800m_m10.yaml` are the M10 catalog presets. Verification artifacts are under `.agent-workbench/verification/m10_*`.
 - `tests/test_m10_{terrain_splat,roads,assets_grounding,foundation_qa}.py` and `tests/test_ue5_m10_render_contract.py` cover the M10 additions.
+
+
+## M10.1 收口
+
+- src/argus/qa/foundation.py 提供独立接地、路桥连续性、资产池和分语义纹理门禁。
+- src/argus/adapters/ue5/build_ue_scene.py 提供叶片 alpha cutout、Nanite 面积保持、四层 splat 和水体材质。finalize.py 保持四路真值原样解码。
+- tests/test_m10_grounding_independent.py、tests/test_m10_road_continuity_m101.py、tests/test_ue5_m101_material_contract.py 锁定负例与材质契约。
+- .agent-workbench/verification/m10_1_closeout.json 和 m10_1_*.png 是最终实机证据。

@@ -97,12 +97,13 @@ def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_ex
                 pass
         comp.set_editor_property("show_flag_settings", sf)
     if fixed_exposure:
+        nadir_grid = all("grid" in pose.get("meta", {}) for pose in P["poses"])
         pps = comp.get_editor_property("post_process_settings")
         try:
             pps.set_editor_property("override_auto_exposure_min_brightness", True)
             pps.set_editor_property("override_auto_exposure_max_brightness", True)
-            pps.set_editor_property("auto_exposure_min_brightness", 0.5)
-            pps.set_editor_property("auto_exposure_max_brightness", 1.5)
+            pps.set_editor_property("auto_exposure_min_brightness", 1.0 if nadir_grid else 0.5)
+            pps.set_editor_property("auto_exposure_max_brightness", 1.0 if nadir_grid else 1.5)
             pps.set_editor_property("override_auto_exposure_bias", True)
             # Keep the photographic stream inside the calibrated daylight
             # range across both bright nadir terrain and shaded street views.
@@ -144,6 +145,9 @@ def _export_rt(rt, abs_path: Path):
     unreal.RenderingLibrary.export_render_target(None, rt, str(abs_path.parent), abs_path.name)
 
 
+_LEAF_IDS = {}
+
+
 def _swap_instance_materials(inst_mat):
     saved = []
     tagged = 0
@@ -155,7 +159,16 @@ def _swap_instance_materials(inst_mat):
             mats = [comp.get_material(i) for i in range(comp.get_num_materials())]
             saved.append((comp, mats))
             for i in range(max(1, len(mats))):
-                comp.set_material(i, inst_mat)
+                mat = mats[i] if mats else None
+                if mat and mat.get_name().startswith("M_ArgusLeaf_"):
+                    name = mat.get_path_name().split(".")[0] + "_ID"
+                    if name not in _LEAF_IDS:
+                        _LEAF_IDS[name] = EAL.load_asset(name)
+                        if not _LEAF_IDS[name]:
+                            raise RuntimeError(f"Leaf ID material missing: {name}")
+                    comp.set_material(i, _LEAF_IDS[name])
+                else:
+                    comp.set_material(i, inst_mat)
             # Re-assert CPD after the material swap.  UE 5.8 may rebuild the
             # primitive render state when a component material changes.
             iid = next((int(str(t).split(":", 1)[1]) for t in actor.tags
@@ -187,6 +200,8 @@ def main():
         LES.load_level(MAP_PATH)
     _finish_compilation()
     _refresh_sky_after_compilation()
+    if P["episode_meta"]["world_hash"] != M["world_hash"]:
+        raise ValueError("Recompile the capture plan for this world before capture")
     ep = ROOT / "episode"
     (ep / "raw").mkdir(parents=True, exist_ok=True)
 

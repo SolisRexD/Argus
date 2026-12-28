@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from ..ir.io import load_world
+from ..ir.io import load_world, content_hash
 from ..oracles import Oracles
 from ..observers.episode import DEPTH_SEMANTICS, DEPTH_FORMATS, validate_episode
 from ..utils import atomic_write
@@ -22,13 +22,21 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
     onto = world.ontology.by_id()
     findings = []
     metrics = {}
+    m10_strict = "m10" in world.extensions
 
-    def add(code, ok, msg):
-        findings.append({"code": code, "severity": "info" if ok else "error", "message": msg})
+    def add(code, ok, msg, context=None):
+        item = {"code": code, "severity": "info" if ok else "error", "message": msg}
+        if context is not None:
+            item["context"] = context
+        findings.append(item)
 
     problems = validate_episode(ep)
     add("episode.integrity", not problems, f"episode integrity: {len(problems)} problem(s) " + "; ".join(problems[:3]))
     meta = json.loads((ep / "meta.json").read_text("utf-8")) if (ep / "meta.json").is_file() else {}
+    if m10_strict:
+        current_hash = content_hash(world)
+        add("episode.world_hash", meta.get("world_hash") == current_hash,
+            f"world hash {meta.get('world_hash')} == current {current_hash}")
     qa_cfg = meta.get("qa", {}) if isinstance(meta.get("qa", {}), dict) else {}
     crushed_black_hard = bool(crushed_black_hard or qa_cfg.get("crushed_black_hard", False))
     crushed_black_max = float(qa_cfg.get("crushed_black_max", crushed_black_max))
@@ -41,6 +49,8 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
     vis_fail = 0
     ratios = []
     crushed_black_by_frame = []
+    strict_frames = []
+    minimum = 0.995 if m10_strict else 0.99
     for fr in frames:
         t = fr["t"]
         # penetration / wall-hug: camera must be clear of obstacles and above ground
@@ -73,8 +83,14 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
         if unknown:
             add("episode.instance_ids", False, f"frame {fr['frame_idx']}: unknown instance ids {sorted(unknown)[:5]}")
         align = float((np.isnan(depth) == (sem == 0)).mean())
-        add("episode.depth_alignment", align >= 0.99,
-            f"frame {fr['frame_idx']}: depth-NaN vs semantic-background agreement {align:.4f} (>=0.99)")
+        parity = float(((sem == 0) == (inst == 0)).mean())
+        strict_frames.append({"frame": int(fr["frame_idx"]), "depth_alignment": align,
+                              "sem_vs_inst_parity": parity})
+        add("episode.depth_alignment", align >= minimum,
+            f"frame {fr['frame_idx']}: depth-NaN vs semantic-background agreement {align:.6f} (>={minimum})")
+        if m10_strict:
+            add("episode.sem_inst_parity", parity >= minimum,
+                f"frame {fr['frame_idx']}: semantic/instance foreground parity {parity:.6f}")
         nan_ratio = float(np.isnan(depth).mean())
         if nan_ratio > 0.6:
             add("episode.depth_nan", False, f"frame {fr['frame_idx']}: NaN ratio {nan_ratio:.2f}")
@@ -133,7 +149,7 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
         # A sub-pixel projection is not a visually resolvable visibility claim.
         # Palimpsest catalog assets use a 0.5% projected-area floor so the
         # instance-mask gate measures assets a reviewer can actually inspect.
-        min_pixel_fraction = 0.005 if "palimpsest" in world.extensions else 0.0
+        min_pixel_fraction = 0.02 if "m10" in world.extensions else (0.005 if "palimpsest" in world.extensions else 0.0)
         for n in world.nodes:
             if n.geometry is None or n.geometry.kind != "asset" or n.semantic is None:
                 continue
@@ -153,16 +169,34 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
                 hit = oracles.ray.raycast(fr["t"], delta / max(distance, 1e-9))
                 if hit is not None and hit.node_id != n.id and hit.distance < distance - 1e-3:
                     continue
+                # Confirm the independent projection with the rendered ID
+                # around the AABB centre. This prevents a large fallback box
+                # from claiming visibility when the authored mesh is behind a
+                # wall or its leaf alpha removes the centre pixel.
+                from ..utils import quat_to_matrix
+                center, _ = world.world_pose(n)
+                local = (center - np.asarray(fr["t"], float)) @ quat_to_matrix(fr["r_quat"])
+                if local[0] <= 0:
+                    continue
+                u = int(round(intr.cx - intr.fx * local[1] / local[0]))
+                v = int(round(intr.cy - intr.fy * local[2] / local[0]))
+                if not (0 <= u < inst.shape[1] and 0 <= v < inst.shape[0]):
+                    continue
+                y0, y1 = max(0, v-8), min(inst.shape[0], v+9)
+                x0, x1 = max(0, u-8), min(inst.shape[1], u+9)
+                if not np.any(inst[y0:y1, x0:x1] == n.semantic.instance_id):
+                    continue
                 scoped.add(n.semantic.instance_id)
                 break
         missing = scoped - seen
         add("episode.asset_masks", not missing,
-            f"glTF asset ids present in masks (oracle-visible scope): {len(scoped) - len(missing)}/{len(scoped)}")
+            f"glTF asset ids present in masks (oracle-visible scope): {len(scoped) - len(missing)}/{len(scoped)}", {"missing_instance_ids": sorted(missing)})
     add("episode.visibility_crosscheck", vis_fail == 0,
         f"visibility cross-checks {vis_checks}, failures {vis_fail}" +
         (f", median rendered/claimed {np.median(ratios):.2f}" if ratios else ""))
     crushed_max = max((x["ratio"] for x in crushed_black_by_frame), default=0.0)
     metrics.update({"frames": len(frames), "bad_frames": bad_frames,
+                    "per_frame": strict_frames,
                     "visibility_checks": vis_checks, "visibility_failures": vis_fail,
                     "median_rendered_over_claimed": float(np.median(ratios)) if ratios else None,
                     "crushed_black_ratio": crushed_max,

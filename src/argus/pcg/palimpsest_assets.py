@@ -12,20 +12,22 @@ import re
 from pathlib import Path
 
 import numpy as np
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, Point, Polygon
 
 from ..catalog.binder import Binder, SemanticSlot
 from ..ir.core import AssetGeom, AssetRef, Node, Semantic, Physics, PrimitiveGeom, Transform
 
 
 VEGETATION = {
-    "conifer": ("polyhaven_fir_sapling", "polyhaven_fir_sapling_medium", "polyhaven_pine_sapling_small"),
-    # Dense shrub crowns dominate the broadleaf/riparian mix.  The sparse
-    # tree_small_02 asset remains a minority fallback for height variation.
-    "broadleaf": ("polyhaven_shrub_01", "polyhaven_shrub_02", "polyhaven_shrub_03",
-                  "polyhaven_shrub_04", "polyhaven_tree_small_02"),
-    "riparian": ("polyhaven_shrub_01", "polyhaven_shrub_02", "polyhaven_shrub_03",
-                 "polyhaven_shrub_04", "polyhaven_tree_small_02"),
+    # Only full-crown living trees/shrubs are used for the 3A forest and
+    # streetscape pool.  Saplings remain available as an explicitly named
+    # fallback, while deadwood, roots and the sparse tree_small_02 model are
+    # deliberately excluded.
+    "conifer": ("polyhaven_fir_tree_01", "polyhaven_fir_sapling_medium", "polyhaven_pine_sapling_small"),
+    "broadleaf": ("polyhaven_jacaranda_tree", "polyhaven_shrub_01", "polyhaven_shrub_02",
+                  "polyhaven_shrub_03", "polyhaven_shrub_04"),
+    "riparian": ("polyhaven_jacaranda_tree", "polyhaven_shrub_01", "polyhaven_shrub_02",
+                 "polyhaven_shrub_03", "polyhaven_shrub_04"),
     "shrub": ("polyhaven_shrub_01", "polyhaven_shrub_02", "polyhaven_shrub_03", "polyhaven_shrub_04"),
     "grass": ("polyhaven_grass_medium_01", "polyhaven_grass_bermuda_01"),
     "rock": ("polyhaven_boulder_01", "polyhaven_namaqualand_boulder_06", "polyhaven_rock_07"),
@@ -61,6 +63,10 @@ PBR = {
     "plaza_stone": "polyhaven_brick_pavement_02",
 }
 HDRI = "polyhaven_autumn_road"
+_TERRAIN_SPLAT_PBR = (
+    "polyhaven_leafy_grass", "polyhaven_brown_mud_leaves_01",
+    "polyhaven_clay_floor_001", "polyhaven_brown_mud_rocks_01",
+)
 
 
 # Dynamic pools are deliberately derived from catalog metadata rather than a
@@ -85,6 +91,12 @@ _CROSS_DOMAIN_BLOCK = (
 )
 _INDOOR_LIGHT_BLOCK = ("chandelier", "ceiling_lamp", "lightbulb", "desk_lamp",
                        "table_lamp", "hanging_industrial_lamp")
+_VEGETATION_BLOCK = (
+    "dead_tree", "deadwood", "tree_stump", "pine_roots", "root_cluster", "roots",
+    "dry_branches", "dandelion", "celandine", "fern", "flower", "tree_small_02",
+    "cactus", "succulent", "aloe", "agave", "euphorbia", "yucca", "desert",
+    "stylized_lowpoly", "lowpoly", "potted_plant", "planter", "indoor_plant",
+)
 
 
 def _pcg(asset: dict) -> dict:
@@ -118,8 +130,13 @@ def _asset_allowed(asset: dict, context: str = "land") -> bool:
         return role == "wall_attachment" or bool({"building_facade", "wall_finish"} & surfaces) \
             or any(_contains_hint(asset, h) for h in _FACADE_HINTS)
     if context == "vegetation":
+        words = _haystack(asset) + " " + str(_pcg(asset).get("visual_style") or "").lower()
+        env = surface.get("domain") if isinstance(surface, dict) else None
+        form = str(_pcg(asset).get("vegetation_form") or "").lower()
         return asset.get("category") == "vegetation_3d" and role in ("", "vegetation", "rock") \
-            and not any(_contains_hint(asset, h) for h in ("potted", "planter", "indoor"))
+            and env not in ("indoor_only", "indoor") \
+            and form not in ("deadwood", "rock") \
+            and not any(h in words for h in _VEGETATION_BLOCK)
     if context == "vehicle":
         return asset.get("semantic_class") in (None, "", "vehicle", "car") \
             or any(_contains_hint(asset, h) for h in _VEHICLE_HINTS)
@@ -196,6 +213,11 @@ def _source_support_z(source) -> float:
         # Prisms are authored from their base plane.
         return t
     if kind == "mesh" and geom.bounds_min is not None:
+        if "water" in getattr(source, "tags", []):
+            # Water ribbons are shallow meshes with a small bank-depth range.
+            # Use their mid-surface for waterfront props instead of the global
+            # terrain support or the mesh's lowest bank vertex.
+            return t + 0.5 * (float(geom.bounds_min[2]) + float(geom.bounds_max[2]))
         scale = float(getattr(getattr(source, "transform", None), "s", (1, 1, 1))[2])
         return t + float(geom.bounds_min[2]) * scale
     return t
@@ -211,8 +233,11 @@ def ground_asset_node(node: Node, ref: AssetRef, support_z: float,
     """
     dims = tuple(float(v) for v in (ref.dimensions_m or (1.0, 1.0, 1.0)))
     scale = tuple(float(v) for v in node.transform.s)
-    pivot = tuple(float(v) for v in (ref.pivot_offset or (0.0, 0.0, 0.0)))
-    local_bottom = pivot[2] * scale[2] - .5 * dims[2] * scale[2]
+    # UE aligns imported glTFs by their actual AABB centre.  The pivot offset
+    # in the catalog is an authoring hint and is not applied by the UE adapter.
+    # Applying it here would count the same offset twice and lift street lamps
+    # and trees into the air.  Keep IR and UE on the same centered-box basis.
+    local_bottom = -.5 * dims[2] * scale[2]
     target_bottom = float(support_z) - float(embed_m)
     t = list(node.transform.t)
     t[2] = target_bottom - local_bottom
@@ -239,6 +264,39 @@ def _append_detail_node(scene, source, ref: AssetRef, node_id: str, instance_id:
     geom = source.geometry
     if getattr(geom, "kind", None) == "mesh" and geom.bounds_min and geom.bounds_max:
         t = tuple((geom.bounds_min[i] + geom.bounds_max[i]) / 2.0 for i in range(3))
+        # Water meshes are often long, curved ribbons.  Their AABB centre can
+        # sit on dry land even when the footprint contains the actual river
+        # edge.  Anchor waterfront props at the nearest bank and move a short
+        # distance inward so the dock has real contact with both bank and
+        # water.  The caller's small deterministic offset supplies tangent
+        # variation without returning to the old floating AABB-centre anchor.
+        if "waterfront" in tags and getattr(geom, "footprint", None):
+            try:
+                ring = list(geom.footprint)
+                if len(ring) >= 3:
+                    poly = Polygon(ring)
+                    interior = poly.representative_point()
+                    bank = poly.boundary.interpolate(poly.boundary.project(interior))
+                    dx = float(interior.x - bank.x)
+                    dy = float(interior.y - bank.y)
+                    norm = (dx * dx + dy * dy) ** 0.5
+                    if norm > 1e-6:
+                        inward = min(8.0, norm * 0.4)
+                        ux, uy = dx / norm, dy / norm
+                        # Tangential jitter is bounded and keeps the node
+                        # inside the same bank segment for all seeds.
+                        tangent = float(offset[0])
+                        px = bank.x + ux * inward - uy * tangent
+                        py = bank.y + uy * inward + ux * tangent
+                        # `_append_detail_node` adds `offset` below.  Remove
+                        # it here so the final position is the computed bank
+                        # anchor, rather than drifting back onto dry land.
+                        t = (px - float(offset[0]), py - float(offset[1]), t[2])
+            except (TypeError, ValueError, ZeroDivisionError):
+                # Keep the deterministic AABB fallback when malformed legacy
+                # footprints are encountered.  QA still validates the final
+                # asset against the indexed support geometry.
+                pass
     node = Node(id=node_id, parent=source.parent,
                 transform=Transform(t=(t[0] + offset[0], t[1] + offset[1], t[2] + offset[2]),
                                     r_quat=source.transform.r_quat,
@@ -261,7 +319,13 @@ def _append_detail_node(scene, source, ref: AssetRef, node_id: str, instance_id:
             edge = float(geom.bounds_max[1]) + .05
             node.transform.t = (node.transform.t[0], edge, node.transform.t[2])
         node.semantic.attributes["facade_anchor"] = "derived_outer_edge"
-    ground_asset_node(node, ref, support_z, embed_m=0.02 if "decal" not in tags else 0.01)
+    # Waterfront assets get a small conservative embed because the source
+    # ribbon support is sampled at its authored mid-surface while the final
+    # bank anchor can lie on a slightly sloped triangle.  This prevents a
+    # centimeter-scale float at the bank without changing the visible dock
+    # elevation.
+    embed = 0.10 if "waterfront" in tags else (0.02 if "decal" not in tags else 0.01)
+    ground_asset_node(node, ref, support_z, embed_m=embed)
     scene.nodes.append(node)
     return node
 
@@ -330,9 +394,18 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     catalog = load_catalog(cfg.get("catalog_path", "catalog/catalog.json"))
     rng = random.Random(seed ^ 0xA57A11)
     refs: dict[str, AssetRef] = {}
+    modern = bool(cfg.get("m10", cfg.get("m10_3a", False)))
     converted = 0
     # Work from a snapshot.  Detail nodes appended below are intentionally not
     # fed back through the vegetation/municipal conversion loop.
+    if modern:
+        # Each street light glTF contains its own luminaire. Renumber before
+        # finish() appends the ego vehicle, preserving the IR uniqueness
+        # invariant after removing the old procedural lamp heads.
+        scene.nodes[:] = [n for n in scene.nodes if "lamp_head" not in n.tags]
+        for iid, n in enumerate(scene.nodes, 1):
+            if n.semantic is not None:
+                n.semantic.instance_id = iid
     source_nodes = list(scene.nodes)
     ordinal_by_role: dict[str, int] = {}
     for node in source_nodes:
@@ -359,6 +432,17 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
                 pool = [a for a in all_veg if any(_contains_hint(a, w) for w in ("rock", "boulder", "stone", "moss"))] or all_veg
             else:
                 pool = [a for a in all_veg if any(_contains_hint(a, w) for w in ("grass", "weed", "plant", "nettle", "bush"))] or all_veg
+            if modern and node.semantic.cls in {"tree", "bush"}:
+                if node.semantic.cls == "tree":
+                    pool = [a for a in all_veg if _pcg(a).get("vegetation_form") == "tree"
+                            and not any(h in a["asset_id"] for h in ("sapling", "quiver", "bare"))]
+                    if key == "conifer":
+                        pool = [a for a in pool if any(h in a["asset_id"] for h in ("fir", "pine", "spruce"))]
+                else:
+                    pool = [a for a in all_veg if _pcg(a).get("vegetation_form") == "shrub"
+                            and any(h in a["asset_id"] for h in ("searsia", "shrub_02", "rooibos"))]
+                if not pool:
+                    raise ValueError(f"Missing live photoreal {key} assets")
             ordinal = ordinal_by_role.get(role, 0); ordinal_by_role[role] = ordinal + 1
             aid = pool[(seed + ordinal) % len(pool)]["asset_id"]
             _, ref = _bind_specific(catalog, aid, rng)
@@ -407,6 +491,11 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         else:
             scale = float(target_h or max(dims)) / max(max(dims), 1e-6)
             node.transform.s = (scale, scale, scale)
+        if modern and "street_lamp" in tags:
+            # The 18 cm proxy is only the pole. Scaling the entire lantern
+            # to its diameter would reduce the actual pole to a wire.
+            scale = min(1.25, target_h / dims[2])
+            node.transform.s = (scale,) * 3
         # Vegetation is always uniformly scaled.  Independent XYZ scaling
         # turns the source crown into an implausibly thin pole and violates
         # the ArtLibrary asset's authored proportions.
@@ -416,8 +505,19 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
             # non-uniform XYZ stretch that made tree_small_02 look like a pole.
             # Tree height is the ecological target.  Using a narrow crown
             # diameter here was the source of the M9 branch-like trees.
+            selected_form = str(_pcg(next((a for a in catalog.get("assets", [])
+                                           if a.get("asset_id") == ref.asset_id), {})).get("vegetation_form") or "").lower()
+            if key in ("conifer", "broadleaf", "riparian"):
+                if selected_form in ("shrub", "shrub_or_grass"):
+                    target_h = min(max(float(target_h or 0.0), 0.9), 2.2)
+                else:
+                    minimum = 5.0 if "street_tree" in tags else 7.0
+                    target_h = min(max(float(target_h or 0.0), minimum), 14.0)
+            elif key == "shrub":
+                target_h = min(max(float(target_h or 0.0), 0.9), 2.2)
             uniform_target = float(target_h or max(dims))
-            uniform = uniform_target / max(max(dims), 1e-6)
+            axis = dims[2] if modern and node.semantic.cls in ("tree", "bush") else max(dims)
+            uniform = uniform_target / max(axis, 1e-6)
             node.transform.s = (uniform, uniform, uniform)
         if getattr(old, "kind", None) == "mesh" and old.bounds_min and old.bounds_max:
             lo, hi = old.bounds_min, old.bounds_max
@@ -446,7 +546,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
                 # Keep a small numerical buffer beyond the geometric canopy
                 # radius so the validator's buffered lane polygon cannot
                 # report a sliver of overlap after asset replacement.
-                clearance = float(lane.width_m) * 0.5 + radius + 2.5
+                clearance = float(lane.width_m) * 0.5 + radius + 3.0
                 if dist < clearance:
                     if dist < 1e-6:
                         tangent = np.asarray(line.interpolate(min(line.length, line.project(q) + 0.5)).coords[0]) - np.asarray(q.coords[0])
@@ -467,7 +567,9 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     # this function.
     next_instance = max((n.semantic.instance_id for n in scene.nodes if n.semantic), default=0) + 1
     buildings = [n for n in source_nodes if n.semantic and n.semantic.cls == "building"]
-    facade_pool = _dynamic_pool(catalog, "model_3d", _FACADE_HINTS, context="facade")
+    # Facade sockets are an M11 contract.  Do not create world-offset facade
+    # props before a real socket is available.
+    facade_pool = [] if modern else _dynamic_pool(catalog, "model_3d", _FACADE_HINTS, context="facade")
     for i, source in enumerate(buildings[:: max(1, len(buildings) // 96)][:96]):
         if not facade_pool:
             break
@@ -489,14 +591,17 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         aid = water_pool[(seed * 3 + i) % len(water_pool)]["asset_id"]
         _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
         _append_detail_node(scene, source, ref, f"m9_waterfront_{i:03d}_{aid}", next_instance,
-                            ["waterfront", "catalog_asset"], (float((i % 3) - 1) * 2.0, 3.0, 0.15),
+                            ["waterfront", "catalog_asset"], (float((i % 3) - 1) * 2.0, 3.0, 0.0),
                             3.0, "water")
         next_instance += 1
 
     # A few parked vehicles are selected from the vehicle/covered-car pool when
     # the library has one.  Existing generated car bodies continue to provide
     # the dense traffic baseline.
-    vehicle_pool = _dynamic_pool(catalog, "model_3d", _VEHICLE_HINTS, context="vehicle")
+    # Existing procedural vehicles already occupy these nodes.  Additional
+    # catalog bodies would double-stack the same parking spot until the
+    # vehicle attachment contract is made explicit.
+    vehicle_pool = [] if modern else _dynamic_pool(catalog, "model_3d", _VEHICLE_HINTS, context="vehicle")
     vehicle_nodes = [n for n in source_nodes if n.semantic and n.semantic.cls == "vehicle"]
     for i, source in enumerate(vehicle_nodes[:32]):
         if not vehicle_pool:
@@ -550,6 +655,13 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
             scene._m7_catalog_pbr[mid] = _bind_specific(catalog, aid, rng)[1]
     refs[scene._m7_catalog_hdri.asset_id] = scene._m7_catalog_hdri
     refs.update({r.asset_id: r for r in scene._m7_catalog_pbr.values()})
+    # The UE terrain shader consumes these four PBR groups directly from the
+    # bundle.  Keep them as ordinary CC0 references even though they are not
+    # attached to a single IR Material slot, so `--bundle-assets` cannot omit
+    # the texture directories required by M10.1's real splat material.
+    for aid in (_TERRAIN_SPLAT_PBR if modern else ()):
+        if aid in _entries(catalog) and aid not in refs:
+            refs[aid] = _bind_specific(catalog, aid, rng)[1]
     from collections import Counter
     scene._m9_catalog_category_counts = dict(Counter(
         a.get("category", "unknown") for a in _entries(catalog).values()
@@ -570,7 +682,10 @@ def attach_catalog_to_world(world, scene, cfg: dict) -> None:
     for mat in world.materials:
         if mat.id in pbr:
             mat.pbr_asset_id = pbr[mat.id].asset_id
-            mat.uv_scale_m = (4.0, 4.0)
+            tile = 4.0
+            if "m10" in world.extensions and mat.id.startswith(("wall_", "roof_")):
+                tile = 2.0
+            mat.uv_scale_m = (tile, tile)
     if world.environment is not None:
         world.environment.hdri_asset_id = getattr(scene, "_m7_catalog_hdri", None).asset_id
 

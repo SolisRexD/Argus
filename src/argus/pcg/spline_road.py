@@ -377,13 +377,17 @@ def sweep_flank_strip(pts_3d: np.ndarray, inner_off: np.ndarray, outer_off: np.n
 
 
 def build_flat_polygon_mesh(poly_2d: list[tuple[float, float]], z_top: float,
-                            thickness: float = 0.45) -> tuple[np.ndarray, np.ndarray]:
+                            thickness: float = 0.45, *, constrained: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Triangulate a 2D polygon into a solid 3D slab mesh (for junction aprons / roundabout rings)."""
     from shapely.ops import triangulate
     poly = Polygon(poly_2d)
     if not poly.is_valid:
         poly = poly.buffer(0)
-    tris = [t for t in triangulate(poly) if t.area > 1e-6 and poly.covers(t.representative_point())]
+    if constrained:
+        from shapely import constrained_delaunay_triangles
+        tris = constrained_delaunay_triangles(poly).geoms
+    else:
+        tris = [t for t in triangulate(poly) if t.area > 1e-6 and poly.covers(t.representative_point())]
     verts, faces = [], []
     for tri in tris:
         coords = list(tri.exterior.coords)[:3]

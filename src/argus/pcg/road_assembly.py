@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
+from shapely.ops import unary_union
 
 from .. import __version__
 from ..ir.core import (CameraIntrinsics, Environment, GeneratorInfo, Georef, HeightfieldGeom,
@@ -49,7 +50,7 @@ def circular_fillet(center_xy, arm_a, arm_b, radius: float, step: float = 0.5) -
     theta = float(np.arccos(dot))
     if theta < 1e-3 or abs(np.pi - theta) < 1e-3:
         return np.vstack([p + a * radius, p + b * radius])
-    tangent = radius * np.tan(theta / 2.0)
+    tangent = radius / np.tan(theta / 2.0)
     bis = a + b
     bis /= max(float(np.linalg.norm(bis)), 1e-9)
     circle = p + bis * radius / np.sin(theta / 2.0)
@@ -65,29 +66,70 @@ def circular_fillet(center_xy, arm_a, arm_b, radius: float, step: float = 0.5) -
     return circle + radius * np.column_stack([np.cos(ang), np.sin(ang)])
 
 
-def _fillet_strip(points: np.ndarray, inner_r: float, outer_r: float, z: float,
-                  thickness: float = 0.08) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]]]:
-    """Build a thin annular mesh around a sampled return arc."""
-    points = np.asarray(points, float)
-    c = points.mean(axis=0)
-    radial = points - c
-    radial /= np.maximum(np.linalg.norm(radial, axis=1, keepdims=True), 1e-9)
-    lo, hi = points - radial * inner_r, points + radial * outer_r
-    top = np.column_stack([lo, np.full(len(lo), z)])
-    top2 = np.column_stack([hi, np.full(len(hi), z)])
-    bot = np.column_stack([lo, np.full(len(lo), z - thickness)])
-    bot2 = np.column_stack([hi, np.full(len(hi), z - thickness)])
-    verts = np.vstack([top, top2, bot, bot2])
-    n = len(points)
-    faces = []
-    for i in range(n - 1):
-        j = i + 1
-        faces.extend([(i, j, n + j), (i, n + j, n + i),
-                      (2*n + i, 3*n + i, 3*n + j), (2*n + i, 3*n + j, 2*n + j)])
-    # cap the ends so each return is a closed solid.
-    faces.extend([(0, 2*n, 3*n), (0, 3*n, n),
-                  (n-1, 2*n+n-1, 3*n+n-1), (n-1, 3*n+n-1, 2*n-1)])
-    return verts, np.asarray(faces, np.int32), [tuple(x) for x in top[:, :2]] + [tuple(x) for x in top2[::-1, :2]]
+def _line_intersection(p0, d0, p1, d1):
+    """Intersection of two non-parallel infinite edge lines."""
+    p0, p1 = np.asarray(p0, float)[:2], np.asarray(p1, float)[:2]
+    d0, d1 = np.asarray(d0, float)[:2], np.asarray(d1, float)[:2]
+    cross = float(d0[0] * d1[1] - d0[1] * d1[0])
+    if abs(cross) < 1e-8:
+        return None
+    t = float(((p1 - p0)[0] * d1[1] - (p1 - p0)[1] * d1[0]) / cross)
+    return p0 + t * d0
+
+
+def _return_path(a, b, ua, ub, radius):
+    """Left edge of A to right edge of B, walking CCW around the asphalt."""
+    corner = _line_intersection(a, ua, b, ub)
+    if corner is not None:
+        run = min(np.dot(a - corner, ua), np.dot(b - corner, ub))
+        theta = math.acos(np.clip(ua @ ub, -1., 1.))
+        if run > 0.05 and 0.05 < theta < math.pi - .05:
+            r = min(radius, .95 * run * math.tan(theta / 2))
+            arc = circular_fillet(corner, ua, ub, r, step=.20)
+            return np.vstack((a, arc, b))
+    # No finite forward intersection on a through arm or a reflex corner.
+    # Transition between the two offsets with the measured endpoint tangents.
+    length = np.linalg.norm(a - b)
+    t = np.linspace(0., 1., max(6, math.ceil(length / .3)))[:, None]
+    return ((1-t)**3*a + 3*t*(1-t)**2*(a-ua*length/3)
+            + 3*(1-t)*t**2*(b-ub*length/3) + t**3*b)
+
+
+def _apron(nid, center, incident, edge_geoms):
+    arms = []
+    for e in incident:
+        pts, widths = edge_geoms[e.edge_id]
+        idx = 0 if e.u == nid else -1
+        p = pts[idx, :2]
+        # Match sweep_flank_strip's second-order endpoint tangent exactly.
+        u = _frame_and_curvature(pts[:, :2])[1][idx] * (1 if idx == 0 else -1)
+        n = np.array([-u[1], u[0]]) * widths[idx]
+        arms.append((math.atan2(*(p-center)[::-1]), p-n, p+n, u, e))
+    arms.sort(key=lambda a: a[0])
+    ring, bands = [], []
+    for (_, right, a, ua, ea), (_, b, _, ub, eb) in zip(arms, arms[1:] + arms[:1]):
+        if len(arms) == 1:
+            path = np.array([a, a-ua*ea.lane_width_m, b-ua*ea.lane_width_m, b])
+        else:
+            path = _return_path(a, b, ua, ub, 1.9 * min(ea.lane_width_m, eb.lane_width_m))
+        ring.extend(path)
+        line = LineString(path)
+        # The exterior lies to the right of this oriented edge. Offset curves
+        # share endpoints with the arm strips, including transitions in width.
+        delta = np.diff(path, axis=0)
+        tangent = delta / np.maximum(np.linalg.norm(delta, axis=1, keepdims=True), 1e-10)
+        tangent = np.vstack((-ua, tangent[:-1]+tangent[1:], ub))
+        normal = np.column_stack((tangent[:, 1], -tangent[:, 0]))
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-10)
+        f = np.r_[0., np.cumsum(np.linalg.norm(delta, axis=1))] / line.length
+        curb = ea.curb_width_m*(1-f) + eb.curb_width_m*f
+        walk = ea.sidewalk_width_m*(1-f) + eb.sidewalk_width_m*f
+        inner = path + normal * curb[:, None]
+        outer = path + normal * (curb+walk)[:, None]
+        lip = Polygon(np.vstack((path, inner[::-1]))).buffer(0)
+        pavement = Polygon(np.vstack((inner, outer[::-1]))).buffer(0)
+        bands.append((lip, pavement, ea.curb_height_m))
+    return Polygon(ring).buffer(0), bands
 
 
 class RoadScene:
@@ -455,14 +497,19 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
             ))
 
         # Sweep 3D flanking curbs & sidewalks on both sides
+        # Refined hazard stations slightly change the local edge normals.
+        # Reuse that very sampling for the flanks so their XY edges coincide.
+        flank, half = (ribbon, widths) if m10_enabled else (pts_3d, w_prof)
         for side, stag in ((1, "L"), (-1, "R")):
             c_verts, c_faces, c_fp = sweep_flank_strip(
-                pts_3d, w_prof, w_prof + e.curb_width_m, side, e.curb_height_m
+                flank, half, half + e.curb_width_m, side, e.curb_height_m
             )
             curb_ids.append(add_mesh_node(f"curb_{e.edge_id}_{stag}", c_verts, c_faces, "curb_border", "concrete", fp_pts=c_fp, friction=0.85))
             if e.sidewalk_width_m > 0.2:
                 s_verts, s_faces, s_fp = sweep_flank_strip(
-                    pts_3d, w_prof + e.curb_width_m, w_prof + e.curb_width_m + e.sidewalk_width_m, side, e.curb_height_m
+                    flank, half + e.curb_width_m,
+                    half + e.curb_width_m + e.sidewalk_width_m,
+                    side, e.curb_height_m
                 )
                 sidewalk_ids.append(add_mesh_node(f"sidewalk_{e.edge_id}_{stag}", s_verts, s_faces, "sidewalk", "concrete", fp_pts=s_fp, friction=0.9))
 
@@ -502,59 +549,49 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
 
     # 3. Build 3D junction aprons, C1 Bezier turn connectors, and crosswalks
     junctions: list[Junction] = []
+    if m10_enabled:
+        from shapely.strtree import STRtree
+        strips = [Polygon(n.geometry.footprint).buffer(0) for n in ir_nodes
+                  if n.semantic.cls in ("curb_border", "sidewalk")]
+        strip_index = STRtree(strips)
+        asphalt = [Polygon(n.geometry.footprint).buffer(0) for n in ir_nodes
+                   if n.semantic.cls == "road" and n.geometry is not None]
+        returns = {}
+        for nid, center in topo_nodes.items():
+            apron, bands = _apron(nid, center, inc_edges[nid], edge_geoms)
+            for k in strip_index.query(apron, predicate="intersects"):
+                apron = apron.difference(strips[k])
+            if apron.geom_type != "Polygon" or apron.is_empty:
+                raise ValueError(f"junction {nid} has disconnected asphalt")
+            returns[nid] = (apron, bands)
+            asphalt.append(apron)
+        road_index = STRtree(asphalt)
     for nid, center_xy in topo_nodes.items():
         z_j = node_z[nid]
         mouth_pts = junc_mouth_pts[nid]
-        # Convex hull of mouth corners + slight radial pad covers all turns cleanly
-        hull = MultiPoint(mouth_pts + [center_xy]).convex_hull.buffer(0.45, join_style=2)
-        apron_poly = [tuple(map(float, p)) for p in hull.exterior.coords[:-1]]
-        j_verts, j_faces = build_flat_polygon_mesh(apron_poly, z_j, thickness=0.14)
-        add_mesh_node(f"road_junc_{nid}", j_verts, j_faces, "road", "asphalt", fp_pts=apron_poly, friction=0.9)
-
-        neighbors = []
-        for e in inc_edges[nid]:
-            other = e.v if e.u == nid else e.u
-            neighbors.append(other)
         if m10_enabled:
-            # Tangent returns are explicit geometry rather than relying on a
-            # convex-hull apron.  This closes each corner and keeps sidewalk and
-            # curb strips continuous through the junction.
-            arm_data = []
-            for e in inc_edges[nid]:
-                other = e.v if e.u == nid else e.u
-                ctrl = np.asarray(e.control_pts[1] if e.u == nid else e.control_pts[-2], float)
-                d = ctrl - np.asarray(center_xy, float)
-                if np.linalg.norm(d) > 1e-6:
-                    arm_data.append((float(np.arctan2(d[1], d[0])), d, e))
-            arm_data.sort(key=lambda x: x[0])
-            for fi, ((_, da, ea), (_, db, eb)) in enumerate(zip(arm_data, arm_data[1:] + arm_data[:1])):
-                width = max(float(ea.lane_width_m), float(eb.lane_width_m))
-                ret_r = max(2.8, width * 0.95)
-                arc = circular_fillet(center_xy, da, db, ret_r, step=0.35)
-                road_geom = Polygon([tuple(map(float, center_xy))] + [tuple(map(float, p)) for p in arc])
-                if not road_geom.is_valid:
-                    road_geom = road_geom.buffer(0)
-                if road_geom.geom_type == "MultiPolygon":
-                    road_geom = max(road_geom.geoms, key=lambda g: g.area)
-                road_poly = [tuple(map(float, p)) for p in list(road_geom.exterior.coords)[:-1]]
-                rv, rf = build_flat_polygon_mesh(road_poly, z_j + 0.012, thickness=0.14)
-                add_mesh_node(f"curb_return_road_{nid}_{fi}", rv, rf, "road", "asphalt",
-                              fp_pts=road_poly, friction=0.9, tags=["junction_return", "fillet"])
-                # Curbs and sidewalks follow the same arc and are independently
-                # represented for semantic and collision consumers.
-                line = LineString(arc)
-                for kind, width_m, mat in (("curb_border", float(ea.curb_width_m), "concrete"),
-                                           ("sidewalk", float(ea.curb_width_m + ea.sidewalk_width_m), "concrete")):
-                    if width_m <= 0.05:
-                        continue
-                    poly = line.buffer(width_m, cap_style=2, join_style=1)
-                    if poly.is_empty:
-                        continue
-                    poly = max(getattr(poly, "geoms", [poly]), key=lambda g: g.area)
-                    fp = [tuple(map(float, p)) for p in list(poly.exterior.coords)[:-1]]
-                    vv, ff = build_flat_polygon_mesh(fp, z_j + (0.10 if kind == "curb_border" else 0.04), thickness=0.08)
-                    add_mesh_node(f"{kind}_return_{nid}_{fi}", vv, ff, kind, mat, fp_pts=fp,
-                                  friction=0.85, tags=["junction_return", "fillet"])
+            hull, bands = returns[nid]
+        else:
+            hull = MultiPoint(mouth_pts + [center_xy]).convex_hull.buffer(0.45, join_style=2)
+        apron_poly = [tuple(map(float, p)) for p in hull.exterior.coords[:-1]]
+        j_verts, j_faces = build_flat_polygon_mesh(apron_poly, z_j, thickness=0.14, constrained=m10_enabled)
+        add_mesh_node(f"road_junc_{nid}", j_verts, j_faces, "road", "asphalt", fp_pts=apron_poly, friction=0.9)
+        neighbors = [e.v if e.u == nid else e.u for e in inc_edges[nid]]
+        if m10_enabled:
+            for fi, (lip, walk, height) in enumerate(bands):
+                for kind, region, ids in (("curb_border", lip, curb_ids),
+                                          ("sidewalk", walk.difference(lip), sidewalk_ids)):
+                    # Only neighbouring asphalt can intersect a tight return.
+                    nearby = road_index.query(region, predicate="intersects")
+                    if len(nearby):
+                        region = region.difference(unary_union([asphalt[k] for k in nearby]).buffer(1e-8))
+                    for pi, piece in enumerate(getattr(region, "geoms", [region])):
+                        if piece.area < 1e-6:
+                            continue
+                        fp = list(piece.exterior.coords)[:-1]
+                        vv, ff = build_flat_polygon_mesh(fp, z_j+height, thickness=.55, constrained=True)
+                        ids.append(add_mesh_node(f"{kind}_return_{nid}_{fi}_{pi}", vv, ff, kind,
+                                                 "concrete", fp_pts=fp, tags=["junction_return", "fillet"]))
         jkind = "cross" if len(neighbors) >= 4 else ("tee" if len(neighbors) == 3 else "straight")
         junctions.append(Junction(id=f"J_{nid}", kind=jkind, polygon=apron_poly))
 

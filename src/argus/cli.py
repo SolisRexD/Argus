@@ -177,7 +177,7 @@ def qa(world_dir: Path, dataset_dir: Path, episode: Path = typer.Option(None)):
         er = qa_episode(world_dir, episode)
         if "m10" in w.extensions:
             from .qa.foundation import gate_visual_fidelity
-            vf, vm = gate_visual_fidelity(episode)
+            vf, vm = gate_visual_fidelity(episode, w.ontology)
             er["findings"].extend(vars(f) for f in vf)
             er.setdefault("metrics", {})["m10_visual_fidelity"] = vm
             er["passed"] = er["passed"] and not any(f.severity == "error" for f in vf)

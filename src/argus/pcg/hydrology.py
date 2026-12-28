@@ -105,6 +105,23 @@ def _channels(cfg, radius, width, rng):
     wet = shapely.union_all(wetlands).intersection(box(-radius, -radius, radius, radius))
     # A drowned bend may temporarily leave a small shoal enclosed by two arms.
     water = orient(Polygon(wet.exterior), sign=1)
+    if cfg.get("m10", cfg.get("m10_3a", False)):
+        # Round the joined shoreline before tiling or computing wet-bank
+        # distances. Preserve the clipping lines along the world boundary.
+        pts = np.asarray(water.exterior.coords)[:-1]
+        smooth = []
+        for a, b, c in zip(np.roll(pts, 1, 0), pts, np.roll(pts, -1, 0)):
+            u, v = b-a, c-b
+            turn = np.arccos(np.clip(u @ v / (np.linalg.norm(u)*np.linalg.norm(v)), -1., 1.))
+            if turn < .02 or np.max(abs(b)) >= radius-1e-6:
+                smooth.append(b)
+                continue
+            t = np.linspace(0., 1., 3 + int(turn * 6))[:, None]
+            smooth.extend(b - .38*(1-t)**2*u + .38*t**2*v)
+        water = orient(Polygon(smooth), sign=1)
+        # Lake extents are water polygons too. Round-off at convex bank
+        # corners must not leave the old basin projecting onto dry land.
+        lakes = [list(Polygon(ring).intersection(water).exterior.coords)[:-1] for ring in lakes]
     return main, tributaries, widths, lakes, water, wavelength
 
 

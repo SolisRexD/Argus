@@ -5,6 +5,7 @@ meshes (heightfield & prism), builds PBR materials (with OpenGL->DirectX green-c
 inversion), HDRI/lights, and creates the three truth materials (semantic / instance / depth).
 Verified on real UE 5.8.3.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -45,8 +46,6 @@ def _connect_prop(node, out_name: str, prop) -> None:
 def _connect_expr(a, out_name: str, b, in_name: str) -> None:
     if MEL.connect_material_expressions(a, out_name, b, in_name):
         return
-    if out_name and MEL.connect_material_expressions(a, "", b, in_name):
-        return
     raise RuntimeError(f"Argus: failed to connect {a.get_name()}.{out_name!r} -> {b.get_name()}.{in_name!r}")
 
 
@@ -58,6 +57,8 @@ def _finish_compilation() -> None:
 
 def _set_custom_output_type(custom_node, desired="float3"):
     candidates = {
+        "float1": ("CMOT_FLOAT1", "CMOT_FLOAT_1", "FLOAT1"),
+        "float2": ("CMOT_FLOAT2", "CMOT_FLOAT_2", "FLOAT2"),
         "float3": ("CMOT_FLOAT3", "CMOT_FLOAT_3", "FLOAT3"),
         "float4": ("CMOT_FLOAT4", "CMOT_FLOAT_4", "FLOAT4"),
     }[desired]
@@ -67,6 +68,16 @@ def _set_custom_output_type(custom_node, desired="float3"):
             custom_node.set_editor_property("output_type", getattr(enum_cls, name))
             return
     raise RuntimeError(f"Argus: cannot set custom output type {desired}")
+
+
+def _shared_sampler(node) -> None:
+    """Share the wrap sampler across PBR layers on SM5.
+
+    UE reserves several sampler registers for the base pass. Four splat
+    layers plus the RGBA weight map otherwise exceed the ps_5_0 limit even
+    though each layer only needs one texture of each channel.
+    """
+    node.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
 
 
 def _set_post_process_domain(asset):
@@ -104,6 +115,78 @@ def _all_assets_of(dest_dir: str, cls):
 def _first_asset_of(dest_dir: str, cls):
     hits = _all_assets_of(dest_dir, cls)
     return hits[0] if hits else None
+
+
+def _preserve_canopy(mesh, aid):
+    # Interchange imports Nanite foliage. SM5 renders the fallback, whose
+    # default relative-error reduction can discard essentially every leaf.
+    settings = mesh.get_editor_property("nanite_settings")
+    target = unreal.NaniteFallbackTarget.PERCENT_TRIANGLES
+    preserve = unreal.NaniteShapePreservation.PRESERVE_AREA
+    fraction = .025 if "fir_tree" in aid else .08
+    if settings.enabled and (settings.shape_preservation != preserve
+                             or settings.fallback_target != target
+                             or abs(settings.fallback_percent_triangles - fraction) > 1e-6):
+        settings.shape_preservation = preserve
+        settings.fallback_target = target
+        settings.fallback_percent_triangles = fraction
+        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, settings)
+        _finish_compilation()
+        EAL.save_loaded_asset(mesh)
+    unreal.log(f"Argus canopy {mesh.get_name()} triangles={mesh.get_num_triangles(0)}")
+
+
+_FOLIAGE_SLOTS = {}
+
+
+def _leaf_sample(material, texture):
+    # ArtLibrary's glTF leaf atlases are RGB JPEGs on black. Derive a cutout
+    # from the green channel in linear space, identical in all four streams.
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    material.set_editor_property("two_sided", True)
+    material.set_editor_property("opacity_mask_clip_value", .005)
+    sample = MEL.create_material_expression(material, unreal.MaterialExpressionTextureSample, -640, -200)
+    sample.texture = texture
+    sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    _connect_prop(sample, "G", unreal.MaterialProperty.MP_OPACITY_MASK)
+    return sample
+
+
+def _foliage_slots(mesh):
+    """Pair a lit canopy with an ID material using the very same cutout."""
+    key = mesh.get_path_name()
+    if key not in _FOLIAGE_SLOTS:
+        slots = {}
+        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
+            mat = slot.get_editor_property("material_interface")
+            if not mat or not any(k in mat.get_name().lower() for k in ("leaves", "twig", "shrub")):
+                continue
+            tex = MEL.get_material_instance_texture_parameter_value(mat, "BaseColorTexture")
+            if not tex:
+                raise RuntimeError(f"Missing leaf atlas on {mat.get_name()}")
+            name = "M_ArgusLeaf_" + mat.get_name()
+            leaf = _new_surface(name)
+            sample = _leaf_sample(leaf, tex)
+            _connect_prop(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+            MEL.recompile_material(leaf)
+            EAL.save_loaded_asset(leaf)
+            build_instance_material(name + "_ID", tex)
+            slots[i] = leaf
+        _FOLIAGE_SLOTS[key] = slots
+    return _FOLIAGE_SLOTS[key]
+
+
+SURFACES = "/Game/Argus/Materials/" + MAP_PATH.split("/")[-1]
+
+
+def _new_surface(name):
+    path = f"{SURFACES}/{name}"
+    if EAL.does_asset_exist(path):
+        asset = EAL.load_asset(path)
+        MEL.delete_all_material_expressions(asset)
+        return asset
+    return unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        name, SURFACES, unreal.Material, unreal.MaterialFactoryNew())
 
 
 VEGETATION_ASSET_HINTS = ("fir_sapling", "pine_sapling", "tree_small", "shrub_", "grass_")
@@ -196,12 +279,14 @@ def import_obj_mesh(actor_id: str, mesh_file: str, mesh_cache=None):
 def import_texture(source: Path, dest_dir: str, is_normal=False, flip_green=False):
     if not source.is_file():
         return None
-    existing = EAL.load_asset(f"{dest_dir}/{source.stem}") if EAL.does_asset_exist(f"{dest_dir}/{source.stem}") else None
-    if existing is None:
+    # Interchange rewrites embedded periods (e.g. splatmap.f32.png).
+    # A recursive directory fallback can return an unrelated PBR texture.
+    path = f"{dest_dir}/{source.stem.replace('.', '_')}"
+    if not EAL.does_asset_exist(path):
         _import_file(source, dest_dir)
-    tex = existing or (EAL.load_asset(f"{dest_dir}/{source.stem}") if EAL.does_asset_exist(f"{dest_dir}/{source.stem}") else _first_asset_of(dest_dir, unreal.Texture2D))
-    if tex is None:
-        return None
+    tex = EAL.load_asset(path)
+    if not isinstance(tex, unreal.Texture2D):
+        raise RuntimeError(f"Argus: texture import did not yield {path} for {source}")
     if is_normal:
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
         tex.set_editor_property("srgb", False)
@@ -211,18 +296,32 @@ def import_texture(source: Path, dest_dir: str, is_normal=False, flip_green=Fals
     return tex
 
 
+def _world_uv(asset, x, y, tile_m):
+    """Box projection in centimetres, independent of local cube/OBJ UVs."""
+    tile_m, tile_v = tile_m if isinstance(tile_m, (list, tuple)) else (tile_m, tile_m)
+    centimetres = max(float(tile_m) * 100.0, 1.)
+    custom = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, x, y)
+    # Derivatives give the geometric normal, independent of the normal map.
+    # A horizontal tangent on vertical faces keeps bricks level at any yaw.
+    custom.set_editor_property(
+        "code",
+        "float3 P = Parameters.AbsoluteWorldPosition.High + Parameters.AbsoluteWorldPosition.Low; "
+        "float3 N = cross(ddx(P), ddy(P)); float2 uv = P.xy; "
+        "if (abs(N.z) < max(abs(N.x),abs(N.y))) "
+        "uv = float2(dot(P.xy,normalize(float2(-N.y,N.x))), -P.z); "
+        f"return uv / float2({centimetres:.6f}, {max(float(tile_v)*100.0, 1.):.6f});",
+    )
+    _set_custom_output_type(custom, "float2")
+    return custom
+
+
 def build_pbr_materials():
     built = {}
     for mat_rec in M.get("materials", []):
+        if mat_rec["id"] == "water":
+            continue
         mid = mat_rec["id"]
-        path = f"/Game/Argus/Materials/M_{mid}"
-        if EAL.does_asset_exist(path):
-            asset = EAL.load_asset(path)
-            MEL.delete_all_material_expressions(asset)
-        else:
-            asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-                f"M_{mid}", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
-            )
+        asset = _new_surface(f"M_{mid}")
         try:
             asset.set_editor_property("two_sided", True)
         except Exception:
@@ -232,26 +331,11 @@ def build_pbr_materials():
         tex_root = ROOT / "assets" / pbr_id if pbr_id else None
         tex_dest = f"/Game/Argus/Textures/{pbr_id}" if pbr_id else ""
         uv_scale = mat_rec.get("uv_scale_m", [1.0, 1.0])
-        # OBJ ``vt`` coordinates are authored in IR metres.  UE imports the
-        # mesh as centimetres, while texture tiling is a world/material
-        # concern.  Do not convert the manifest's metre tile size a second
-        # time here.  The previous ``* 100`` made a 2 m tile effectively
-        # 200 m and rendered PBR surfaces as a flat colour.
-        uv_u = 1.0 / max(float(uv_scale[0] if uv_scale else 1.0), 1e-6)
-        uv_v = 1.0 / max(float(uv_scale[1] if uv_scale else 1.0), 1e-6)
 
         def _coords(x, y):
-            tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, x, y)
-            # UE 5.8 exposes TextureCoordinate's tiling fields inconsistently
-            # through Python.  Scale the UV explicitly in the graph so the
-            # material remains portable and the manifest's metre tile size is
-            # still honored.
-            scale = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, x + 120, y)
-            scale.set_editor_property("r", float((uv_u + uv_v) * 0.5))
-            mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, x + 240, y)
-            _connect_expr(tc, "", mul, "A")
-            _connect_expr(scale, "", mul, "B")
-            return mul
+            # Use physical world metres for every surface, including
+            # BasicShapes/Cube actors whose local UVs are only [0,1].
+            return _world_uv(asset, x, y, uv_scale)
 
         def _linear_sampler(node):
             value = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -271,8 +355,25 @@ def build_pbr_materials():
         if bc_path:
             tex = import_texture(bc_path, tex_dest)
             if tex:
+                # Base-color sources are authored in sRGB.  Existing UE
+                # assets can carry the linear flag from an earlier build, so
+                # normalize the imported texture before creating its sample.
+                # Keeping the texture and sampler contracts in sync avoids
+                # UE5's hard material compile error ("should be Color").
+                try:
+                    tex.set_editor_property("srgb", True)
+                    EAL.save_loaded_asset(tex)
+                except Exception:
+                    pass
                 base_node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, -180)
                 base_node.texture = tex
+                _shared_sampler(base_node)
+                try:
+                    base_sampler = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
+                    base_node.set_editor_property("sampler_type", base_sampler)
+                    base_node.sampler_type = base_sampler
+                except Exception:
+                    pass
                 _connect_expr(_coords(-600, -180), "", base_node, "UVs")
                 tint = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -160, -260)
                 c = mat_rec.get("base_color", [1.0, 1.0, 1.0])
@@ -296,6 +397,7 @@ def build_pbr_materials():
                 EAL.save_loaded_asset(tex)
                 node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, 40)
                 node.texture = tex
+                _shared_sampler(node)
                 _linear_sampler(node)
                 _connect_expr(_coords(-600, 40), "", node, "UVs")
                 _connect_prop(node, "R", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -310,6 +412,7 @@ def build_pbr_materials():
             if tex:
                 node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -380, 260)
                 node.texture = tex
+                _shared_sampler(node)
                 node.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
                 _connect_expr(_coords(-600, 260), "", node, "UVs")
                 _connect_prop(node, "RGB", unreal.MaterialProperty.MP_NORMAL)
@@ -320,23 +423,54 @@ def build_pbr_materials():
     return built
 
 
+def _grid_uv(asset):
+    terrain = next((a for a in M.get("actors", []) if a.get("kind") == "heightfield"), {})
+    geometry = terrain["geometry"]
+    width, height = geometry["size"]
+    rows, cols = geometry["rows"], geometry["cols"]
+    # The IR grid starts at (-X,-Y). UE mirrors Y. Align the two outer
+    # terrain vertices to pixel centres instead of the texture's wrap seam.
+    tile_uv = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, -1300, -180)
+    tile_uv.set_editor_property(
+        "code",
+        "float3 P = Parameters.AbsoluteWorldPosition.High + Parameters.AbsoluteWorldPosition.Low; "
+        f"return 0.5 + P.xy * float2({(cols-1)/(cols*width*100):.12f}, {-(rows-1)/(rows*height*100):.12f});",
+    )
+    _set_custom_output_type(tile_uv, "float2")
+    return tile_uv
+
+
 def build_water_material():
     """Build the M7 low-roughness water material from manifest parameters."""
     cfg = M.get("water_material") or {}
-    path = "/Game/Argus/Materials/M_ArgusWater"
-    if EAL.does_asset_exist(path):
-        asset = EAL.load_asset(path)
-        MEL.delete_all_material_expressions(asset)
-    else:
-        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            "M_ArgusWater", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
-        )
+    asset = _new_surface("M_ArgusWater")
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    base = cfg.get("base_color", [0.03, 0.18, 0.24])
-    c = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -420, -120)
-    c.set_editor_property("constant", unreal.LinearColor(float(base[0]), float(base[1]), float(base[2]), 1.0))
-    _connect_prop(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    base = cfg.get("base_color", (0.03, 0.18, 0.24))
+    shallow = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -720, -180)
+    shallow.set_editor_property("constant", unreal.LinearColor(.095, .173, .135, 1.0))
+    deep = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, -720, -40)
+    deep.set_editor_property("constant", unreal.LinearColor(*base, 1.0))
+    if cfg.get("depth_map"):
+        source = ROOT / cfg["depth_map"]
+        key = hashlib.sha256(source.read_bytes()).hexdigest()[:16]
+        tex = import_texture(source, f"/Game/Argus/Textures/Water/Depth_{key}")
+        tex.set_editor_property("srgb", False)
+        EAL.save_loaded_asset(tex)
+        blend = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -400, 100)
+        blend.texture = tex
+        blend.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        _connect_expr(_grid_uv(asset), "", blend, "UVs")
+        channel = "R"
+    else:
+        blend = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -400, 100)
+        blend.set_editor_property("r", 1.)
+        channel = ""
+    depth_lerp = MEL.create_material_expression(asset, unreal.MaterialExpressionLinearInterpolate, -150, -90)
+    _connect_expr(shallow, "", depth_lerp, "A")
+    _connect_expr(deep, "", depth_lerp, "B")
+    _connect_expr(blend, channel, depth_lerp, "Alpha")
+    _connect_prop(depth_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
     rough = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -420, 40)
     rough.set_editor_property("r", float(cfg.get("roughness", 0.06)))
     _connect_prop(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -352,26 +486,48 @@ def build_water_material():
         and any(k in p.name.lower() for k in ("normal", "nor_gl", "nor_dx"))
     )
     if normal_candidates:
-        ntex = import_texture(normal_candidates[0], "/Game/Argus/Textures/Water", is_normal=True)
-        if ntex:
-            nnode = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -420, 300)
+        samples = []
+        for idx, normal_path in enumerate(normal_candidates[:2]):
+            ntex = import_texture(normal_path, "/Game/Argus/Textures/Water", is_normal=True)
+            if not ntex:
+                continue
+            nnode = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -420, 300 + idx * 180)
             nnode.texture = ntex
+            _shared_sampler(nnode)
             nnode.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
-            tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, -620, 300)
-            scale = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -500, 300)
-            scale.set_editor_property("r", 8.0)
-            uv_mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, -360, 300)
-            _connect_expr(tc, "", uv_mul, "A")
-            _connect_expr(scale, "", uv_mul, "B")
-            _connect_expr(uv_mul, "", nnode, "UVs")
-            _connect_prop(nnode, "RGB", unreal.MaterialProperty.MP_NORMAL)
+            _connect_expr(_world_uv(asset, -720, 300 + idx * 180, 0.75 + idx * 0.35), "", nnode, "UVs")
+            samples.append(nnode)
+        if samples:
+            nout = samples[0]
+            if len(samples) > 1:
+                mix = MEL.create_material_expression(asset, unreal.MaterialExpressionLinearInterpolate, -100, 420)
+                half = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -260, 520)
+                half.set_editor_property("r", 0.5)
+                _connect_expr(samples[0], "RGB", mix, "A")
+                _connect_expr(samples[1], "RGB", mix, "B")
+                _connect_expr(half, "", mix, "Alpha")
+                nout = mix
+            ripple = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, 120, 420)
+            cin = unreal.CustomInput()
+            cin.set_editor_property("input_name", "Wave")
+            ripple.set_editor_property("inputs", [cin])
+            ripple.set_editor_property("code", "return normalize(float3(Wave.xy * 1.25, 1));")
+            _set_custom_output_type(ripple)
+            _connect_expr(nout, "RGB" if len(samples) == 1 else "", ripple, "Wave")
+            _connect_prop(ripple, "", unreal.MaterialProperty.MP_NORMAL)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
     return asset
 
 
 def build_terrain_splat_material():
-    """Build the four-channel terrain blend from the exported M10 weight map."""
+    """Build four real CC0 PBR layers driven by the exported splat weights.
+
+    The splat image supplies RGBA weights. Each layer owns a BaseColor,
+    Normal and Roughness TextureSample, all projected in world-space metres.
+    This keeps the material independent of the terrain OBJ UVs and prevents a
+    BasicShapes-style [0,1] UV from becoming a four-metre mosaic.
+    """
     cfg = M.get("terrain_splatmap") or {}
     rel = cfg.get("file")
     if not rel:
@@ -379,70 +535,154 @@ def build_terrain_splat_material():
     source = ROOT / rel
     if not source.is_file():
         raise RuntimeError(f"Argus: terrain splatmap missing: {source}")
-    path = "/Game/Argus/Materials/M_ArgusTerrainSplat"
-    if EAL.does_asset_exist(path):
-        asset = EAL.load_asset(path)
-        MEL.delete_all_material_expressions(asset)
-    else:
-        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            "M_ArgusTerrainSplat", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
-        )
+    asset = _new_surface("M_ArgusTerrainSplat")
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    tex = import_texture(source, "/Game/Argus/Textures/Terrain", is_normal=False)
-    if tex is None:
-        raise RuntimeError(f"Argus: failed to import terrain splatmap: {source}")
     try:
-        tex.set_editor_property("srgb", False)
-        EAL.save_loaded_asset(tex)
+        asset.set_editor_property("two_sided", True)
     except Exception:
         pass
-    tc = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureCoordinate, -900, 60)
-    # Procedural OBJ exporters use metric planar UVs.  The terrain spans
-    # roughly 800 m, so normalize those coordinates into the splat texture's
-    # [0, 1] domain instead of repeating a 1 m map hundreds of times.
-    terrain = next((a for a in M.get("actors", []) if a.get("kind") == "heightfield"), {})
-    extent = terrain.get("geometry", {}).get("size", [800.0, 800.0])
-    uv_extent = max(float(extent[0]), float(extent[1]), 1.0)
-    uv_mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, -820, 60)
-    uv_factor = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -1020, 180)
-    uv_factor.set_editor_property("r", 1.0 / uv_extent)
-    uv_add = MEL.create_material_expression(asset, unreal.MaterialExpressionAdd, -650, 60)
-    uv_offset = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -820, 220)
-    uv_offset.set_editor_property("r", 0.5)
-    _connect_expr(tc, "", uv_mul, "A")
-    _connect_expr(uv_factor, "", uv_mul, "B")
-    _connect_expr(uv_mul, "", uv_add, "A")
-    _connect_expr(uv_offset, "", uv_add, "B")
-    sample = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -680, 60)
-    sample.texture = tex
-    _linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
-    sample.set_editor_property("sampler_type", _linear)
-    sample.sampler_type = _linear
-    _connect_expr(uv_add, "", sample, "UVs")
+    fingerprint = hashlib.sha256(source.read_bytes()).hexdigest()[:16]
+    weight_tex = import_texture(source, f"/Game/Argus/Textures/Terrain/Weights_{fingerprint}")
+    if weight_tex is None:
+        raise RuntimeError(f"Argus: failed to import terrain splatmap: {source}")
+    weight_tex.set_editor_property("srgb", False)
+    EAL.save_loaded_asset(weight_tex)
+    unreal.log(f"Argus: splat RGBA source={weight_tex.get_path_name()}")
+    tile_uv = _grid_uv(asset)
+    weights = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -1080, 40)
+    weights.texture = weight_tex
+    _shared_sampler(weights)
+    weights.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    try:
+        weights.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+    except Exception:
+        pass
+    _connect_expr(tile_uv, "", weights, "UVs")
 
-    def color(x, y, rgb):
-        n = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, x, y)
-        n.set_editor_property("constant", unreal.LinearColor(float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0))
-        return n
+    # Real catalog PBR groups. Paths are resolved from the bundled assets so
+    # no binary is copied or fabricated by the UE adapter.
+    layers = (
+        ("meadow_grass", "polyhaven_leafy_grass", "R"),
+        ("forest_floor", "polyhaven_brown_mud_leaves_01", "G"),
+        ("wet_bank_pebble", "polyhaven_clay_floor_001", "B"),
+        ("steep_rock", "polyhaven_brown_mud_rocks_01", "A"),
+    )
+    layer_samples = []
+    for idx, (label, aid, channel) in enumerate(layers):
+        root = ROOT / "assets" / aid
+        if not root.is_dir():
+            raise RuntimeError(f"Argus: terrain PBR asset missing for {label}: {root}")
+        files = list(root.glob("*"))
+        def find(suffixes):
+            for f in files:
+                name = f.name.lower()
+                if any(s in name for s in suffixes) and f.suffix.lower() in {".jpg", ".jpeg", ".png", ".tga", ".exr"}:
+                    return f
+            return None
+        bc_path = find(("_diffuse", "_basecolor", "_albedo"))
+        n_path = find(("_normal", "_nor_gl", "_nor_dx"))
+        r_path = find(("_roughness", "_rough"))
+        if not (bc_path and n_path and r_path):
+            raise RuntimeError(f"Argus: incomplete terrain PBR group {aid}")
+        bc = import_texture(bc_path, f"/Game/Argus/Textures/Terrain/{aid}")
+        normal = import_texture(n_path, f"/Game/Argus/Textures/Terrain/{aid}", is_normal=True)
+        rough = import_texture(r_path, f"/Game/Argus/Textures/Terrain/{aid}")
+        if not (bc and normal and rough):
+            raise RuntimeError(f"Argus: failed terrain PBR import {aid}")
+        try:
+            # BaseColor is an sRGB texture.  Explicitly restore this flag on
+            # reused UE assets so a previous roughness import cannot leave a
+            # stale linear sampler contract behind.
+            bc.set_editor_property("srgb", True)
+            EAL.save_loaded_asset(bc)
+            rough.set_editor_property("srgb", False)
+            EAL.save_loaded_asset(rough)
+        except Exception:
+            pass
+        uv = _world_uv(asset, -860, -360 + idx * 240, 4.0 + idx * 0.7)
+        base_node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -600, -360 + idx * 240)
+        base_node.texture = bc
+        _shared_sampler(base_node)
+        try:
+            base_sampler = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
+            base_node.set_editor_property("sampler_type", base_sampler)
+            base_node.sampler_type = base_sampler
+        except Exception:
+            pass
+        _connect_expr(uv, "", base_node, "UVs")
+        normal_node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -360, -360 + idx * 240)
+        normal_node.texture = normal
+        _shared_sampler(normal_node)
+        normal_node.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        _connect_expr(uv, "", normal_node, "UVs")
+        rough_node = MEL.create_material_expression(asset, unreal.MaterialExpressionTextureSample, -120, -360 + idx * 240)
+        rough_node.texture = rough
+        _shared_sampler(rough_node)
+        rough_node.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        try:
+            rough_node.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        except Exception:
+            pass
+        _connect_expr(uv, "", rough_node, "UVs")
+        layer_samples.append((channel, base_node, normal_node, rough_node))
 
-    def lerp(a, b, alpha, x, y):
-        n = MEL.create_material_expression(asset, unreal.MaterialExpressionLinearInterpolate, x, y)
-        _connect_expr(a, "", n, "A")
-        _connect_expr(b, "", n, "B")
-        _connect_expr(sample, alpha, n, "Alpha")
-        return n
+    def blend(nodes, output_pin, x, y, summer=False):
+        # Hydrology supplies normalized weights. A chain of lerps would
+        # attenuate earlier layers and discard the actual meadow weight.
+        total = None
+        for idx, (channel, value) in enumerate(nodes):
+            weighted = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, x, y + idx * 80)
+            if summer:
+                # Convert the autumn grass and dry litter albedos to summer
+                # reflectance. Retain the measured detail and normal maps.
+                rgb = ((.20, .68, .25), (.46, .74, .39), (.53, .61, .60), (.62, .67, .69))[idx]
+                tint = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, x-190, y+idx*80)
+                inp = unreal.CustomInput()
+                inp.set_editor_property("input_name", "Albedo")
+                tint.set_editor_property("inputs", [inp])
+                tint.set_editor_property("code", f"return Albedo * float3{rgb};")
+                _set_custom_output_type(tint)
+                _connect_expr(value, "RGB", tint, "Albedo")
+                _connect_expr(tint, "", weighted, "A")
+            else:
+                _connect_expr(value, output_pin, weighted, "A")
+            if not MEL.connect_material_expressions(weights, channel, weighted, "B"):
+                raise RuntimeError(f"Argus: missing splat weight output {channel}")
+            if total is None:
+                total = weighted
+            else:
+                add = MEL.create_material_expression(asset, unreal.MaterialExpressionAdd, x + idx * 150, y)
+                _connect_expr(total, "", add, "A")
+                _connect_expr(weighted, "", add, "B")
+                total = add
+        return total
 
-    meadow = color(-420, -220, (0.34, 0.54, 0.22))
-    forest = color(-420, -80, (0.16, 0.30, 0.18))
-    wet = color(-420, 60, (0.24, 0.30, 0.24))
-    rock = color(-420, 200, (0.42, 0.38, 0.34))
-    a = lerp(meadow, forest, "G", -140, -150)
-    b = lerp(a, wet, "B", 80, -40)
-    c = lerp(b, rock, "A", 300, 80)
-    _connect_prop(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, 300, 260)
-    rough.set_editor_property("r", 0.78)
+    # Apply a low-frequency world-space macro factor to break repeated tiles.
+    macro_noise = MEL.create_material_expression(asset, unreal.MaterialExpressionNoise, -360, 760)
+    try:
+        macro_noise.set_editor_property("scale", 0.0025)
+    except Exception:
+        pass
+    macro_mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, -100, 760)
+    macro_const = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -320, 860)
+    macro_const.set_editor_property("r", 0.10)
+    _connect_expr(macro_noise, "", macro_mul, "A")
+    _connect_expr(macro_const, "", macro_mul, "B")
+    macro_add = MEL.create_material_expression(asset, unreal.MaterialExpressionAdd, 120, 760)
+    macro_base = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -80, 860)
+    macro_base.set_editor_property("r", 0.95)
+    _connect_expr(macro_mul, "", macro_add, "A")
+    _connect_expr(macro_base, "", macro_add, "B")
+
+    base = blend([(c, n) for c, n, _, _ in layer_samples], "RGB", -200, -360, summer=True)
+    normal = blend([(c, n) for c, _, n, _ in layer_samples], "RGB", -200, 40)
+    rough = blend([(c, n) for c, _, _, n in layer_samples], "R", -200, 440)
+    base_macro = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 360, -360)
+    _connect_expr(base, "", base_macro, "A")
+    _connect_expr(macro_add, "", base_macro, "B")
+    _connect_prop(base_macro, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    _connect_prop(normal, "", unreal.MaterialProperty.MP_NORMAL)
     _connect_prop(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(asset)
     EAL.save_loaded_asset(asset)
@@ -531,7 +771,19 @@ def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
         if m:
             meshes = [m]
     elif is_asset:
-        meshes = import_gltf_meshes(g["asset_id"], mesh_cache)
+        aid = g["asset_id"]
+        first_use = aid not in mesh_cache
+        meshes = import_gltf_meshes(aid, mesh_cache)
+        if rec.get("asset_dimensions_m") and "vegetation" in rec["tags"] and meshes:
+            if first_use:
+                # Select one authored variant per actor instead of stacking
+                # all the glTF nursery variants at a single point.
+                meshes.sort(key=lambda mesh: mesh.get_name())
+                for mesh in meshes:
+                    _preserve_canopy(mesh, aid)
+            meshes = [meshes[int(rec["instance_id"]) % len(meshes)]]
+        if not meshes and rec.get("asset_dimensions_m"):
+            raise RuntimeError(f"Argus: missing catalog mesh {g}")
         if not meshes:
             m = EAL.load_asset("/Engine/BasicShapes/Cube")
             meshes = [m] if m else []
@@ -554,37 +806,50 @@ def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
         elif is_asset:
             scale_vec = unreal.Vector(float(s[0]), float(s[1]), float(s[2]))
             # Align combined imported glTF bounding-box center to IR centered node position.
-            try:
-                boxes = [m.get_bounding_box() for m in meshes]
-                min_x = min(b.min.x for b in boxes)
-                max_x = max(b.max.x for b in boxes)
-                min_y = min(b.min.y for b in boxes)
-                max_y = max(b.max.y for b in boxes)
-                min_z = min(b.min.z for b in boxes)
-                max_z = max(b.max.z for b in boxes)
-                bc = unreal.Vector(
-                    (min_x + max_x) * 0.5 * float(s[0]),
-                    (min_y + max_y) * 0.5 * float(s[1]),
-                    (min_z + max_z) * 0.5 * float(s[2]),
-                )
-                q = rec["rotation_ue_wxyz"]
-                uq = unreal.Quat(x=float(q[1]), y=float(q[2]), z=float(q[3]), w=float(q[0]))
-                loc = loc - uq.rotate_vector(bc)
-            except Exception:
-                pass
+            boxes = [m.get_bounding_box() for m in meshes]
+            min_x = min(b.min.x for b in boxes)
+            max_x = max(b.max.x for b in boxes)
+            min_y = min(b.min.y for b in boxes)
+            max_y = max(b.max.y for b in boxes)
+            min_z = min(b.min.z for b in boxes)
+            max_z = max(b.max.z for b in boxes)
+            if rec.get("asset_dimensions_m"):
+                # Match the actual imported AABB to the scaled IR dimensions.
+                spans = (max_x-min_x, max_y-min_y, max_z-min_z)
+                dims = rec["asset_dimensions_m"]
+                s = [100. * dim * k / extent for dim, k, extent in zip(dims, s, spans)]
+                if "vegetation" in rec["tags"]:
+                    s = [s[2]] * 3
+                scale_vec = vec(s)
+            bc = unreal.Vector(
+                (min_x + max_x) * 0.5 * float(s[0]),
+                (min_y + max_y) * 0.5 * float(s[1]),
+                (min_z + max_z) * 0.5 * float(s[2]),
+            )
+            q = rec["rotation_ue_wxyz"]
+            uq = unreal.Quat(x=float(q[1]), y=float(q[2]), z=float(q[3]), w=float(q[0]))
+            loc = loc - uq.rotate_vector(bc)
         else:
             scale_vec = unreal.Vector(float(s[0]), float(s[1]), float(s[2]))
 
     mat = None if is_asset else materials.get(rec.get("material"))
-    if mat is None and ("water" in rec.get("tags", []) or rec.get("semantic_class") == "water"):
+    if ("water" in rec.get("tags", []) or rec.get("semantic_class") == "water"):
         mat = materials.get("__water__")
     root_actor = None
+    bottom = None
     for idx, mesh in enumerate(meshes):
         actor = EAA.spawn_actor_from_class(unreal.StaticMeshActor, loc, orientation)
         actor.static_mesh_component.set_static_mesh(mesh)
         if not baked:
             actor.set_actor_scale3d(scale_vec)
+        if rec.get("asset_dimensions_m"):
+            origin, extent = actor.get_actor_bounds(False)
+            z = origin.z - extent.z
+            bottom = min(bottom, z) if bottom is not None else z
         apply_truth(rec, actor, material=mat)
+        if rec.get("asset_dimensions_m") and "vegetation" in rec["tags"]:
+            for slot, leaf in _foliage_slots(mesh).items():
+                actor.static_mesh_component.set_material(slot, leaf)
         if hidden:
             try:
                 actor.set_actor_hidden_in_game(True)
@@ -595,6 +860,9 @@ def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
             root_actor = actor
         else:
             actor.set_actor_label(f"Argus_{rec['id']}_part{idx}")
+    if bottom is not None:
+        target = rec["position_ue_cm"][2] - 50 * rec["asset_dimensions_m"][2] * rec["scale_ir"][2]
+        unreal.log(f"ARGUS_BOTTOM {rec['id']} delta_cm={bottom-target:.6f}")
     return root_actor
 
 
@@ -738,22 +1006,24 @@ def build_semantic_pp_material():
     return asset
 
 
-def build_instance_material():
+def build_instance_material(name="M_ArgusInstance", leaf_texture=None):
     """Unlit emissive material writing CustomPrimitiveData[0..2] -> linear HDR SceneColor.
 
     Captured via SCS_SCENE_COLOR_HDR on RTF_RGBA32F EXR (bypasses 8-bit sRGB GBuffer
     quantization, lighting, exposure, and tonemapping so all 24-bit instance IDs are bit-exact).
     """
-    path = "/Game/Argus/Materials/M_ArgusInstance"
+    path = f"{SURFACES}/{name}" if leaf_texture else "/Game/Argus/Materials/M_ArgusInstance"
     if EAL.does_asset_exist(path):
         asset = EAL.load_asset(path)
         MEL.delete_all_material_expressions(asset)
     else:
         asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            "M_ArgusInstance", "/Game/Argus/Materials", unreal.Material, unreal.MaterialFactoryNew()
+            name, path.rsplit("/", 1)[0], unreal.Material, unreal.MaterialFactoryNew()
         )
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    if leaf_texture:
+        _leaf_sample(asset, leaf_texture)
     channels = []
     for idx, suffix in enumerate(("R", "G", "B")):
         p = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, -520, idx * 120)
@@ -814,6 +1084,8 @@ def _prepare_clean_level():
             unreal.Light,
             unreal.SkyLight,
             unreal.SceneCapture2D,
+            unreal.SkyAtmosphere,
+            unreal.ExponentialHeightFog,
         ]
         # Decals are regular level actors and otherwise survive a same-world
         # rebuild, leaving stale road markings or stains in the next capture.
@@ -821,9 +1093,7 @@ def _prepare_clean_level():
         if decal_cls is not None:
             cleanup_types.append(decal_cls)
         cleanup_tuple = tuple(cleanup_types)
-        for actor in list(EAA.get_all_level_actors()):
-            if isinstance(actor, cleanup_tuple):
-                EAA.destroy_actor(actor)
+        EAA.destroy_actors([a for a in EAA.get_all_level_actors() if isinstance(a, cleanup_tuple)])
     else:
         LES.new_level(MAP_PATH)
 
@@ -834,7 +1104,7 @@ def main():
     terrain_mat = build_terrain_splat_material()
     if terrain_mat is not None:
         materials["grass"] = terrain_mat
-    materials["__water__"] = build_water_material()
+    materials["water"] = materials["__water__"] = build_water_material()
     mesh_cache = {}
     dedup_cache = {}
     # Batches provide a single OBJ for static infrastructure. Actors still

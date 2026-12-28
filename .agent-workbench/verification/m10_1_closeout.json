@@ -1,0 +1,1084 @@
+{
+  "schema_version": "argus_m10_1_closeout/1.0",
+  "baseline_commit": "b3a30e0",
+  "tests": {
+    "command": "uv run pytest -q -o addopts= --disable-warnings",
+    "passed": 232,
+    "log": "build/m101_tests2.log"
+  },
+  "worlds": {
+    "river_valley_town_800m_m10": {
+      "world_hash": "24eb19b8811b9db2a72230608b6e12f5ba807e7ca72d5a392414110a20f3246f",
+      "manifest_hash": "24eb19b8811b9db2a72230608b6e12f5ba807e7ca72d5a392414110a20f3246f",
+      "nodes": 5910,
+      "actors_spawned": "5889/5889",
+      "capture_frames": "8",
+      "ue_build_log_sha256": "c07502aea88686c194a775345fd29d24283fe265bf29398b90ff786aafda8ea3",
+      "ue_capture_log_sha256": "e49d03d75aee05f6fee2b2faec4cea69fbab31d3e01abd3d2add10982c7c5cbb",
+      "qa": {
+        "passed": true,
+        "metrics": {
+          "frames": 8,
+          "bad_frames": 0,
+          "per_frame": [
+            {
+              "frame": 0,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999585262345679
+            },
+            {
+              "frame": 1,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.999981674382716
+            },
+            {
+              "frame": 2,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999961419753086
+            },
+            {
+              "frame": 3,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999811921296297
+            },
+            {
+              "frame": 4,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0
+            },
+            {
+              "frame": 5,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0
+            },
+            {
+              "frame": 6,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9994767554012346
+            },
+            {
+              "frame": 7,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9996387924382716
+            }
+          ],
+          "visibility_checks": 3,
+          "visibility_failures": 0,
+          "median_rendered_over_claimed": 0.7920292704230998,
+          "crushed_black_ratio": 0.00392505787037037,
+          "crushed_black_ratio_by_frame": [
+            {
+              "frame": 0,
+              "ratio": 8.015540988900193e-06
+            },
+            {
+              "frame": 1,
+              "ratio": 0.0001738681150514178
+            },
+            {
+              "frame": 2,
+              "ratio": 0.0038636495681803424
+            },
+            {
+              "frame": 3,
+              "ratio": 0.0006737573486595585
+            },
+            {
+              "frame": 4,
+              "ratio": 0.0017626350308641975
+            },
+            {
+              "frame": 5,
+              "ratio": 0.00392505787037037
+            },
+            {
+              "frame": 6,
+              "ratio": 0.0005227623456790124
+            },
+            {
+              "frame": 7,
+              "ratio": 4.822530864197531e-07
+            }
+          ],
+          "crushed_black_max": 0.02,
+          "crushed_black_hard": false,
+          "m10_visual_fidelity": {
+            "gradient_p75_median": 3.5,
+            "class_gradient_p75": {
+              "grass": 4.0,
+              "building": 5.0,
+              "road": 2.0
+            },
+            "frames": 24
+          }
+        },
+        "findings": [
+          {
+            "code": "episode.integrity",
+            "severity": "info",
+            "message": "episode integrity: 0 problem(s) "
+          },
+          {
+            "code": "episode.world_hash",
+            "severity": "info",
+            "message": "world hash 24eb19b8811b9db2a72230608b6e12f5ba807e7ca72d5a392414110a20f3246f == current 24eb19b8811b9db2a72230608b6e12f5ba807e7ca72d5a392414110a20f3246f"
+          },
+          {
+            "code": "episode.depth_semantics",
+            "severity": "info",
+            "message": "depth protocol: {'format': 'exr_float32', 'semantics': 'z_buffer_meters', 'invalid': 'nan', 'sky': 'nan'}"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 0: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 0: semantic/instance foreground parity 0.999959"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 0: crushed black ratio 0.000008 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 1: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 1: semantic/instance foreground parity 0.999982"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 1: crushed black ratio 0.000174 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 2: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 2: semantic/instance foreground parity 0.999996"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 2: crushed black ratio 0.003864 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 3: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 3: semantic/instance foreground parity 0.999981"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 3: crushed black ratio 0.000674 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 4: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 4: semantic/instance foreground parity 1.000000"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 4: crushed black ratio 0.001763 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 5: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 5: semantic/instance foreground parity 1.000000"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 5: crushed black ratio 0.003925 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 6: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 6: semantic/instance foreground parity 0.999477"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 6: crushed black ratio 0.000523 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 7: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 7: semantic/instance foreground parity 0.999639"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 7: crushed black ratio 0.000000 (<0.0200)"
+          },
+          {
+            "code": "episode.bad_frames",
+            "severity": "info",
+            "message": "bad frames (penetration/wall): 0/8"
+          },
+          {
+            "code": "episode.asset_masks",
+            "severity": "info",
+            "message": "glTF asset ids present in masks (oracle-visible scope): 0/0",
+            "context": {
+              "missing_instance_ids": []
+            }
+          },
+          {
+            "code": "episode.visibility_crosscheck",
+            "severity": "info",
+            "message": "visibility cross-checks 3, failures 0, median rendered/claimed 0.79"
+          },
+          {
+            "code": "gate_visual_fidelity",
+            "severity": "info",
+            "message": "semantic interior gradient p75 median 3.500 (>=1.0)",
+            "context": {
+              "gradient_p75_median": 3.5,
+              "class_gradient_p75": {
+                "grass": 4.0,
+                "building": 5.0,
+                "road": 2.0
+              }
+            }
+          }
+        ]
+      },
+      "independent_gates": [
+        {
+          "gate": "gate_grounding",
+          "metrics": {
+            "min_error_m": -0.207780077525329,
+            "checked": 1351,
+            "worst_positive_error_m": 0.014410155799559066
+          },
+          "errors": []
+        },
+        {
+          "gate": "gate_road_continuity",
+          "metrics": {
+            "junctions": 60,
+            "crosswalks": 184,
+            "bridge_structures": {
+              "deck": 5,
+              "abutment": 10,
+              "wing_wall": 20,
+              "pier": 5
+            },
+            "sidewalk": {
+              "area_m2": 29570.16739077377,
+              "overlap_m2": 0.0,
+              "overlap_ratio": 0.0
+            },
+            "curb_border": {
+              "area_m2": 3316.4336504750577,
+              "overlap_m2": 0.0,
+              "overlap_ratio": 0.0
+            },
+            "support_contacts": 15,
+            "min_embed_m": 0.6838728198827637
+          },
+          "errors": []
+        },
+        {
+          "gate": "gate_asset_sanity",
+          "metrics": {
+            "forbidden_hits": 0,
+            "tree_height_range_m": [
+              5.77927430459737,
+              13.774232907313618
+            ],
+            "tree_height_band_errors": 0
+          },
+          "errors": []
+        }
+      ],
+      "asset_node_count": 1371,
+      "unique_asset_ids": 34,
+      "asset_ids": [
+        "ambientcg_Leaking013A",
+        "ambientcg_Leaking013B",
+        "ambientcg_Leaking013C",
+        "ambientcg_Leaking014A",
+        "ambientcg_Leaking014B",
+        "ambientcg_Leaking014C",
+        "ambientcg_Leaking015A",
+        "ambientcg_Leaking015B",
+        "ambientcg_Leaking015C",
+        "ambientcg_Leaking016A",
+        "ambientcg_Leaking016B",
+        "ambientcg_Leaking016C",
+        "ambientcg_Leaking017A",
+        "ambientcg_Leaking017B",
+        "ambientcg_Leaking017C",
+        "ambientcg_Leaking018A",
+        "ambientcg_Leaking018B",
+        "ambientcg_Leaking018C",
+        "ambientcg_Leaking019A",
+        "ambientcg_Leaking019B",
+        "polyhaven_concrete_road_barrier",
+        "polyhaven_concrete_road_barrier_02",
+        "polyhaven_fir_tree_01",
+        "polyhaven_island_tree_01",
+        "polyhaven_island_tree_02",
+        "polyhaven_island_tree_03",
+        "polyhaven_jacaranda_tree",
+        "polyhaven_modular_chainlink_fence",
+        "polyhaven_modular_wooden_pier",
+        "polyhaven_searsia_burchellii",
+        "polyhaven_searsia_lucida",
+        "polyhaven_shrub_02",
+        "polyhaven_street_lamp_01",
+        "polyhaven_street_lamp_02"
+      ]
+    },
+    "palimpsest_campus_800m_m10": {
+      "world_hash": "d410d20b8c3fd4488cd4c964e28e03fe4597d2df6fb1d18e2f4ef22938f0f4a3",
+      "manifest_hash": "d410d20b8c3fd4488cd4c964e28e03fe4597d2df6fb1d18e2f4ef22938f0f4a3",
+      "nodes": 4807,
+      "actors_spawned": "4784/4784",
+      "capture_frames": "6",
+      "ue_build_log_sha256": "8a01d889aa3769a16b4e5412a6d38032d0a85cccaf36e5d8914676493b09b92b",
+      "ue_capture_log_sha256": "444b1942db2211f076f57ed6bd3a21cd5b5f0f408353ab78993c0c84c359c8b3",
+      "qa": {
+        "passed": true,
+        "metrics": {
+          "frames": 6,
+          "bad_frames": 0,
+          "per_frame": [
+            {
+              "frame": 0,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0
+            },
+            {
+              "frame": 1,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999088541666666
+            },
+            {
+              "frame": 2,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9994458912037038
+            },
+            {
+              "frame": 3,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9983748070987655
+            },
+            {
+              "frame": 4,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0
+            },
+            {
+              "frame": 5,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0
+            }
+          ],
+          "visibility_checks": 2,
+          "visibility_failures": 0,
+          "median_rendered_over_claimed": 0.8172622492283951,
+          "crushed_black_ratio": 0.004307866855298704,
+          "crushed_black_ratio_by_frame": [
+            {
+              "frame": 0,
+              "ratio": 0.004307866855298704
+            },
+            {
+              "frame": 1,
+              "ratio": 0.0016025906915499352
+            },
+            {
+              "frame": 2,
+              "ratio": 0.0002541473765432099
+            },
+            {
+              "frame": 3,
+              "ratio": 5.787037037037037e-06
+            },
+            {
+              "frame": 4,
+              "ratio": 0.0003587962962962963
+            },
+            {
+              "frame": 5,
+              "ratio": 4.340277777777778e-06
+            }
+          ],
+          "crushed_black_max": 0.02,
+          "crushed_black_hard": false,
+          "m10_visual_fidelity": {
+            "gradient_p75_median": 3.0,
+            "class_gradient_p75": {
+              "grass": 4.0,
+              "building": 3.0,
+              "road": 2.0
+            },
+            "frames": 18
+          }
+        },
+        "findings": [
+          {
+            "code": "episode.integrity",
+            "severity": "info",
+            "message": "episode integrity: 0 problem(s) "
+          },
+          {
+            "code": "episode.world_hash",
+            "severity": "info",
+            "message": "world hash d410d20b8c3fd4488cd4c964e28e03fe4597d2df6fb1d18e2f4ef22938f0f4a3 == current d410d20b8c3fd4488cd4c964e28e03fe4597d2df6fb1d18e2f4ef22938f0f4a3"
+          },
+          {
+            "code": "episode.depth_semantics",
+            "severity": "info",
+            "message": "depth protocol: {'format': 'exr_float32', 'semantics': 'z_buffer_meters', 'invalid': 'nan', 'sky': 'nan'}"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 0: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 0: semantic/instance foreground parity 1.000000"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 0: crushed black ratio 0.004308 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 1: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 1: semantic/instance foreground parity 0.999909"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 1: crushed black ratio 0.001603 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 2: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 2: semantic/instance foreground parity 0.999446"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 2: crushed black ratio 0.000254 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 3: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 3: semantic/instance foreground parity 0.998375"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 3: crushed black ratio 0.000006 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 4: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 4: semantic/instance foreground parity 1.000000"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 4: crushed black ratio 0.000359 (<0.0200)"
+          },
+          {
+            "code": "episode.depth_alignment",
+            "severity": "info",
+            "message": "frame 5: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+          },
+          {
+            "code": "episode.sem_inst_parity",
+            "severity": "info",
+            "message": "frame 5: semantic/instance foreground parity 1.000000"
+          },
+          {
+            "code": "episode.crushed_black",
+            "severity": "info",
+            "message": "frame 5: crushed black ratio 0.000004 (<0.0200)"
+          },
+          {
+            "code": "episode.bad_frames",
+            "severity": "info",
+            "message": "bad frames (penetration/wall): 0/6"
+          },
+          {
+            "code": "episode.asset_masks",
+            "severity": "info",
+            "message": "glTF asset ids present in masks (oracle-visible scope): 0/0",
+            "context": {
+              "missing_instance_ids": []
+            }
+          },
+          {
+            "code": "episode.visibility_crosscheck",
+            "severity": "info",
+            "message": "visibility cross-checks 2, failures 0, median rendered/claimed 0.82"
+          },
+          {
+            "code": "gate_visual_fidelity",
+            "severity": "info",
+            "message": "semantic interior gradient p75 median 3.000 (>=1.0)",
+            "context": {
+              "gradient_p75_median": 3.0,
+              "class_gradient_p75": {
+                "grass": 4.0,
+                "building": 3.0,
+                "road": 2.0
+              }
+            }
+          }
+        ]
+      },
+      "independent_gates": [
+        {
+          "gate": "gate_grounding",
+          "metrics": {
+            "min_error_m": -0.20352569636006024,
+            "checked": 1366,
+            "worst_positive_error_m": 0.021541613296711226
+          },
+          "errors": []
+        },
+        {
+          "gate": "gate_road_continuity",
+          "metrics": {
+            "junctions": 42,
+            "crosswalks": 130,
+            "bridge_structures": {
+              "deck": 6,
+              "abutment": 12,
+              "wing_wall": 24,
+              "pier": 6
+            },
+            "sidewalk": {
+              "area_m2": 44430.49220847488,
+              "overlap_m2": 0.0,
+              "overlap_ratio": 0.0
+            },
+            "curb_border": {
+              "area_m2": 3042.9993957238044,
+              "overlap_m2": 0.0,
+              "overlap_ratio": 0.0
+            },
+            "support_contacts": 18,
+            "min_embed_m": 0.9728399890876283
+          },
+          "errors": []
+        },
+        {
+          "gate": "gate_asset_sanity",
+          "metrics": {
+            "forbidden_hits": 0,
+            "tree_height_range_m": [
+              5.779274304597369,
+              13.743977160071353
+            ],
+            "tree_height_band_errors": 0
+          },
+          "errors": []
+        }
+      ],
+      "asset_node_count": 1386,
+      "unique_asset_ids": 34,
+      "asset_ids": [
+        "ambientcg_Leaking013A",
+        "ambientcg_Leaking013B",
+        "ambientcg_Leaking013C",
+        "ambientcg_Leaking014A",
+        "ambientcg_Leaking014B",
+        "ambientcg_Leaking014C",
+        "ambientcg_Leaking015A",
+        "ambientcg_Leaking015B",
+        "ambientcg_Leaking015C",
+        "ambientcg_Leaking016A",
+        "ambientcg_Leaking016B",
+        "ambientcg_Leaking016C",
+        "ambientcg_Leaking017A",
+        "ambientcg_Leaking017B",
+        "ambientcg_Leaking017C",
+        "ambientcg_Leaking018A",
+        "ambientcg_Leaking018B",
+        "ambientcg_Leaking018C",
+        "ambientcg_Leaking019A",
+        "ambientcg_Leaking019B",
+        "polyhaven_concrete_road_barrier",
+        "polyhaven_concrete_road_barrier_02",
+        "polyhaven_fir_tree_01",
+        "polyhaven_island_tree_01",
+        "polyhaven_island_tree_02",
+        "polyhaven_island_tree_03",
+        "polyhaven_jacaranda_tree",
+        "polyhaven_modular_chainlink_fence",
+        "polyhaven_modular_wooden_pier",
+        "polyhaven_searsia_burchellii",
+        "polyhaven_searsia_lucida",
+        "polyhaven_shrub_02",
+        "polyhaven_street_lamp_01",
+        "polyhaven_street_lamp_02"
+      ]
+    }
+  },
+  "nadir_episode": {
+    "passed": true,
+    "metrics": {
+      "frames": 9,
+      "bad_frames": 0,
+      "per_frame": [
+        {
+          "frame": 0,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9995365547839506
+        },
+        {
+          "frame": 1,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9995558449074075
+        },
+        {
+          "frame": 2,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9991276041666667
+        },
+        {
+          "frame": 3,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 4,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9995505401234568
+        },
+        {
+          "frame": 5,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9991256751543209
+        },
+        {
+          "frame": 6,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9990653935185185
+        },
+        {
+          "frame": 7,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9990625
+        },
+        {
+          "frame": 8,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9995167824074074
+        }
+      ],
+      "visibility_checks": 0,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": null,
+      "crushed_black_ratio": 0.007435860339506173,
+      "crushed_black_ratio_by_frame": [
+        {
+          "frame": 0,
+          "ratio": 0.0019796489197530863
+        },
+        {
+          "frame": 1,
+          "ratio": 0.0014453125
+        },
+        {
+          "frame": 2,
+          "ratio": 0.001978684413580247
+        },
+        {
+          "frame": 3,
+          "ratio": 0.00046730324074074073
+        },
+        {
+          "frame": 4,
+          "ratio": 0.003575424382716049
+        },
+        {
+          "frame": 5,
+          "ratio": 0.003912037037037037
+        },
+        {
+          "frame": 6,
+          "ratio": 0.0009654706790123457
+        },
+        {
+          "frame": 7,
+          "ratio": 0.007435860339506173
+        },
+        {
+          "frame": 8,
+          "ratio": 0.005147087191358025
+        }
+      ],
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": false,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 4.0,
+        "class_gradient_p75": {
+          "grass": 4.0,
+          "building": 4.0,
+          "road": 2.0
+        },
+        "frames": 27
+      }
+    },
+    "findings": [
+      {
+        "code": "episode.integrity",
+        "severity": "info",
+        "message": "episode integrity: 0 problem(s) "
+      },
+      {
+        "code": "episode.world_hash",
+        "severity": "info",
+        "message": "world hash 24eb19b8811b9db2a72230608b6e12f5ba807e7ca72d5a392414110a20f3246f == current 24eb19b8811b9db2a72230608b6e12f5ba807e7ca72d5a392414110a20f3246f"
+      },
+      {
+        "code": "episode.depth_semantics",
+        "severity": "info",
+        "message": "depth protocol: {'format': 'exr_float32', 'semantics': 'z_buffer_meters', 'invalid': 'nan', 'sky': 'nan'}"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 0: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 0: semantic/instance foreground parity 0.999537"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 0: crushed black ratio 0.001980 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 1: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 1: semantic/instance foreground parity 0.999556"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 1: crushed black ratio 0.001445 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 2: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 2: semantic/instance foreground parity 0.999128"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 2: crushed black ratio 0.001979 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 3: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 3: semantic/instance foreground parity 1.000000"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 3: crushed black ratio 0.000467 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 4: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 4: semantic/instance foreground parity 0.999551"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 4: crushed black ratio 0.003575 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 5: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 5: semantic/instance foreground parity 0.999126"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 5: crushed black ratio 0.003912 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 6: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 6: semantic/instance foreground parity 0.999065"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 6: crushed black ratio 0.000965 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 7: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 7: semantic/instance foreground parity 0.999062"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 7: crushed black ratio 0.007436 (<0.0200)"
+      },
+      {
+        "code": "episode.depth_alignment",
+        "severity": "info",
+        "message": "frame 8: depth-NaN vs semantic-background agreement 1.000000 (>=0.995)"
+      },
+      {
+        "code": "episode.sem_inst_parity",
+        "severity": "info",
+        "message": "frame 8: semantic/instance foreground parity 0.999517"
+      },
+      {
+        "code": "episode.crushed_black",
+        "severity": "info",
+        "message": "frame 8: crushed black ratio 0.005147 (<0.0200)"
+      },
+      {
+        "code": "episode.bad_frames",
+        "severity": "info",
+        "message": "bad frames (penetration/wall): 0/9"
+      },
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 0/0",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 0, failures 0"
+      },
+      {
+        "code": "gate_visual_fidelity",
+        "severity": "info",
+        "message": "semantic interior gradient p75 median 4.000 (>=1.0)",
+        "context": {
+          "gradient_p75_median": 4.0,
+          "class_gradient_p75": {
+            "grass": 4.0,
+            "building": 4.0,
+            "road": 2.0
+          }
+        }
+      }
+    ]
+  },
+  "ortho_mosaic": {
+    "schema_version": "argus_orthophoto_mosaic/1.0",
+    "source": "ue5_photographic_mosaic",
+    "crs": "EPSG:32649",
+    "transform": [
+      0.3,
+      0.0,
+      292909.6324332562,
+      0.0,
+      -0.3,
+      3768055.9309093873
+    ],
+    "shape": [
+      1019,
+      1404,
+      3
+    ],
+    "frame_count": 9,
+    "coverage_m": [
+      421.2,
+      305.7
+    ],
+    "seam_mae_rgb": 7.693463519767478,
+    "raw_overlap_mae_rgb": 19.617651056360316,
+    "projection_modes": [
+      "depth_pinhole_nadir"
+    ],
+    "resampling": "bilinear_footprint_splat",
+    "exposure_scales": [
+      0.9938650539343209,
+      0.9818181818181818,
+      0.9938650539343209,
+      1.0,
+      0.9878048550720946,
+      1.0125000241398816,
+      1.051948078005607,
+      1.1020408163265305,
+      1.0872482943119255
+    ],
+    "color_offsets": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        4.110252380371094,
+        3.574310302734375,
+        4.0512542724609375
+      ],
+      [
+        0.8624420166015625,
+        -0.3992156982421875,
+        1.7928314208984375
+      ],
+      [
+        -1.2047157287597656,
+        -0.5860366821289062,
+        -0.43927001953125
+      ],
+      [
+        4.256721496582031,
+        4.4453582763671875,
+        5.926094055175781
+      ],
+      [
+        0.3219108581542969,
+        0.1030120849609375,
+        3.7128753662109375
+      ],
+      [
+        -8.41156005859375,
+        -6.800788879394531,
+        -4.8494415283203125
+      ],
+      [
+        -9.213577270507812,
+        -7.826866149902344,
+        -3.4572830200195312
+      ],
+      [
+        -8.895256042480469,
+        -7.3662567138671875,
+        -1.4708786010742188
+      ]
+    ],
+    "internal_holes_before": 103587,
+    "internal_holes_after": 0
+  },
+  "wsl2": {
+    "log_sha256": "1d83fa97e0aa79c1900983c24e6d41c55f7b862e904e7e34844cbee3dde34dce",
+    "evidence": "build/m101_wsl.log",
+    "lanelet2": "1.2.3-1noble.20261105.161621",
+    "gazebo": "8.15.0",
+    "dart_steps": 200,
+    "product1_rover_sha256": "55c2e3ee2014e9fd45cbbbe9e1d88e9cedf2fa92b9d0b266c89619d2cd0a4ff9  /mnt/c/Users/16585/.gemini/antigravity/brain/c2c568cb-cae5-403a-8ac4-dce641fa11a2/scratch/sim_m2/product1_rover/model.sdf"
+  },
+  "artifacts": [
+    ".agent-workbench/verification/m10_1_campus_collage.png",
+    ".agent-workbench/verification/m10_1_campus_junction_closeup_rgb.png",
+    ".agent-workbench/verification/m10_1_campus_oblique_rgb.png",
+    ".agent-workbench/verification/m10_1_river_valley_collage.png",
+    ".agent-workbench/verification/m10_1_river_valley_mosaic_preview.png",
+    ".agent-workbench/verification/m10_1_river_valley_nadir_rgb.png",
+    ".agent-workbench/verification/m10_1_river_valley_oblique_rgb.png",
+    ".agent-workbench/verification/m10_1_river_valley_street_rgb.png"
+  ]
+}

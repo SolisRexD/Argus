@@ -117,3 +117,12 @@
 - 正射输出 `.agent-workbench/verification/m10_*` 与 `datasets/river_valley_town_800m_m10_ortho/ortho.tif`。新拼接使用 EPSG:32649、419.4 m × 302.1 m 覆盖、双线性 footprint splat、内部空洞填补与曝光归一化。
 
 - M10 自审保留一项透明限制：基础设施合批在 town 标准 frame 1 的逐像素语义/实例前景一致率为 0.9365。内置 Episode QA 仍 PASS，且 glTF mask 与深度门禁通过，待后续专门修正合批实例真值通道。
+
+
+## 2026-12-28 · M10.1 视觉验收收口
+
+- 本机 UE 5.8.3 单进程完成 river_valley_town_800m_m10 8 帧、palimpsest_campus_800m_m10 6 帧和古镇 9 帧 Nadir 采集。最终构建日志记录 5889/5889 与 4784/4784 Actor，两个标准 Episode QA 均 PASS。
+- 路口外角倒角按相邻路臂外侧边线构造。独立几何门禁测得 sidewalk/road 与 curb/road 交叠面积均为 0，桥梁 deck/abutment/pier 接触关系通过。接地不读取节点自写误差。
+- UE 地形使用四层 CC0 PBR splat 与世界米制投影，叶片使用同源 alpha cutout，Nanite foliage 保留面积，水体使用深度渐变和双法线。
+- WSL2 Ubuntu-24.04 的 Lanelet2 1.2.3 与 Gazebo 8.15.0 product1_rover 各完成 200 步零错误。全量测试为 232 passed。收口证据为 verification/m10_1_closeout.json。
+- 正射 9 帧覆盖约 421.2 m × 305.7 m，EPSG:32649，内部空洞 0，seam MAE 7.6935。该 MAE 已如实记录，仍高于早期目标值。

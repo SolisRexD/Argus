@@ -1,4 +1,4 @@
-﻿"""Pure-Python UE5 editor build/capture kit compiler. No unreal import here."""
+"""Pure-Python UE5 editor build/capture kit compiler. No unreal import here."""
 from __future__ import annotations
 
 import json
@@ -46,6 +46,36 @@ def _pbr_channels(record: dict | None) -> dict[str, str]:
         elif any(k in low for k in ("arm", "orm", "ao_rough_metal")) and "arm" not in out:
             out["arm"] = Path(rel).name
     return out
+
+
+def _water_depth_texture(world, world_dir, out):
+    """Sample the water triangles and the carved DTM at identical ENU vertices."""
+    from PIL import Image
+    from ...ir.geometry import mesh_world_vertices, rasterize_mesh_top_z
+
+    ground = next(n for n in world.nodes if getattr(n.geometry, "kind", None) == "heightfield")
+    h, x0, y0, dx, dy = heightfield_grid(world, ground, world_dir)
+    x = x0 + dx * np.arange(h.shape[1])
+    y = y0 + dy * np.arange(h.shape[0])
+    depth = np.zeros_like(h)
+    for n in world.nodes:
+        if "water" in n.tags and getattr(n.geometry, "kind", None) == "mesh":
+            v, f = mesh_world_vertices(world, n, world_dir)
+            elevation = rasterize_mesh_top_z(v, f, x, y)
+            np.fmax(depth, elevation - h, out=depth)
+    k = np.clip(depth / 1.6, 0., 1.)
+    rel = "attachments/biome/water_depth.png"
+    Image.fromarray(np.rint(255 * k*k*(3-2*k)).astype(np.uint8)).convert("RGB").save(out / rel)
+    return rel
+
+
+def _surface_contract(world, world_dir, out, manifest):
+    dimensions = {a.asset_id: a.dimensions_m for a in world.assets}
+    for actor in manifest["actors"]:
+        if actor["kind"] == "asset" and "decal" not in actor["tags"]:
+            actor["asset_dimensions_m"] = dimensions[actor["geometry"]["asset_id"]]
+    manifest["water_material"].update(depth_map=_water_depth_texture(world, world_dir, out),
+                                      base_color=[.012, .066, .085], roughness=.13, specular=.52)
 
 
 class UE5Adapter(EngineAdapter):
@@ -448,6 +478,8 @@ class UE5Adapter(EngineAdapter):
                                                  "specular": 0.90, "metallic": 0.0, "uv_scale_m": 8.0}})
         terrain = next((a for a in actors if a.get("kind") == "heightfield" and a.get("splatmap_file")), None)
         if terrain:
+            if "water_material" in manifest:
+                _surface_contract(world, world_dir, out, manifest)
             manifest["terrain_splatmap"] = {
                 "file": str(Path(terrain["splatmap_file"]).with_suffix(".png")).replace("\\", "/"),
                 "channels": terrain.get("splat_channels", []),
