@@ -90,7 +90,7 @@ def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_ex
             pass
     if disable_aa:
         sf = list(comp.get_editor_property("show_flag_settings"))
-        for flag in ("AntiAliasing", "TemporalAA", "Bloom", "MotionBlur", "EyeAdaptation", "Fog", "Atmosphere"):
+        for flag in ("AntiAliasing", "TemporalAA", "Bloom", "MotionBlur", "EyeAdaptation", "Fog", "Atmosphere", "Decals"):
             try:
                 sf.append(unreal.EngineShowFlagsSetting(show_flag_name=flag, enabled=False))
             except Exception:

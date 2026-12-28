@@ -7,15 +7,19 @@ keeping a Binder-created fallback box on every AssetRef for non-UE consumers.
 from __future__ import annotations
 
 import json
+import math
 import random
 import re
 from pathlib import Path
 
 import numpy as np
 from shapely.geometry import LineString, Point, Polygon
+from shapely.strtree import STRtree
 
 from ..catalog.binder import Binder, SemanticSlot
-from ..ir.core import AssetGeom, AssetRef, Node, Semantic, Physics, PrimitiveGeom, Transform
+from ..ir.core import AssetGeom, AssetRef, Node, Semantic, Physics, PrimitiveGeom, Transform, WorldSpec
+from ..ir.geometry import lane_polygon, node_footprint
+from ..utils import matrix_to_quat, quat_from_yaw, quat_to_matrix
 
 
 VEGETATION = {
@@ -177,6 +181,38 @@ def _dynamic_pool(catalog: dict, category: str, hints: tuple[str, ...] = (),
         return pool
     matched = [a for a in pool if any(_contains_hint(a, h) for h in hints)]
     return matched or pool
+
+
+def _photoreal_vehicle_pool(catalog: dict) -> list[dict]:
+    """Return grounded, photoreal road vehicles from the CC0 model pool.
+
+    Wave 4.1 records carry ``visual_style`` at the top level and inside their
+    PCG metadata.  Keeping this selection in one function prevents a broad
+    ``vehicle`` vocabulary match from binding ships, aircraft, or the older
+    low-poly demo cars into a street slot.
+    """
+    out = []
+    for asset in _cc0_entries(catalog, "model_3d"):
+        aid = str(asset.get("asset_id") or "")
+        if aid.startswith("proxy_") or str(asset.get("quality_status") or "").lower() == "proxy":
+            continue
+        pcg = _pcg(asset)
+        style = str(asset.get("visual_style") or pcg.get("visual_style") or "").lower()
+        role = str(pcg.get("role") or "").lower()
+        semantic = str(asset.get("semantic_class") or "").lower()
+        if style != "photoreal" or not asset.get("mesh_rel_path") or not asset.get("dimensions_m"):
+            continue
+        if role != "vehicle" or semantic != "vehicle":
+            continue
+        if not _asset_allowed(asset, "vehicle"):
+            continue
+        env = pcg.get("environment", {})
+        if isinstance(env, dict) and str(env.get("domain") or "").lower() not in {
+            "", "outdoor_urban", "outdoor_land", "urban"
+        }:
+            continue
+        out.append(asset)
+    return out
 
 
 def _dynamic_pick(catalog: dict, category: str, hints: tuple[str, ...], ordinal: int,
@@ -382,6 +418,194 @@ def _node_asset_choices(node) -> tuple[str, ...] | None:
     return None
 
 
+def _planting_limits(scene):
+    # Use full authored dimensions and the actual curved carriageways. A
+    # root pushed away from one lane must not land in another or in a porch.
+    source = WorldSpec.model_construct(nodes=scene.nodes)
+    surfaces = [lane_polygon(l) for l in scene.lanes.values()]
+    for n in scene.nodes:
+        if n.geometry is None or n.semantic is None:
+            continue
+        if n.semantic.cls in {"building", "fence", "road"} or set(n.tags).intersection(
+                {"canopy", "awning", "garden_wall", "facade", "porch", "parking",
+                 "plaza", "forecourt", "farmyard", "front_yard_wall", "water"}):
+            surfaces.append(node_footprint(source, n))
+    return STRtree(surfaces)
+
+
+def _fit_plant(scene, node, ref, limits):
+    """Keep forest roots fixed and search only the original street's verge."""
+    attrs = node.semantic.attributes
+    origin = np.asarray(attrs["xy"])
+    outward = np.zeros(2)
+    offsets = (0.,)
+    if "street_tree" in node.tags:
+        centers, _ = scene.edge_geoms[attrs["edge_id"]]
+        foot = LineString(centers[:, :2]).interpolate(attrs["station_m"])
+        outward = origin - foot.coords[0]
+        outward /= np.linalg.norm(outward)
+        # Orient the long crown axis along the street, never distort XYZ.
+        yaw = math.atan2(-outward[0], outward[1])
+        if ref.dimensions_m[0] < ref.dimensions_m[1]:
+            yaw += math.pi / 2
+        node.transform.r_quat = tuple(quat_from_yaw(yaw))
+        offsets = np.arange(0., 6.1, .35)
+    source = WorldSpec.model_construct(nodes=[node], assets=[ref])
+    height = ref.dimensions_m[2] * node.transform.s[2]
+    minimum = min(height, 4.1 if node.semantic.cls == "tree" else .75)
+    for h in np.linspace(height, minimum, 5):
+        node.transform.s = (float(h / ref.dimensions_m[2]),) * 3
+        for offset in offsets:
+            x, y = origin + offset * outward
+            node.transform.t = (x, y, node.transform.t[2])
+            if limits.query(node_footprint(source, node), "dwithin", distance=.35).size:
+                continue
+            attrs.update(xy=(float(x), float(y)), height_m=float(h))
+            if offset:
+                attrs["setback_m"] += float(offset)
+            ground_asset_node(node, ref, scene.terrain_z(x, y), embed_m=.10)
+            return True
+    return False
+
+
+def _bind_vehicle(node, ref, support_z):
+    """Keep bay/trajectory heading (+X), place the complete vehicle on its wheels."""
+    node.geometry = AssetGeom(asset_id=ref.asset_id)
+    node.transform.s = (1., 1., 1.)
+    node.tags.extend(["catalog_asset", "photoreal_vehicle"])
+    node.semantic.attributes.update(asset_pcg=ref.pcg, vehicle_asset_quality="photoreal",
+                                    vehicle_asset_id=ref.asset_id, dimensions_m=ref.dimensions_m)
+    ground_asset_node(node, ref, support_z)
+
+
+def _mount_facade_asset(scene, body, socket, ref):
+    # Local socket +X is outward, while the authored glTF front is -Y in
+    # Z-up IR. The socket rectangle spans the wall tangent and vertical axis.
+    width, height = np.ptp(np.asarray(socket.polygon), axis=0)
+    w, depth, h = ref.dimensions_m
+    scale = min(1., width / w, height / h)
+    rotation = quat_to_matrix(body.transform.r_quat)
+    contact = np.asarray(body.transform.t) + rotation @ socket.t
+    normal = rotation @ quat_to_matrix(socket.r_quat)[:, 0]
+    center = contact + normal * (.5 * depth * scale)
+    tag = "facade_attachment"
+    scene.nodes.append(Node(
+        id=socket.name,
+        transform=Transform(t=tuple(center), s=(scale,) * 3,
+                            r_quat=tuple(quat_from_yaw(math.atan2(normal[0], -normal[1])))),
+        geometry=AssetGeom(asset_id=ref.asset_id), tags=[tag, "wall_attachment", "catalog_asset"],
+        semantic=Semantic(cls="prop", instance_id=len(scene.nodes) + 1,
+                          attributes={"building_id": body.id, "socket": socket.name,
+                                      "attachment_normal": normal.tolist(), "catalog_role": tag}),
+        physics=Physics(collision="none")))
+
+
+def _project_decal(scene, source, ref, channels, position, tangent, normal, size):
+    """Attach a non-colliding projection to a real point on the source surface."""
+    frame = np.column_stack((tangent, np.cross(normal, tangent), normal))
+    wall = "facade_plinth" in source.tags
+    attrs = dict(decal_asset_id=ref.asset_id, decal_channels=channels, decal_size_m=list(size),
+                 decal_normal=normal.tolist(), decal_target=source.id)
+    scene.nodes.append(Node(
+        id=f"decal_{source.id}_{ref.asset_id}",
+        transform=Transform(t=tuple(position), r_quat=tuple(matrix_to_quat(frame)), s=(*size, 1.)),
+        geometry=AssetGeom(asset_id=ref.asset_id),
+        semantic=Semantic(cls="building" if wall else "road_marking",
+                          instance_id=len(scene.nodes) + 1, attributes=attrs),
+        physics=Physics(collision="none"),
+        tags=["decal", "wall_decal" if wall else "road_decal", "catalog_asset"]))
+
+
+def _populate_street_detail(scene, catalog, refs, seed, rng):
+    """M11 catalog-only replacements and surface attachments before finish()."""
+    def bind(record):
+        aid = record["asset_id"]
+        if aid not in refs:
+            _, ref = _bind_specific(catalog, aid, rng)
+            if record["category"] == "decal":
+                # Fallback for engines without projectors is a 1 mm plane.
+                ref.dimensions_m = (1., 1., .001)
+                ref.fallback = PrimitiveGeom(shape="box", size=ref.dimensions_m)
+            if aid == "polyhaven_exterior_aircon_unit":
+                # Two side-by-side variants on one sheet. Use the dimensions
+                # of one unit, matching the single variant rendered by UE.
+                ref.dimensions_m = (.799971, *ref.dimensions_m[1:])
+                ref.fallback = PrimitiveGeom(shape="box", size=ref.dimensions_m)
+            refs[aid] = ref
+        return refs[aid]
+
+    vehicles = _photoreal_vehicle_pool(catalog)
+    if not vehicles:
+        raise ValueError("M11 needs CC0 photoreal road vehicles")
+    pads = {n.id: n for n in scene.nodes if "parking" in n.tags}
+    parked = [n for n in scene.nodes if "parked" in n.tags]
+    for i, car in enumerate(parked):
+        pad = pads[car.semantic.attributes["parking_id"]]
+        pad_top = pad.transform.t[2] + pad.geometry.size[2] / 2
+        _bind_vehicle(car, bind(vehicles[(seed+i) % len(vehicles)]), pad_top)
+    scene._m11_ego_ref = bind(vehicles[(seed+len(parked)) % len(vehicles)])
+
+    mounts = [a for a in _cc0_entries(catalog, "model_3d")
+              if _pcg(a).get("role") == "wall_attachment"
+              and _pcg(a).get("environment", {}).get("domain", "").startswith("outdoor")
+              and a["asset_id"] in {"polyhaven_exterior_aircon_unit", "polyhaven_security_camera_01"}]
+    sources = list(scene.nodes)
+    sockets = [(n, s) for n in sources if "building_body" in n.tags
+               for s in n.sockets if s.kind == "attach" and s.polygon]
+    if sockets and not mounts:
+        raise ValueError("M11 needs outdoor wall-mounted equipment")
+    for i, (body, socket) in enumerate(sockets):
+        _mount_facade_asset(scene, body, socket, bind(mounts[(seed+i) % len(mounts)]))
+
+    channels = {"basecolor", "normal_dx", "opacity", "roughness"}
+    families = {name: [a for a in _cc0_entries(catalog, "decal")
+                       if name in a["asset_id"] and channels <= a["decal_channels"].keys()]
+                for name in ("AsphaltDamage", "ManholeCover", "Leaking")}
+    if not all(families.values()):
+        raise ValueError("M11 needs full opacity, albedo, roughness and normal maps for each decal family")
+
+    def project(source, name, ordinal, center, tangent, normal, size):
+        pool = families[name]
+        item = pool[(seed+ordinal) % len(pool)]
+        _project_decal(scene, source, bind(item), item["decal_channels"], center, tangent, normal, size)
+
+    # Index matches RoadScene.add_mesh_node. Sample the actual top triangles,
+    # including road banking, crown and micro-relief. Never stamp an AABB.
+    roads = [n for n in sources if n.semantic.cls == "road" and getattr(n.geometry, "kind", "") == "mesh"]
+    for i, (road, (verts, faces)) in enumerate(zip(roads, scene.road_meshes, strict=True)):
+        if "bridge" in road.tags or "junction" in road.tags or road.id.startswith("road_junc_"):
+            continue
+        tri = verts[faces]
+        normals = np.cross(tri[:, 1]-tri[:, 0], tri[:, 2]-tri[:, 0])
+        top = np.flatnonzero(normals[:, 2] > 1e-6)
+        if not len(top):
+            continue
+        # Prefer samples near the centre of each travel lane, away from
+        # painted centre lines and curbs. Arterials only receive ironwork.
+        for family, fraction, span in (("ManholeCover", .32, .77), ("AsphaltDamage", .66, 1.64)):
+            if family == "AsphaltDamage" and not {"street", "narrow_lane"}.intersection(road.tags):
+                continue
+            # Eight lateral strips are emitted in pairs by sweep_road_ribbon.
+            station = int((len(top) // 16) * fraction)
+            side = 2 if family == "ManholeCover" else 5
+            k = top[16*station + 2*side]
+            normal = normals[k] / np.linalg.norm(normals[k])
+            tangent = tri[k, 1] - tri[k, 0]
+            tangent /= np.linalg.norm(tangent)
+            project(road, family, i, tri[k].mean(axis=0), tangent, normal, (span, span))
+
+    # A partial stain fits on the outward face of one plinth, away from doors.
+    plinths = [n for n in sources if "facade_plinth" in n.tags]
+    for i, plinth in enumerate(plinths[seed % 5::5]):
+        width, depth, height = plinth.geometry.size
+        rotation = quat_to_matrix(plinth.transform.r_quat)
+        tangent, normal = rotation[:, 0], -rotation[:, 1]
+        size = (min(1.24, width * .8), height * .93)
+        edge = -1 if plinth.id.endswith("_l") else 1
+        center = np.asarray(plinth.transform.t) + normal * depth/2 + tangent * edge * (width-size[0]) * .45
+        project(plinth, "Leaking", i, center, tangent, normal, size)
+
+
 def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     """Replace eligible M6 scene nodes and return catalog metadata.
 
@@ -395,18 +619,33 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     rng = random.Random(seed ^ 0xA57A11)
     refs: dict[str, AssetRef] = {}
     modern = bool(cfg.get("m10", cfg.get("m10_3a", False)))
+    m11_enabled = bool(cfg.get("m11", False))
+    if m11_enabled:
+        # Narrow every PCG family (also PBR and municipal props), before any
+        # fallback or broad vocabulary match can admit a stylized asset.
+        catalog = {**catalog, "assets": [a for a in _cc0_entries(catalog)
+                   if a.get("visual_style", _pcg(a).get("visual_style")) == "photoreal"]}
     converted = 0
     # Work from a snapshot.  Detail nodes appended below are intentionally not
     # fed back through the vegetation/municipal conversion loop.
-    if modern:
+    if modern or m11_enabled:
         # Each street light glTF contains its own luminaire. Renumber before
         # finish() appends the ego vehicle, preserving the IR uniqueness
         # invariant after removing the old procedural lamp heads.
-        scene.nodes[:] = [n for n in scene.nodes if "lamp_head" not in n.tags]
+        # A catalog vehicle replaces the complete procedural body.  Companion
+        # glass/roof boxes would otherwise cover the imported glTF and make it
+        # look like a proxy.  Keep the ego vehicle and all semantic IDs that
+        # still have geometry, then renumber once before adding details.
+        scene.nodes[:] = [n for n in scene.nodes
+                          if "lamp_head" not in n.tags
+                          and not (m11_enabled and
+                                   ("car_glass" in n.tags or "car_roof" in n.tags))]
         for iid, n in enumerate(scene.nodes, 1):
             if n.semantic is not None:
                 n.semantic.instance_id = iid
     source_nodes = list(scene.nodes)
+    limits = _planting_limits(scene) if m11_enabled else None
+    skipped_plants = set()
     ordinal_by_role: dict[str, int] = {}
     for node in source_nodes:
         choices = _node_asset_choices(node)
@@ -533,7 +772,11 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         # upgraded canopy intrude into a driving lane.  The correction is
         # deterministic and then re-runs the bottom-pivot grounding contract
         # against the shifted support sample.
-        if "vegetation" in tags and getattr(scene, "lanes", None):
+        if "vegetation" in tags and m11_enabled:
+            if not _fit_plant(scene, node, ref, limits):
+                skipped_plants.add(node.id)
+                continue
+        elif "vegetation" in tags and getattr(scene, "lanes", None):
             radius = max(float(dims[0]), float(dims[1])) * float(node.transform.s[0]) * 0.5
             for lane in scene.lanes.values():
                 line = LineString([(p[0], p[1]) for p in lane.centerline])
@@ -561,6 +804,14 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
                 ground_asset_node(node, ref, support_z, embed_m=0.10)
         converted += 1
 
+    if skipped_plants:
+        scene.nodes[:] = [n for n in scene.nodes if n.id not in skipped_plants]
+        for iid, n in enumerate(scene.nodes, 1):
+            if n.semantic is not None:
+                n.semantic.instance_id = iid
+                if n.semantic.attributes.get("parent_tree") in skipped_plants:
+                    n.semantic.attributes.pop("parent_tree")
+
     # Facade details make the building massing readable from oblique views.
     # Place compact, authored CC0 props beside a deterministic subset of
     # buildings.  The source node remains untouched and proxy mode never enters
@@ -569,7 +820,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     buildings = [n for n in source_nodes if n.semantic and n.semantic.cls == "building"]
     # Facade sockets are an M11 contract.  Do not create world-offset facade
     # props before a real socket is available.
-    facade_pool = [] if modern else _dynamic_pool(catalog, "model_3d", _FACADE_HINTS, context="facade")
+    facade_pool = [] if modern or m11_enabled else _dynamic_pool(catalog, "model_3d", _FACADE_HINTS, context="facade")
     for i, source in enumerate(buildings[:: max(1, len(buildings) // 96)][:96]):
         if not facade_pool:
             break
@@ -595,13 +846,12 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
                             3.0, "water")
         next_instance += 1
 
-    # A few parked vehicles are selected from the vehicle/covered-car pool when
-    # the library has one.  Existing generated car bodies continue to provide
-    # the dense traffic baseline.
-    # Existing procedural vehicles already occupy these nodes.  Additional
-    # catalog bodies would double-stack the same parking spot until the
-    # vehicle attachment contract is made explicit.
-    vehicle_pool = [] if modern else _dynamic_pool(catalog, "model_3d", _VEHICLE_HINTS, context="vehicle")
+    if m11_enabled:
+        _populate_street_detail(scene, catalog, refs, seed, rng)
+        converted = sum(isinstance(n.geometry, AssetGeom) for n in scene.nodes) + 1  # includes ego below
+
+    # The original catalog modes keep their earlier asset placement rules.
+    vehicle_pool = [] if modern or m11_enabled else _dynamic_pool(catalog, "model_3d", _VEHICLE_HINTS, context="vehicle")
     vehicle_nodes = [n for n in source_nodes if n.semantic and n.semantic.cls == "vehicle"]
     for i, source in enumerate(vehicle_nodes[:32]):
         if not vehicle_pool:
@@ -616,7 +866,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     # Decals are explicit AssetGeom nodes with a compact fallback plane.  The
     # UE adapter may promote the ``decal`` tag to a DecalActor, while Preview,
     # BVH and Gazebo retain the same valid IR node and instance id.
-    decal_pool = _cc0_entries(catalog, "decal")
+    decal_pool = [] if m11_enabled else _cc0_entries(catalog, "decal")
     road_nodes = [n for n in source_nodes if n.semantic and n.semantic.cls in ("road", "road_marking", "crosswalk")]
     for i, source in enumerate(road_nodes[:: max(1, len(road_nodes) // 20)][:20]):
         if not decal_pool:
@@ -643,9 +893,15 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     scene._m7_catalog_hdri = _bind_specific(catalog, hdri_aid, rng)[1]
     pbr_pool = _cc0_entries(catalog, "texture_pbr")
     scene._m7_catalog_pbr = {}
-    for i, mid in enumerate(sorted({m.id for m in scene.extra_materials.values()} | {m.id for m in getattr(scene, "materials", [])} | set(PBR))):
+    for i, mid in enumerate(sorted({m.id for m in scene.extra_materials.values()} | {m.id for m in getattr(scene, "materials", [])} | set(PBR) | ({"marking"} if m11_enabled else set()))):
         legacy = PBR.get(mid)
-        if seed == 42 and legacy:
+        if m11_enabled:
+            # Glass, powder-coated metal and automotive paint have authored
+            # optical properties. A random library texture would override them.
+            aid = {"facade_plinth": PBR["concrete"], "door_wood": "polyhaven_wood_table_001",
+                   "bay_asphalt": PBR["asphalt"], "marking": PBR["asphalt"],
+                   "bench_wood": "polyhaven_wood_table_001"}.get(mid, legacy)
+        elif seed == 42 and legacy:
             aid = legacy
         else:
             hints = tuple(x for x in mid.lower().replace("-", "_").split("_") if len(x) > 2)
@@ -677,14 +933,24 @@ def attach_catalog_to_world(world, scene, cfg: dict) -> None:
     if cfg.get("asset_mode", "proxy") != "catalog":
         return
     refs = getattr(scene, "_m7_catalog_refs", {})
+    if cfg.get("m11"):
+        # RoadScene.finish() adds ego after all PCG passes, with the base of
+        # its historical box exactly on the first lane centreline.
+        ego = world.node("ego")
+        _bind_vehicle(ego, scene._m11_ego_ref, _source_support_z(ego))
     world.assets.extend(refs.values())
     pbr = getattr(scene, "_m7_catalog_pbr", {})
     for mat in world.materials:
+        if cfg.get("m11") and mat.id.startswith("paint_"):
+            mat.roughness = .24
+            mat.metallic = .32
         if mat.id in pbr:
             mat.pbr_asset_id = pbr[mat.id].asset_id
             tile = 4.0
             if "m10" in world.extensions and mat.id.startswith(("wall_", "roof_")):
                 tile = 2.0
+            if cfg.get("m11") and mat.id in {"asphalt", "bay_asphalt", "marking"}:
+                tile = 1.85
             mat.uv_scale_m = (tile, tile)
     if world.environment is not None:
         world.environment.hdri_asset_id = getattr(scene, "_m7_catalog_hdri", None).asset_id

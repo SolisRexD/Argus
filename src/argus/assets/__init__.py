@@ -256,6 +256,13 @@ def _import_catalog_index(root: Path, index_path: Path, root_var: str, limit: in
         pcg = _first_value(item, "pcg", "pcg_metadata", default={})
         if not isinstance(pcg, dict):
             pcg = {}
+        # The merged index publishes style and projection maps on the record.
+        # Older records keep the same metadata in the PCG block.
+        visual_style = _first_value(item, "visual_style", "style", default=pcg.get("visual_style"))
+        if visual_style:
+            pcg = {**pcg, "visual_style": visual_style}
+        environment = pcg.get("environment") or {}
+        primary_rel = (Path(rel) / primary).as_posix() if primary else None
         entries.append({
             "asset_id": _first_value(item, "asset_id", "id", "uid"), "root_var": root_var, "rel_path": rel,
             "category": _first_value(item, "category", "asset_type", "kind"), "primary_file": primary,
@@ -268,11 +275,17 @@ def _import_catalog_index(root: Path, index_path: Path, root_var: str, limit: in
             "confidence": _first_value(item, "confidence", "classification_confidence", default="low"),
             "verified_by_human": bool(_first_value(item, "verified_by_human", "verified", default=False)),
             "quality_status": _first_value(item, "quality_status", "status"),
+            "visual_style": visual_style,
+            "biome": item.get("biome", environment.get("biome")),
+            "vegetation_form": item.get("vegetation_form", pcg.get("vegetation_form")),
+            "decal_channels": item.get("decal_channels", pcg.get("decal_channels", {})),
+            "decal_channels_complete": item.get("decal_channels_complete"),
             "dimensions_m": dimensions,
             "pivot_offset": _first_value(item, "pivot_offset_m_xyz", "pivot_offset"),
             "support_surfaces": _first_value(item, "support_surfaces", "supports", default=[]),
             "sockets": _first_value(item, "sockets", default=[]), "affordances": _first_value(item, "affordances", default={}),
             "tile_size_m_xy": _first_value(item, "tile_size_m_xy", "tile_size_m"),
+            "primary_file_rel_path": primary_rel,
             "mesh_rel_path": mesh_rel, "files": files,
         })
     return {"schema_version": "asset_catalog/1.2", "source_index": index_path.name,
@@ -286,8 +299,8 @@ def import_artlibrary(root, catalog_path, root_var: str = "ARTLIBRARY_ROOT", lim
     # Prefer a publisher-provided merged index, while retaining the historical
     # CATALOG_INDEX.json fallback used by the current ArtLibrary release.
     index_candidates = (
-        "MERGED_CATALOG_INDEX.json", "CATALOG_INDEX_MERGED.json", "CATALOG_INDEX.merged.json",
-        "CATALOG_INDEX_V2.json", "CATALOG_INDEX.json",
+        "MERGED_CATALOG_INDEX.json", "COMBINED_INDEX.json", "CATALOG_INDEX_MERGED.json",
+        "CATALOG_INDEX.merged.json", "CATALOG_INDEX_V2.json", "CATALOG_INDEX.json",
     )
     existing_indexes = [root / "_catalog" / name for name in index_candidates
                         if (root / "_catalog" / name).is_file()]

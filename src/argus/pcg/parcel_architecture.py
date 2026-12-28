@@ -14,7 +14,7 @@ import numpy as np
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon, box
 
-from ..ir.core import Material
+from ..ir.core import Material, Socket
 from ..ir.geometry import lane_polygon
 from ..utils import derived_seed
 from .causal_types import HydrologyField, LotParcel, TensorEdge, TensorGraph
@@ -32,6 +32,18 @@ _TILE = {
 }
 _PAVING = {"roof_flat": (.65, .64, .59), "yard_stone": (.69, .62, .53),
            "plaza_stone": (.78, .72, .64)}
+
+# M11 facade materials are deliberately separate from the historical wall and
+# roof palette.  The opt-in grammar can therefore add physically readable
+# openings without changing any proxy-mode material table or node ordering.
+_M11_FACADE_MATERIALS = {
+    "facade_plinth": ((.42, .38, .32), .78),
+    "facade_frame": ((.24, .22, .19), .46),
+    "window_glass": ((.025, .085, .12), .10),
+    "door_wood": ((.20, .10, .055), .55),
+    "balcony_metal": ((.15, .16, .17), .32),
+    "roof_equipment": ((.24, .25, .24), .64),
+}
 
 
 def _divide(start, length, low, high, rng):
@@ -226,7 +238,127 @@ def _pitched_roof(scene, site, nid, y, w, d, eaves, top, kind, material):
                         fp_pts=[tuple(p) for p in corners], tags=["roof", kind, material])
 
 
-def _building(scene, p, index, kind, roof, wall, height, setback, rng):
+_FACADE_DEPTH = .26
+
+
+def _add_m11_facade(scene, site, body, width, depth, setback, eaves, roof, top, rng):
+    """Split the 26 cm front envelope into solid piers, spandrels and openings.
+
+    x is tangent to the street, y increases into the house, z starts at grade.
+    All solids share the unit-box mesh. Local ranges below explicitly describe
+    the reveal, so previews, physics and renderers see the same relief.
+    """
+    lot = body.semantic.attributes["lot_id"]
+    wall = body.material
+    back = _FACADE_DEPTH
+
+    def box(name, x0, x1, y0, y1, z0, z1, material, *tags):
+        xy = site.xy((x0+x1)/2, setback + (y0+y1)/2)
+        scene.add_box(f"{lot}_{name}", *xy, site.grade+z1, x1-x0, y1-y0, z1-z0,
+                      "building", yaw=site.yaw, mat=material, tags=["facade_detail", *tags])
+        piece = scene.nodes[-1]
+        piece.semantic.attributes.update(lot_id=lot, building_id=body.id)
+        # The main mass provides the collision hull. No per-mullion DART bodies.
+        piece.physics.collision = "none"
+
+    h = eaves - site.grade
+    floors = max(1, round(h / 3.25))
+    storey = h / floors
+    # The final pier has an extra metre for services. This guarantees a clear
+    # 1.2 x .8 m patch, including on a two-bay rural house.
+    half = width / 2
+    bays = max(2, round((width - 1.) / 3.35))
+    spacing = (width - 1.) / bays
+    entrance = (bays-1) // 2
+    frame = "facade_frame"
+    for floor in range(floors):
+        base = floor * storey
+        bottom = base + (.72 if floor == 0 else .85)
+        head = base + min(storey - .25, 2.75 if floor == 0 else 2.48)
+        if floor:
+            box(f"apron_{floor}", -half, half, 0, back, base, bottom, wall, "spandrel")
+            box(f"course_{floor}", -half, half, -.09, 0, base-.08, base+.06,
+                "facade_plinth", "stringcourse")
+        box(f"lintel_{floor}", -half, half, 0, back, head, base+storey, wall, "spandrel")
+        left = -half
+        for col in range(bays):
+            tag = f"{floor}_{col}"
+            door = floor == 0 and col == entrance
+            x = -half + (col + .5) * spacing
+            span = min(spacing - 1.15, 1.6 if door else 2.36 if not floor else 1.85)
+            a, b = x-span/2, x+span/2
+            box(f"pier_{tag}", left, a, 0, back, bottom, head, wall, "facade_pier")
+            left = b
+            low = .16 if door else bottom
+            # Glass is backed by the recessed body. Jambs and head project
+            # towards the street but stay inside the carved opening.
+            for side, edge in (("l", a), ("r", b-.08)):
+                box(f"jamb_{tag}_{side}", edge, edge+.08, .075, back, low, head,
+                    frame, "facade_frame", "jamb")
+            box(f"header_{tag}", a+.08, b-.08, .075, back, head-.09, head,
+                frame, "facade_frame", "header")
+            if door:
+                for side, l, r in (("l", -half, a), ("r", b, half)):
+                    box(f"plinth_{side}", l, r, -.04, back, 0, .72,
+                        "facade_plinth", "facade_plinth")
+                box("door", a+.08, b-.08, .18, back, low, head-.09,
+                    "door_wood", "facade_door", "opening")
+                box("door_handle", b-.25, b-.20, .10, .18, 1., 1.38, "balcony_metal", "handle")
+                reach = min(1.3, setback - site.inset)
+                box("step", a-.18, b+.18, -reach*.72, -.30*reach, 0, .08,
+                    "yard_stone", "step")
+                box("threshold", a-.12, b+.12, -.30*reach, back, 0, .16,
+                    "yard_stone", "step")
+                box("canopy", a-.32, b+.32, -reach, 0, head+.02, head+.14,
+                    "roof_flat", "canopy")
+            else:
+                box(f"glass_{tag}", a+.08, b-.08, .17, back, low+.09, head-.09,
+                    "window_glass", "facade_window", "window_glass", "opening")
+                box(f"sill_{tag}", a-.08, b+.08, -.16, back, low, low+.09,
+                    frame, "facade_frame", "sill")
+                box(f"mullion_{tag}", x-.035, x+.035, .065, .17, low+.09,
+                    head-.09, frame, "facade_frame", "mullion")
+                if floor == 1 and col == entrance and rng.random() < .46:
+                    reach = min(1.2, setback - site.inset)
+                    box("balcony", a-.28, b+.28, -reach, 0, base-.12, base+.06,
+                        "facade_plinth", "balcony")
+                    for k in range(8):
+                        post = a-.24 + (b-a+.48)*k/7
+                        box(f"baluster_{k}", post-.025, post+.025, -reach, .05-reach,
+                            base+.06, base+1.1, "balcony_metal", "balcony", "rail")
+                    box("handrail", a-.28, b+.28, -reach, .075-reach, base+1.1, base+1.17,
+                        "balcony_metal", "balcony", "rail")
+        box(f"pier_{floor}_end", left, half, 0, back, bottom, head, wall, "facade_pier")
+
+    if roof == "stepped":
+        # Coping follows the four edges of the actual recessed parapet,
+        # leaving its deck and equipment visible from above.
+        x, y = width*.36, depth*.15
+        z = top-site.grade
+        for side, start in (("front", y), ("back", depth-y-.20)):
+            box(f"coping_{side}", -x-.05, x+.05, start-.05, start+.25,
+                z, z+.09, "facade_plinth", "coping")
+        for side, start in (("l", -x), ("r", x-.2)):
+            box(f"coping_{side}", start-.05, start+.25, y+.25, depth-y-.25,
+                z, z+.09, "facade_plinth", "coping")
+        box("roof_plant", -.95, .95, depth/2-.6, depth/2+.6, z-.42, z+.62,
+            "roof_equipment", "roof_equipment")
+        box("plant_cap", -1., 1., depth/2-.65, depth/2+.65, z+.62, z+.70,
+            "balcony_metal", "roof_equipment")
+    else:
+        box("eaves", -half-.36, half+.36, -.36, depth+.36, h-.15, h,
+            "facade_plinth", "eaves_overhang")
+
+    # Socket +X points out of the wall, polygon coordinates are tangent/height.
+    body.sockets.append(Socket(
+        name=f"{lot}_facade_attachment", kind="attach",
+        t=(half-.74, -body.geometry.size[1]/2-back,
+           site.grade+min(1.83, storey-.75)-body.transform.t[2]),
+        r_quat=(math.sqrt(.5), 0, 0, -math.sqrt(.5)),
+        polygon=[(-.60, -.40), (.60, -.40), (.60, .40), (-.60, .40)]))
+
+
+def _building(scene, p, index, kind, roof, wall, height, setback, rng, *, m11=False):
     """CGA-style local splits: plinth / occupied mass / crown + forecourt."""
     lot_id = f"lot_{index}"
     body, crown = lot_id + "_body", lot_id + "_roof"
@@ -250,11 +382,14 @@ def _building(scene, p, index, kind, roof, wall, height, setback, rng):
 
     part("court", 0., p.inset, p.width - .16, pad, p.base, p.grade, "yard_stone", "sidewalk",
          ["farmyard" if kind == "homestead" else "forecourt"])
-    part("body", 0., setback, width, depth, p.base, eaves, wall,
+    skin = _FACADE_DEPTH if m11 else 0.
+    part("body", 0., setback+skin, width, depth-skin, p.base, eaves, wall,
          tags=["building_body", kind, wall])
     scene.nodes[-1].semantic.attributes.update(
         block_id=p.block, edge_id=p.edge.edge_id, grade_z_m=p.grade, roof_id=crown,
         foundation_z_m=p.base, height_m=height, fronting_yaw=p.yaw)
+    if m11:
+        _add_m11_facade(scene, p, scene.nodes[-1], width, depth, setback, eaves, roof, top, rng)
     if roof == "stepped":
         # Recessed upper floor, parapet around an open flat deck, entrance canopy.
         rw, rd, y = width*.72, depth*.70, setback + depth*.15
@@ -263,13 +398,17 @@ def _building(scene, p, index, kind, roof, wall, height, setback, rng):
         part("parapet_back", 0, y+rd-.20, rw, .20, top-.42, top, "roof_flat")
         for sign in (-1, 1):
             part(f"parapet_{sign}", sign*(rw/2-.10), y+.20, .20, rd-.40, top-.42, top, "roof_flat")
-        shade = min(pad*.9, 2.4)
-        part("canopy", 0, setback-shade, width*.42, shade, p.grade+2.7, p.grade+2.95, "roof_flat")
+        if not m11:
+            shade = min(pad*.9, 2.4)
+            part("canopy", 0, setback-shade, width*.42, shade, p.grade+2.7, p.grade+2.95, "roof_flat")
     else:
-        _pitched_roof(scene, p, crown, setback, width, depth, eaves, top, roof, rng.choice(list(_TILE)))
+        extension = .36 if m11 else 0.
+        _pitched_roof(scene, p, crown, setback-extension, width+2*extension,
+                      depth+2*extension, eaves, top, roof, rng.choice(list(_TILE)))
         scene.nodes[-1].semantic.attributes.update(lot_id=lot_id, building_id=body)
-        porch = min(1.65, pad*.95)
-        part("porch", 0, setback-porch, width*.45, porch, p.grade, p.grade+.24, "yard_stone")
+        if not m11:
+            porch = min(1.65, pad*.95)
+            part("porch", 0, setback-porch, width*.45, porch, p.grade, p.grade+.24, "yard_stone")
     if quad:
         for sign in (-1, 1):
             part(f"wing_{sign}", sign*width*.37, setback+depth, width*.26, available-depth,
@@ -291,6 +430,7 @@ def build_architecture(scene: RoadScene, field: HydrologyField, graph: TensorGra
                        cfg: dict, seed: int) -> list[LotParcel]:
     """Populate legal plots only; unbuildable blocks remain available for ecology."""
     theme = cfg["theme"]
+    m11_facade = bool(cfg.get("m11"))
     survey = _Survey(scene, field, graph)
     centers = _plazas(scene, survey, graph, theme)
     sites = _subdivide(survey, graph, theme, seed)
@@ -298,6 +438,11 @@ def build_architecture(scene: RoadScene, field: HydrologyField, graph: TensorGra
         return []
     for key, color in (_WALL | _TILE | _PAVING).items():
         scene.extra_materials[key] = Material(id=key, base_color=color)
+    if m11_facade:
+        for key, (color, roughness) in _M11_FACADE_MATERIALS.items():
+            scene.extra_materials[key] = Material(
+                id=key, base_color=color, roughness=roughness,
+                metallic=.18 if key == "balcony_metal" else 0.0)
     focus = centers[0] if centers else Point(graph.core)
     landmark = min(sites, key=lambda p: p.polygon.distance(focus), default=None)
     # One real building line per street on BOTH banks. Even with staggered
@@ -351,5 +496,6 @@ def build_architecture(scene: RoadScene, field: HydrologyField, graph: TensorGra
         if p is landmark:
             kind, roof = "landmark", "stepped"
             height = {"town": 13., "campus": 22., "village": 7.5}[theme]
-        lots.append(_building(scene, p, i, kind, roof, wall, height, setback, rng))
+        lots.append(_building(scene, p, i, kind, roof, wall, height, setback, rng,
+                              m11=m11_facade))
     return lots

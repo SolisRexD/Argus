@@ -172,6 +172,13 @@ class UE5Adapter(EngineAdapter):
             "material": node.material,
             "tags": list(node.tags),
         }
+        if "facade_detail" in node.tags:
+            rec["facade_owner"] = node.semantic.attributes["building_id"]
+        if "decal" in node.tags and "m11" in world.extensions:
+            attrs = node.semantic.attributes
+            rec["decal_channels"] = attrs["decal_channels"]
+            rec["decal_size_m"] = attrs["decal_size_m"]
+            rec["decal_normal_ue"] = (position("ue5", attrs["decal_normal"]) / 100).tolist()
         if g.kind == "heightfield":
             h, xmin, ymin, dx, dy = heightfield_grid(world, node, world_dir)
             rel = f"meshes/{safe_name(node.id)}.obj"
@@ -368,13 +375,16 @@ class UE5Adapter(EngineAdapter):
         hashes: dict[str, dict] = {}
         seen: dict[str, Path] = {}
         rec_info: list[tuple[dict, Path, str]] = []
+        file_hashes = {}
         for rec in actors:
             rel = rec.get("mesh_file")
             if not rel:
                 continue
             path = mesh_dir / Path(rel).name
             if path.is_file():
-                rec_info.append((rec, path, normalized_obj_sha256(path)))
+                if path not in file_hashes:
+                    file_hashes[path] = normalized_obj_sha256(path)
+                rec_info.append((rec, path, file_hashes[path]))
         # Pick one content-addressed file per digest before deleting any source,
         # so every actor sharing a mesh receives a valid final path.
         for rec, path, digest in rec_info:
@@ -457,6 +467,30 @@ class UE5Adapter(EngineAdapter):
         records = self._records()
         actors = [self._export_actor(world, world_dir, n, mesh_dir)
                   for n in world.nodes if n.geometry is not None]
+        if "m11" in world.extensions:
+            from .vehicle import assemble_vehicle
+            from .crosswalk import align_crosswalks
+            align_crosswalks(world, world_dir, actors)
+            # A building owns one ID and one instanced cube component per finish.
+            bodies = {a["id"]: a for a in actors if "building_body" in a["tags"]}
+            for a in actors:
+                if "facade_owner" in a:
+                    groups = bodies[a["facade_owner"]].setdefault("facade_instances", {})
+                    groups.setdefault(a["material"], []).append({
+                        "id": a["id"], "position": a["position_ue_cm"], "rotation": a["rotation_ue_wxyz"],
+                        "scale": (np.array(a["geometry"]["size"]) * a["scale_ir"]).tolist(),
+                    })
+            actors = [a for a in actors if "facade_owner" not in a]
+            vehicle_paths = {}
+            for a in actors:
+                if "photoreal_vehicle" not in a["tags"]:
+                    continue
+                aid = a["geometry"]["asset_id"]
+                if aid not in vehicle_paths:
+                    ref = records[aid]
+                    root = os.environ.get(ref["root_var"]) or self._catalog_doc()["roots"][ref["root_var"]]
+                    glb = assemble_vehicle(Path(root) / ref["mesh_rel_path"], out / "vehicles")
+                    vehicle_paths[aid] = glb.relative_to(out).as_posix()
         m7_mode = "palimpsest" in world.extensions
         world_hash = content_hash(world)
         world_token = world_hash[:12]
@@ -472,6 +506,8 @@ class UE5Adapter(EngineAdapter):
             "environment": self._environment_manifest(world, records),
             "strategy": choose_strategy(world, {"asset_records": records}),
         }
+        if "m11" in world.extensions:
+            manifest["vehicle_files"] = vehicle_paths
         if m7_mode:
             manifest.update({"mesh_dedup": mesh_dedup, "infra_batches": infra_batches,
                              "water_material": {"base_color": [0.03, 0.18, 0.24], "roughness": 0.06,

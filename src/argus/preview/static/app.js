@@ -81,7 +81,9 @@ function makeMatSet(cls, tags = [], color = null) {
   // out slate, brick, dark pine needles and the individual vehicle paints.
   const surface = color ? new THREE.Color().setRGB(...color, THREE.SRGBColorSpace)
                         : new THREE.Color(nc[0] / 255, nc[1] / 255, nc[2] / 255);
-  const nat = new THREE.MeshLambertMaterial({ color: surface, side: THREE.DoubleSide,
+  const nat = tags.includes('window_glass')
+    ? new THREE.MeshStandardMaterial({color: surface, roughness: .1, side: THREE.DoubleSide})
+    : new THREE.MeshLambertMaterial({ color: surface, side: THREE.DoubleSide,
     flatShading: !!color && (tags.includes('roof') || tags.includes('vegetation')) });
   const sem = new THREE.MeshLambertMaterial({ color: new THREE.Color(sc[0] / 255, sc[1] / 255, sc[2] / 255), side: THREE.DoubleSide });
   const neu = new THREE.MeshLambertMaterial({ color: 0x9aa0a6, side: THREE.DoubleSide });

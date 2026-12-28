@@ -18,6 +18,8 @@ DEFAULTS = dict(theme="town", extent_m=800, river_width_m=18, relief_m=36,
 
 def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tuple[WorldSpec, dict, dict]:
     cfg = {**DEFAULTS, **config}
+    if cfg.get("m11"):
+        cfg["m10"] = True
     field = build_hydrology(cfg, seed)
     graph = build_tensor_graph(field, cfg, seed)
     scene = sweep_network(graph.nodes, graph.edges, field, cfg, bounds=field.grid.bounds,
@@ -42,6 +44,17 @@ def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tup
                          "erosion": "stream_power_plus_thermal"},
             "road": {"junction_returns": "circular_fillet", "bridge_structure": True},
             "grounding": {"contract": "pivot_at_bottom", "max_positive_error_m": 0.06},
+        }
+    if bool(cfg.get("m11", False)):
+        world.extensions["m11"] = {
+            "schema_version": "m11_facade_vehicle_decal/1.0",
+            "profile": "structured_facade_catalog",
+            "contracts": ["facade_openings", "photoreal_vehicles", "deferred_decals",
+                          "junction_gapless", "vegetation_building_clearance"],
+            "facade_grammar": "cga_v1",
+            "openings": {"window_recess_m": .17, "door_recess_m": .18, "plinth_height_m": .72,
+                         "eaves_overhang_m": 0.36},
+            "sockets": {"kind": "attach", "support": "wall_attachment"},
         }
     if cfg.get("asset_mode", "proxy") == "catalog":
         from ..pcg.palimpsest_assets import attach_catalog_to_world

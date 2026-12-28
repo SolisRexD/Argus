@@ -1,0 +1,12 @@
+# M11 opt-in facade and vehicle profile. Proxy mode remains the default in the base config.
+theme: campus
+extent_m: 800
+river_width_m: 16
+relief_m: 32
+tributaries: 1
+lake: true
+georef: nwpu_changan
+asset_mode: catalog
+catalog_path: catalog/catalog.json
+m10: true
+m11: true

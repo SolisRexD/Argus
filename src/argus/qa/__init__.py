@@ -266,7 +266,7 @@ def run_qa(world_dir, dataset_dir) -> dict:
 
     # M10 worlds opt into the visual-semantic foundation gates.  Keeping this
     # conditional preserves the exact M1-M9 QA contract for historical worlds.
-    if "m10" in world.extensions:
+    if "m10" in world.extensions or "m11" in world.extensions:
         from .foundation import run_foundation_gates
         fnd, fmetrics = run_foundation_gates(world, world_dir)
         findings.extend(fnd)

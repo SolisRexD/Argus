@@ -261,7 +261,8 @@ def _micro_relief_dz(s_val: float, d_val: float, total: float,
 def sweep_road_ribbon(pts_3d: np.ndarray, lane_widths: np.ndarray,
                       max_banking_deg: float = 3.5,
                       surface_mods: list[SurfaceModifier] | None = None,
-                      slab_thickness: float = 0.50) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]], list[dict]]:
+                      slab_thickness: float = 0.50, *,
+                      taper_crown: bool = False) -> tuple[np.ndarray, np.ndarray, list[tuple[float, float]], list[dict]]:
     """Sweep a continuous 3D road asphalt ribbon (top + closed side skirts) from a 3D spline.
 
     Returns (verts [V,3], faces [F,3], footprint_2d_polygon, hazard_anchors).
@@ -286,6 +287,11 @@ def sweep_road_ribbon(pts_3d: np.ndarray, lane_widths: np.ndarray,
             d = lf * hw
             # Subtle 1.5% drainage crown + curvature banking + micro-relief
             crown = -0.015 * (abs(d) / max(hw, 1.0)) * hw * 0.25
+            if taper_crown:
+                # Meet the flat apron over the entire section without
+                # changing any XY vertices of the circular returns.
+                u = end_taper[i]
+                crown *= u*u*(3 - 2*u)
             bank_z = -d * tb  # outside of left turn (+kappa) rises
             micro = _micro_relief_dz(float(arc[i]), d, total, mods)
             top_grid[i, j, 0] = cx + nx * d

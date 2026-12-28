@@ -7,6 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..assets.vehicle import vehicle_visuals
+from ..utils import quat_to_matrix
 from ..ir.core import WorldSpec
 from ..ir.geometry import (chain_scale, effective_geometry,
                            lane_boundaries, mesh_world_vertices, node_footprint, node_z_range,
@@ -29,9 +31,10 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
     colors = {m.id: m.base_color for m in world.materials} if site else {}
     nodes, heightfield, obstacles = [], None, []
     xs, ys = [], []
+    vehicles = vehicle_visuals(world) if "m11" in world.extensions else {}
     for n in world.nodes:
         g = n.geometry
-        if g is None:
+        if g is None or "decal" in n.tags:
             continue
         t, q = world.world_pose(n)
         if g.kind == "heightfield":
@@ -67,6 +70,15 @@ def build_preview(world: WorldSpec, world_dir, out_dir=None) -> Path:
             xs += list(fp.exterior.coords.xy[0]); ys += list(fp.exterior.coords.xy[1])
             continue
         style = {"color": colors[n.material]} if n.material in colors else {}
+        if "photoreal_vehicle" in n.tags and g.asset_id in vehicles:
+            for i, (shade, verts, faces) in enumerate(vehicles[g.asset_id]):
+                xyz = (verts * chain_scale(world, n)) @ quat_to_matrix(q).T + t
+                color = style.get("color", (.34, .36, .38)) if shade == "paint" else shade
+                nodes.append(dict(id=f"{n.id}_{i}", cls="vehicle", tags=n.tags, color=color,
+                                  t=[0, 0, 0], q=[1, 0, 0, 0], s=[1, 1, 1],
+                                  geom=dict(shape="mesh", verts=xyz.round(4).ravel().tolist(),
+                                            faces=faces.ravel().tolist())))
+            continue
         if g.kind == "mesh":
             verts, faces = mesh_world_vertices(world, n, world_dir)
             geom = {

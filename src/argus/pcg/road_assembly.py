@@ -318,7 +318,7 @@ def _bridge_rails(scene, edge, points, widths, arc, spans):
             scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "height_m": .95}
 
 
-def _bridge_structure(scene, edge, points, widths, arc, spans):
+def _bridge_structure(scene, edge, points, widths, arc, spans, *, m11=False):
     """Emit an engineered bridge assembly for every wet span.
 
     The road ribbon remains the driving surface. These explicit structural
@@ -342,29 +342,34 @@ def _bridge_structure(scene, edge, points, widths, arc, spans):
         iz = int(np.clip(np.searchsorted(arc, station), 0, len(points) - 1))
         deck_z = float(points[iz, 2] - 0.10)
         deck_w = float(widths[iz] * 2 + edge.curb_width_m * 2 + edge.sidewalk_width_m * 2)
+        thickness = .42
+        if m11:
+            # add_box takes a TOP elevation. Bound the entire rectangular deck
+            # and the wing walls by the lowest skirt on the curved approach.
+            vertices = scene.road_meshes[-1][0]
+            along = (vertices[:, :2] - mid) @ tangent
+            road_bottom = vertices[np.abs(along) <= span.length_m / 2 + 5., 2].min()
+            deck_z = min(deck_z, float(road_bottom) + thickness - .05)
         scene.add_box(f"bridge_deck_{edge.edge_id}_{i}", mid[0], mid[1], deck_z,
-                      max(length, span.length_m), deck_w, 0.42, "bridge", yaw=yaw,
+                      max(length, span.length_m), deck_w, thickness, "bridge", yaw=yaw,
                       mat="concrete", tags=["bridge", "deck", "structural"])
         scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "span_index": i,
-                                               "structure": "deck", "thickness_m": 0.42}
+                                               "structure": "deck", "thickness_m": thickness}
         # Abutments are embedded into the dry banks at the two span ends.
         normal = np.array([-tangent[1], tangent[0]])
         for side, end in enumerate((p0, p1)):
-            # The final DTM is assembled after road meshes.  Use the local
-            # deck profile as the bank datum here, then the cut/fill pass
-            # reconciles the abutment footprint with the terrain.
-            bank_z = deck_z - 0.02
-            az = min(deck_z - 0.05, bank_z + 0.05)
-            scene.add_box(f"bridge_abutment_{edge.edge_id}_{i}_{side}", end[0], end[1], az,
-                          3.2, deck_w + 1.6, max(0.8, az - float(span.water_z) + 0.9),
+            # Keep bearing contact at the deck underside, with no air gap.
+            support_top = deck_z - (thickness if m11 else .05)
+            scene.add_box(f"bridge_abutment_{edge.edge_id}_{i}_{side}", end[0], end[1], support_top,
+                          3.2, deck_w + 1.6, max(.8, support_top - float(span.water_z) + .9),
                           "bridge", yaw=yaw, mat="concrete", tags=["bridge", "abutment", "structural"])
             scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "span_index": i,
                                                    "structure": "abutment", "bank_side": side}
             # Splayed wing walls retain the approach fill and close the sidewalk.
             for wing in (-1, 1):
                 wp = end + tangent * (-1 if side == 0 else 1) * 1.4 + normal * wing * (deck_w * 0.52)
-                scene.add_box(f"bridge_wing_{edge.edge_id}_{i}_{side}_{wing:+d}", wp[0], wp[1], az,
-                              2.8, 0.38, max(0.7, az - float(span.water_z) + 0.7),
+                scene.add_box(f"bridge_wing_{edge.edge_id}_{i}_{side}_{wing:+d}", wp[0], wp[1], support_top,
+                              2.8, .38, max(.7, support_top - float(span.water_z) + .7),
                               "bridge", yaw=yaw + wing * 0.24, mat="concrete",
                               tags=["bridge", "wing_wall", "structural"])
                 scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "span_index": i,
@@ -470,14 +475,15 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
         if refine_relief and e.surface_mods:
             ribbon, widths = _refine_surface(pts_3d, w_prof, arc, e.surface_mods)
         r_verts, r_faces, r_fp, e_haz = sweep_road_ribbon(
-            ribbon, widths, max_banking_deg=e.max_banking_deg, surface_mods=e.surface_mods
+            ribbon, widths, max_banking_deg=e.max_banking_deg, surface_mods=e.surface_mods,
+            taper_crown=bool(cfg.get("m11"))
         )
         add_mesh_node(f"road_{e.edge_id}", r_verts, r_faces, "road", "asphalt", fp_pts=r_fp, friction=0.9,
                       tags=[e.road_class] if refine_relief else None)
         if e.edge_id in spans:
             ir_nodes[-1].tags.append("bridge")
             if m10_enabled:
-                _bridge_structure(scene, e, pts_3d, w_prof, arc, spans[e.edge_id])
+                _bridge_structure(scene, e, pts_3d, w_prof, arc, spans[e.edge_id], m11=cfg.get("m11"))
             _bridge_rails(scene, e, pts_3d, w_prof, arc, spans[e.edge_id])
         for hi, hz in enumerate(e_haz):
             hazard_records.append({**hz, "edge_id": e.edge_id})

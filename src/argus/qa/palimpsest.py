@@ -13,7 +13,8 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon, shape
 
-from ..ir.geometry import heightfield_grid, mesh_world_vertices, node_footprint, node_z_range
+from ..ir.geometry import (chain_scale, effective_geometry, heightfield_grid, mesh_world_vertices,
+                           node_footprint, node_z_range)
 from ..ir.io import load_attachment
 from ..pcg.causal_types import BiomeGrid, LotParcel
 from ..pcg.spline_road import catmull_rom_chain
@@ -189,6 +190,10 @@ def _architecture(world, wd, site, sections, nodes, colors):
     bodies = {n.id for n in world.nodes if "building_body" in n.tags}
     courts = {n.semantic.attributes["lot_id"]: n for n in world.nodes
               if {"farmyard", "forecourt"}.intersection(n.tags)}
+    front_piers = {}
+    for n in world.nodes:
+        if "facade_pier" in n.tags:
+            front_piers.setdefault(n.semantic.attributes["building_id"], []).append(n)
     lots = [LotParcel.model_validate(v) for v in site["lots"]]
     if not lots or len(bodies) != len(lots) or bodies != {p.building_id for p in lots}:
         raise ValueError("principal volumes and parcels must be one-to-one")
@@ -216,6 +221,9 @@ def _architecture(world, wd, site, sections, nodes, colors):
         b = line.interpolate(station+.8)
         theta = math.atan2(b.y-a.y, b.x-a.x)
         angles.append(abs(math.degrees(math.remainder(_yaw(world, body)-theta, math.pi))))
+        # The recessed backing mass is behind the actual street elevation.
+        if body.id in front_piers:
+            wall = shapely.union_all([node_footprint(world, n) for n in front_piers[body.id]]).convex_hull
         street_width = 2 * line.interpolate(station).distance(wall)
         base, eaves = node_z_range(world, body)
         grade = node_z_range(world, courts[p.lot_id])[1]
@@ -297,7 +305,7 @@ def _parking(world, colors):
                 or not node_footprint(world, pad).covers(node_footprint(world, n))):
             raise ValueError(f"{n.id}: parking footprint or bay conflict")
         slots.add(slot)
-        sizes.add(tuple(n.geometry.size))
+        sizes.add(tuple(np.asarray(effective_geometry(world, n).size) * chain_scale(world, n)))
         paints.add(colors[n.material])
         angle = _yaw(world, n) - _yaw(world, pad) - math.pi/2
         yaw.append(abs(math.degrees(math.remainder(angle, math.tau))))

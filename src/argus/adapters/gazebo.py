@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..assets.vehicle import vehicle_visuals
 from ..ir.georef import GeoRef
 from ..ir.geometry import (chain_scale, effective_geometry, heightfield_grid,
                            mesh_world_vertices, terrain_lod, write_obj_mesh)
@@ -157,9 +158,10 @@ class GazeboAdapter(EngineAdapter):
         # Thousands of separate forest / roof OBJ opens dominate DrvFS startup.
         compact = profile == "rover_sim" and "palimpsest" in world.extensions
         groups, batched = {}, set()
+        vehicles = vehicle_visuals(world) if "m11" in world.extensions else {}
         for n in world.nodes:
             g = effective_geometry(world, n)
-            if g is None:
+            if g is None or "decal" in n.tags:
                 continue
             t, q = world.world_pose(n)
             s = chain_scale(world, n)
@@ -196,13 +198,27 @@ class GazeboAdapter(EngineAdapter):
                                        n.physics.friction if n.physics else 0.85, rgba))
             elif g.kind == "primitive" and g.shape == "box":
                 sx, sy, sz = g.size[0] * s[0], g.size[1] * s[1], g.size[2] * s[2]
-                if compact and cls in VISUAL_ONLY_CLASSES:
+                if "photoreal_vehicle" in n.tags and n.geometry.asset_id in vehicles:
+                    # Keep a single analytic collision box for DART. The visual
+                    # parts use the publisher's actual far-LOD triangles.
+                    for idx, (color, verts, faces) in enumerate(vehicles[n.geometry.asset_id]):
+                        name = f"{n.geometry.asset_id}_{idx}.obj"
+                        if name not in mesh_objs:
+                            mesh_objs[name] = write_obj_mesh(verts, faces)
+                        part = (f"<geometry><mesh><uri>model://{{MODEL}}/meshes/{name}</uri>"
+                                f"<scale>{s[0]} {s[1]} {s[2]}</scale></mesh></geometry>")
+                        label = n.id if idx == 0 else f"{n.id}_part_{idx}"
+                        box = f"<geometry><box><size>{sx} {sy} {sz}</size></box></geometry>"
+                        tint = rgba if color == "paint" else (*color, 1.)
+                        links_template.append((label, pose, part, box if idx == 0 else None, .8, tint))
+                elif compact and visual_only:
                     xyz = (_CORNERS * [sx, sy, sz]) @ quat_to_matrix(qm).T + tm
                     groups.setdefault((cls, rgba, 0., True), []).append((n.id, xyz, _FACES))
                     batched.add(n.id)
                 geom = f"<geometry><box><size>{sx:.4f} {sy:.4f} {sz:.4f}</size></box></geometry>"
-                links_template.append((n.id, pose, geom, None if visual_only else geom,
-                                       n.physics.friction if n.physics else 0.8, rgba))
+                if "photoreal_vehicle" not in n.tags or n.geometry.asset_id not in vehicles:
+                    links_template.append((n.id, pose, geom, None if visual_only else geom,
+                                           n.physics.friction if n.physics else 0.8, rgba))
             elif g.kind == "primitive" and g.shape == "cylinder":
                 rad = g.radius * max(s[0], s[1])
                 hgt = g.height * s[2]
@@ -239,7 +255,7 @@ class GazeboAdapter(EngineAdapter):
                 # because the dynamic 1:1 product1_rover model is spawned separately.
                 parts = []
                 for lid, pose, vg, cg, mu, rgba in links_template + _batch_meshes(groups, target_dir):
-                    if lid == "ego" or lid in batched:
+                    if lid == "ego" or lid.startswith("ego_part_") or lid in batched:
                         continue
                     r, g_, b_, a_ = rgba
                     mat_xml = (f"<material><ambient>{r:.3f} {g_:.3f} {b_:.3f} {a_:.2f}</ambient>"

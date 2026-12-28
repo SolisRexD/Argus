@@ -138,3 +138,10 @@ E:\Argus
 - src/argus/adapters/ue5/build_ue_scene.py 提供叶片 alpha cutout、Nanite 面积保持、四层 splat 和水体材质。finalize.py 保持四路真值原样解码。
 - tests/test_m10_grounding_independent.py、tests/test_m10_road_continuity_m101.py、tests/test_ue5_m101_material_contract.py 锁定负例与材质契约。
 - .agent-workbench/verification/m10_1_closeout.json 和 m10_1_*.png 是最终实机证据。
+
+## M11 入口
+
+- docs/rfc/RFC-0011-cga-facade-vehicles-and-decals.md 与 configs/generators/*_800m_m11.yaml 定义流程。palimpsest_world 的默认 proxy 入口不变。
+- pcg/parcel_architecture.py 生成街侧立面和插槽。pcg/palimpsest_assets.py 绑定室外挂件、贴花、写实车辆并约束树冠。pcg/road_assembly.py 和 spline_road.py 控制桥头净空和路拱。
+- assets/vehicle.py 解析 GLB 层级和 LOD，adapters/ue5/vehicle.py 生成 UE 车辆，crosswalk.py 贴合路面。adapters/ue5/__init__.py 在编译时组织立面实例，build_ue_scene.py 负责投影材质、非 Nanite 工程网格和四路标注。adapters/gazebo.py 与 preview/ 使用共享低细节车辆几何。
+- qa/foundation.py 独立检查路口、植被净距、门窗与实车。qa/episode.py 按帧核查车辆可见性。tests/test_m11_*.py 与 tests/test_ue5_m11_nanite_contract.py 覆盖负例和编辑器契约。复核数据见 verification/m11_facade_vehicles_decals.json 和 m11_*.png。

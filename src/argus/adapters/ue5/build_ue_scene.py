@@ -136,6 +136,25 @@ def _preserve_canopy(mesh, aid):
     unreal.log(f"Argus canopy {mesh.get_name()} triangles={mesh.get_num_triangles(0)}")
 
 
+def _disable_procedural_nanite(mesh):
+    """Keep authored procedural OBJ topology intact on the SM5 capture path.
+
+    Interchange enables Nanite for large OBJ imports by default.  Its relative
+    error fallback can collapse curved junctions, sidewalks, terrain and water
+    into a visibly different mesh when the capture target is SM5.  Every mesh
+    returned by :func:`import_obj_mesh` is therefore explicitly non-Nanite.
+    A failure is fatal so a build can never silently render a fallback grid.
+    """
+    settings = mesh.get_editor_property("nanite_settings")
+    if settings.enabled:
+        settings.enabled = False
+        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, settings)
+        EAL.save_loaded_asset(mesh)
+    if mesh.get_editor_property("nanite_settings").enabled:
+        raise RuntimeError(f"Nanite remained enabled on {mesh.get_path_name()}")
+    unreal.log(f"ARGUS_FULL_MESH {mesh.get_name()} triangles={mesh.get_num_triangles(0)} nanite=0")
+
+
 _FOLIAGE_SLOTS = {}
 
 
@@ -217,6 +236,19 @@ def _enable_foliage_two_sided(meshes: list) -> None:
 def import_gltf_meshes(aid: str, cache: dict):
     if aid in cache:
         return cache[aid]
+    vehicle = M.get("vehicle_files", {}).get(aid)
+    if vehicle:
+        source = ROOT / vehicle
+        dest = f"/Game/Argus/Assets/{source.stem}"
+        meshes = _all_assets_of(dest, unreal.StaticMesh)
+        if not meshes:
+            _import_file(source, dest)
+            meshes = _all_assets_of(dest, unreal.StaticMesh)
+        if len(meshes) != 1:
+            raise RuntimeError(f"Incomplete vehicle assembly {aid}")
+        _disable_procedural_nanite(meshes[0])
+        cache[aid] = meshes
+        return meshes
     dest = f"/Game/Argus/Assets/{aid}"
     existing = _all_assets_of(dest, unreal.StaticMesh)
     if existing:
@@ -255,22 +287,22 @@ def import_gltf_mesh(aid: str, cache: dict):
 def import_obj_mesh(actor_id: str, mesh_file: str, mesh_cache=None):
     # M7 may point many actors at one normalized OBJ. Cache by file path so UE
     # imports the shared StaticMesh exactly once while each actor keeps its ID.
+    # This single import path covers procedural roads, junctions, sidewalks,
+    # curbs, water, terrain and CGA building meshes.
     cache_key = str(mesh_file)
     if mesh_cache is not None and cache_key in mesh_cache:
         return mesh_cache[cache_key]
     source = ROOT / mesh_file
     if not source.is_file():
-        unreal.log_warning(f"Argus: procedural OBJ {source} missing")
-        return None
-    dest = f"/Game/Argus/Procedural/{Path(mesh_file).stem}"
-    if not os.environ.get("ARGUS_REIMPORT_PROCEDURAL"):
-        existing = _first_asset_of(dest, unreal.StaticMesh)
-        if existing is not None:
-            if mesh_cache is not None:
-                mesh_cache[cache_key] = existing
-            return existing
-    _import_file(source, dest, replace=True)
-    mesh = _first_asset_of(dest, unreal.StaticMesh)
+        raise FileNotFoundError(f"Missing OBJ for {actor_id}: {source}")
+    dest = f"/Game/Argus/Procedural/{source.stem}"
+    mesh = None if os.environ.get("ARGUS_REIMPORT_PROCEDURAL") else _first_asset_of(dest, unreal.StaticMesh)
+    if mesh is None:
+        _import_file(source, dest, replace=True)
+        mesh = _first_asset_of(dest, unreal.StaticMesh)
+    if mesh is None:
+        raise RuntimeError(f"Interchange failed to import {source}")
+    _disable_procedural_nanite(mesh)
     if mesh_cache is not None:
         mesh_cache[cache_key] = mesh
     return mesh
@@ -379,7 +411,21 @@ def build_pbr_materials():
                 c = mat_rec.get("base_color", [1.0, 1.0, 1.0])
                 tint.set_editor_property("constant", unreal.LinearColor(float(c[0]), float(c[1]), float(c[2]), 1.0))
                 mix = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 80, -180)
-                _connect_expr(base_node, "RGB", mix, "A")
+                color = base_node
+                output = "RGB"
+                if mid in ("asphalt", "bay_asphalt", "marking") and "vehicle_files" in M:
+                    # The scan contains dark albedo. Lift the paint's base
+                    # reflectance while keeping the shared aggregate visible.
+                    color = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, -100, -80)
+                    color.set_editor_property("code", "return 0.62 + 0.38*tex;" if mid == "marking"
+                                              else "return saturate(tex * 1.65);")
+                    _set_custom_output_type(color)
+                    inp = unreal.CustomInput()
+                    inp.set_editor_property("input_name", "tex")
+                    color.set_editor_property("inputs", [inp])
+                    _connect_expr(base_node, "RGB", color, "tex")
+                    output = ""
+                _connect_expr(color, output, mix, "A")
                 _connect_expr(tint, "", mix, "B")
                 _connect_prop(mix, "", unreal.MaterialProperty.MP_BASE_COLOR)
                 base_node = mix
@@ -417,6 +463,10 @@ def build_pbr_materials():
                 _connect_expr(_coords(-600, 260), "", node, "UVs")
                 _connect_prop(node, "RGB", unreal.MaterialProperty.MP_NORMAL)
 
+        if mat_rec.get("metallic", 0):
+            metal = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -280, 420)
+            metal.set_editor_property("r", float(mat_rec["metallic"]))
+            _connect_prop(metal, "", unreal.MaterialProperty.MP_METALLIC)
         MEL.recompile_material(asset)
         EAL.save_loaded_asset(asset)
         built[mid] = asset
@@ -714,49 +764,88 @@ def apply_truth(actor, mesh_actor, material=None, components=None):
     ]
 
 
-def spawn_decal(rec, materials):
-    """Spawn an IR decal node as a UE DecalActor without requiring a mesh.
+def _decal_material(aid, channels):
+    mat = _new_surface(f"MD_{aid}")
+    # Each setter can trigger a compile. Never enter the decal domain opaque.
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
+    # UE 5.8 protects the legacy DBM_TRANSLUCENT field. The deferred domain,
+    # translucent blend and connected attributes determine its DBuffer pass.
+    if (mat.get_editor_property("material_domain") != unreal.MaterialDomain.MD_DEFERRED_DECAL
+            or mat.get_editor_property("blend_mode") != unreal.BlendMode.BLEND_TRANSLUCENT):
+        raise RuntimeError(f"Invalid deferred decal blend for {aid}")
+    for i, (key, out, prop) in enumerate((
+        ("basecolor", "RGB", unreal.MaterialProperty.MP_BASE_COLOR),
+        ("opacity", "R", unreal.MaterialProperty.MP_OPACITY),
+        ("normal_dx", "RGB", unreal.MaterialProperty.MP_NORMAL),
+        ("roughness", "R", unreal.MaterialProperty.MP_ROUGHNESS),
+    )):
+        rel = Path(channels[key])
+        source = ROOT / "assets" / aid / "channels" / rel.name
+        if not source.exists() and os.environ.get("ARTLIBRARY_ROOT"):
+            source = Path(os.environ["ARTLIBRARY_ROOT"]) / rel
+        tex = import_texture(source, f"/Game/Argus/Decals/{aid}", is_normal=key == "normal_dx")
+        if tex is None:
+            raise FileNotFoundError(source)
+        sample = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -360, i*230)
+        if key != "normal_dx":
+            tex.set_editor_property("srgb", key == "basecolor")
+            EAL.save_loaded_asset(tex)
+        sample.texture = tex
+        sample.sampler_type = (unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL if key == "normal_dx"
+                               else unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if key == "basecolor"
+                               else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        _connect_prop(sample, out, prop)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    unreal.log(f"ARGUS_PROJECTOR {aid} domain={mat.get_editor_property('material_domain')} "
+               f"blend={mat.get_editor_property('blend_mode')}")
+    return mat
 
-    The IR keeps decal geometry engine independent.  Catalog-backed decal
-    materials are regular Material assets with decal domain configured by the
-    scene builder.  Older manifests simply omit the node and take the normal
-    StaticMeshActor path.
-    """
-    decal_cls = getattr(unreal, "DecalActor", None)
-    decal_component_cls = getattr(unreal, "DecalComponent", None)
-    if decal_cls is None or decal_component_cls is None:
-        unreal.log_warning(f"Argus: UE5 DecalActor unavailable for {rec.get('id')}")
+
+def spawn_decal(rec, materials):
+    aid = rec["geometry"]["asset_id"]
+    channels = rec.get("decal_channels")
+    if not channels:
+        # Pre-M11 descriptors did not specify a projection frame or opacity.
         return None
-    loc = vec(rec.get("position_ue_cm", [0.0, 0.0, 0.0]))
-    orientation = rot(rec.get("rotation_ue_wxyz", [1.0, 0.0, 0.0, 0.0]))
-    actor = EAA.spawn_actor_from_class(decal_cls, loc, orientation)
-    actor.set_actor_label(f"Argus_{rec['id']}")
-    comp = actor.get_component_by_class(decal_component_cls)
-    geom = rec.get("geometry") or {}
-    size = geom.get("size") or geom.get("dimensions") or rec.get("scale_ir") or [1.0, 1.0, 0.05]
-    try:
-        comp.set_editor_property("decal_size", unreal.Vector(float(size[0]) * 100.0,
-                                                               float(size[1]) * 100.0,
-                                                               float(size[2]) * 100.0))
-    except Exception:
-        actor.set_actor_scale3d(unreal.Vector(float(size[0]), float(size[1]), float(size[2])))
-    mat = materials.get(rec.get("material"))
-    if mat is not None:
-        try:
-            comp.set_editor_property("decal_material", mat)
-        except Exception:
-            pass
-    try:
-        comp.set_editor_property("sort_order", int(geom.get("sort_order", 0)))
-    except Exception:
-        pass
-    iid = int(rec.get("instance_id", 0))
-    actor.tags = list(actor.tags) + [
-        f"argus_instance_id:{iid}",
-        f"argus_semantic_class:{rec.get('semantic_class', 'prop')}",
-        "argus_decal:true",
-    ]
+    if aid not in materials:
+        materials[aid] = _decal_material(aid, channels)
+    # Decal local X projects into the surface, Y spans the tangent, Z the height.
+    inward = vec([-v for v in rec["decal_normal_ue"]])
+    tangent = unreal.MathLibrary.get_forward_vector(rot(rec["rotation_ue_wxyz"]))
+    orientation = unreal.MathLibrary.make_rot_from_xy(inward, tangent)
+    actor = EAA.spawn_actor_from_class(unreal.DecalActor, vec(rec["position_ue_cm"]), orientation)
+    actor.set_actor_label("Argus_" + rec["id"])
+    comp = actor.get_component_by_class(unreal.DecalComponent)
+    width, height = rec["decal_size_m"]
+    comp.set_editor_property("decal_size", unreal.Vector(4., 50.*width, 50.*height))
+    comp.set_editor_property("fade_screen_size", 0.0001)
+    comp.set_editor_property("decal_material", materials[aid])
+    actor.tags = ["argus_decal:true"]
     return actor
+
+
+def _facade_components(actor, rec, materials):
+    subsystem = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    root = subsystem.k2_gather_subobject_data_for_instance(actor)[0]
+    lib = unreal.SubobjectDataBlueprintFunctionLibrary
+    cube = EAL.load_asset("/Engine/BasicShapes/Cube")
+    for mid, parts in rec["facade_instances"].items():
+        handle, reason = subsystem.add_new_subobject(unreal.AddNewSubobjectParams(
+            parent_handle=root, new_class=unreal.InstancedStaticMeshComponent))
+        comp = lib.get_object(lib.get_data(handle))
+        if not comp:
+            raise RuntimeError(f"Facade component failed: {reason}")
+        comp.set_static_mesh(cube)
+        comp.set_material(0, materials[mid])
+        comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        transforms = [unreal.Transform(location=vec(p["position"]), rotation=rot(p["rotation"]),
+                                       scale=vec(p["scale"])) for p in parts]
+        comp.add_instances(transforms, False, True, False)
+        if comp.get_instance_count() != len(parts):
+            raise RuntimeError(f"Incomplete facade {rec['id']} / {mid}")
+        apply_truth(rec, actor, components=[comp])
 
 
 def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
@@ -781,6 +870,8 @@ def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
                 meshes.sort(key=lambda mesh: mesh.get_name())
                 for mesh in meshes:
                     _preserve_canopy(mesh, aid)
+            meshes = [meshes[int(rec["instance_id"]) % len(meshes)]]
+        if aid == "polyhaven_exterior_aircon_unit" and meshes:
             meshes = [meshes[int(rec["instance_id"]) % len(meshes)]]
         if not meshes and rec.get("asset_dimensions_m"):
             raise RuntimeError(f"Argus: missing catalog mesh {g}")
@@ -847,6 +938,21 @@ def spawn_actor(rec, materials, mesh_cache, dedup_cache=None, hidden=False):
             z = origin.z - extent.z
             bottom = min(bottom, z) if bottom is not None else z
         apply_truth(rec, actor, material=mat)
+        if rec.get("facade_instances"):
+            _facade_components(actor, rec, materials)
+        if "photoreal_vehicle" in rec["tags"]:
+            # Thin Wall transmission is unreliable on the SM5 capture path.
+            glass = 0
+            for slot, info in enumerate(mesh.get_editor_property("static_materials")):
+                slot_name = str(info.material_slot_name).lower()
+                if "paint" in slot_name and str(rec["material"]).startswith("paint_"):
+                    actor.static_mesh_component.set_material(slot, materials[rec["material"]])
+                if "glass" in slot_name:
+                    actor.static_mesh_component.set_material(slot, materials["window_glass"])
+                    glass += 1
+            if not glass:
+                raise RuntimeError(f"Vehicle glass missing for {rec['id']}")
+            unreal.log(f"ARGUS_VEHICLE {rec['id']} {aid} glass={glass}")
         if rec.get("asset_dimensions_m") and "vegetation" in rec["tags"]:
             for slot, leaf in _foliage_slots(mesh).items():
                 actor.static_mesh_component.set_material(slot, leaf)
@@ -930,6 +1036,11 @@ def spawn_environment():
     azimuth = float(sky.get("sun_azimuth_deg", 140.0))
     _spawn_fill("Argus_SkyFill_Cool", azimuth + 180.0, 50.0, (184, 214, 255), 1.6)
     _spawn_fill("Argus_GroundBounce_Warm", azimuth + 90.0, 25.0, (220, 208, 185), 0.75)
+    if "vehicle_files" in M:
+        # The three downward lobes leave the opposite vertical walls, eaves
+        # and wheel arches unlit on SM5. Approximate diffuse pavement bounce
+        # from below the horizon with one fixed world-space light.
+        _spawn_fill("Argus_PavementBounce", azimuth - 90.0, -28.0, (235, 222, 198), .86)
 
     lights = env.get("lights") or []
     if not lights:
@@ -1117,7 +1228,7 @@ def main():
         for iid in batch.get("instance_ids", batch.get("source_node_ids", [])):
             batch_by_instance[str(iid)] = mesh_file
     spawned = 0
-    for rec in M["actors"]:
+    for rec in sorted(M["actors"], key=lambda r: not r.get("decal_channels")):
         rec = dict(rec)
         batch_mesh = batch_by_instance.get(str(rec.get("id")))
         if batch_mesh:
@@ -1133,6 +1244,8 @@ def main():
         if spawn_actor(rec, materials, mesh_cache, dedup_cache,
                        hidden=bool(rec.get("infra_batch_member"))) is not None:
             spawned += 1
+    if "vehicle_files" in M and spawned != len(M["actors"]):
+        raise RuntimeError(f"Incomplete M11 build {spawned}/{len(M['actors'])}")
     sky_actor = spawn_environment()
     build_semantic_pp_material()
     build_instance_material()

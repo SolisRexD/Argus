@@ -1,0 +1,3308 @@
+{
+  "milestone": "M11",
+  "baseline": "f819536",
+  "seed": 42,
+  "editor": "UE 5.8.3, PCD3D_SM5, RTX 5070, serial off-screen",
+  "catalog": {
+    "path": "catalog/catalog.json",
+    "sha256": "708a6c245cb06a0ae9ebabdadff3de6e1e7d698c0cc225e4d007bcef90c776b2",
+    "records": 611,
+    "license_tier": {
+      "cc0": 526,
+      "gpl_isolated": 85
+    },
+    "style": {
+      "photoreal": 494,
+      "unclassified": 86,
+      "stylized_lowpoly": 31
+    },
+    "decal_count": 71,
+    "four_channel_decals": 46
+  },
+  "pytest": {
+    "full": "262 passed in 765.25s (0:12:45)",
+    "log": {
+      "path": "build/m11_tests.log",
+      "sha256": "d938154ecdcbcde73a6e59810587018524cd7977ca94f176b265b63f29ae009f"
+    },
+    "targeted_after_paint_fix": "39 passed in 36.09s",
+    "targeted_log": {
+      "path": "build/m11_incremental.log",
+      "sha256": "b79f1298e4c16c17603a80a6a192722009d0f46fc9a58340ba2ca9917424cbc4"
+    },
+    "lighting_tests": "10 passed in 0.21s",
+    "lighting_tests_log": {
+      "path": "build/m11_lighting_tests.log",
+      "sha256": "c84e8e2761e76fc1132db844a5a1b05bddae3a4a9663f8976faa3210205e4922"
+    },
+    "collected": 263,
+    "coverage_note": "262 tests passed in full invocation. One new banked paint regression case passed in the 39-test incremental run. 10 editor tests passed after the final fixed light change."
+  },
+  "wsl": {
+    "system": "Ubuntu-24.04 WSL2",
+    "runner": {
+      "path": "build/m11wsl.sh",
+      "sha256": "c30cec5a7a0a42b2ac273d88e43a43faf2d22ba9066322e75f6de81727929fb0"
+    },
+    "log": {
+      "path": "build/m11_wsl.log",
+      "sha256": "0263d8cd7fc2b274baba251ef5e52781cc9653611293316182051db89770c4ed"
+    },
+    "evidence": [
+      "palimpsest_campus_800m_m11 {'counts': {'lanelet': 426, 'area': 130, 'linestring': 982, 'point': 26548}, 'lanelets': 426, 'areas': 130, 'stop_lines': 0}",
+      "river_valley_town_800m_m11 {'counts': {'lanelet': 590, 'area': 184, 'linestring': 1364, 'point': 30240}, 'lanelets': 590, 'areas': 184, 'stop_lines': 0}",
+      "Gazebo 8.15.0 / ros-jazzy-lanelet2\t1.2.3-1noble.20261105.161621",
+      "=== 1. WSL2 Lanelet2 RoutingGraph Verification ===",
+      "LANELET2_OK palimpsest_campus_800m_m11     lanes=426 following_edges=592 areas=130 patrol_routed=4/4",
+      "LANELET2_OK river_valley_town_800m_m11     lanes=590 following_edges=812 areas=184 patrol_routed=4/4",
+      "=== 2. WSL2 Gazebo Harmonic 8.15 DART Physics Smoke (1:1 product1_rover) ===",
+      "GZ_PASS palimpsest_campus_800m_m11 (0 errors, 200 DART steps with 1:1 product1_rover in 8s)",
+      "GZ_PASS river_valley_town_800m_m11 (0 errors, 200 DART steps with 1:1 product1_rover in 9s)",
+      "9185a49c8e68fa685df2934085be44e456a4b0c2ef0d8f90691d5daa8a7f7f53  /tmp/gz_palimpsest_campus_800m_m11.log",
+      "501f1fbca8271434118512d3b87cda7f8fcbb576f4ba02a44ec2b6ee3be8d3ae  /tmp/gz_river_valley_town_800m_m11.log",
+      "55c2e3ee2014e9fd45cbbbe9e1d88e9cedf2fa92b9d0b266c89619d2cd0a4ff9  product1_rover/model.sdf"
+    ]
+  },
+  "campus": {
+    "world": "palimpsest_campus_800m_m11",
+    "hash": "116322683cdd42f2bf37d67af27fe21ab96cf8d31cf1c0c8cd8229949d119fea",
+    "manifest": {
+      "path": "build/palimpsest_campus_800m_m11/ue5/ue_manifest.json",
+      "sha256": "c086df6d8941a5573ca102fbb96bef7fa373fa74972ec1d430b42dc040d0f186"
+    },
+    "config": {
+      "path": "configs/generators/palimpsest_campus_800m_m11.yaml",
+      "sha256": "854d9d6e7c16e84d48906b4d7dd9e88c4f995460c2b0901511eaaae164d51022"
+    },
+    "nodes": 27111,
+    "asset_styles": {
+      "photoreal": 57
+    },
+    "asset_licenses": {
+      "cc0": 57
+    },
+    "assets_by_category": {
+      "model_3d": 16,
+      "texture_pbr": 18,
+      "decal": 14,
+      "vegetation_3d": 8,
+      "hdri": 1
+    },
+    "build": {
+      "path": "build/m11_campusbuild2.log",
+      "sha256": "8da14647610927067335cf3749a8c27c3bf814d0339b4b5ed50eb297ebb0a041",
+      "duration": "Elapsed 256.6113318 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE spawned=4758/4758 map=/Game/Argus/Maps/palimpsest_campus_800m_m11"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 14
+    },
+    "crosswalk_delta": {
+      "path": "build/m11_campusdelta.log",
+      "sha256": "a18b4bcee0acef8fedb3b6735fc6635ccea50305c9238cd0c8c2a39e19478287",
+      "duration": "Elapsed 28.9379161 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE crosswalk_delta=832 map=/Game/Argus/Maps/palimpsest_campus_800m_m11"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "builder": {
+      "path": "build/palimpsest_campus_800m_m11/ue5/original_build.py",
+      "sha256": "cbd56249175a5774e9df02eea93b65fee6c8fbe04f439b54cad53b0f8b15c41d"
+    },
+    "final_builder": {
+      "path": "build/palimpsest_campus_800m_m11/ue5/build_ue_scene.py",
+      "sha256": "64cf814e61aaa6b998d2bf7a9c1a784115a96b57017236ef8b83f3ebc0c30b3d"
+    },
+    "actors": 4758,
+    "facade_buildings": 152,
+    "facade_instances": 22330,
+    "attachments": {
+      "polyhaven_exterior_aircon_unit": 76,
+      "polyhaven_security_camera_01": 76
+    },
+    "vehicles": {
+      "mcfletch_coupe72": 2,
+      "mcfletch_evsedan24": 2,
+      "mcfletch_fullvan75": 2,
+      "mcfletch_hatch79": 2,
+      "mcfletch_suv90": 2,
+      "mcfletch_wagon79": 2,
+      "mcfletch_cargovan75": 2,
+      "mcfletch_compact84": 1
+    },
+    "glass_slots": {
+      "parking_0_car_0": 1,
+      "parking_0_car_3": 1,
+      "parking_0_car_2": 1,
+      "parking_1_car_1": 1,
+      "parking_1_car_2": 1,
+      "parking_1_car_3": 1,
+      "parking_1_car_4": 1,
+      "parking_2_car_1": 1,
+      "parking_2_car_0": 1,
+      "parking_2_car_2": 1,
+      "parking_2_car_3": 1,
+      "parking_3_car_1": 1,
+      "parking_3_car_2": 1,
+      "parking_3_car_0": 1,
+      "ego": 1
+    },
+    "vehicle_contact_cm": {
+      "parking_0_car_0": 0.0,
+      "parking_0_car_3": 0.0,
+      "parking_0_car_2": 0.0,
+      "parking_1_car_1": 0.0,
+      "parking_1_car_2": 0.0,
+      "parking_1_car_3": 0.0,
+      "parking_1_car_4": 0.0,
+      "parking_2_car_1": 0.0,
+      "parking_2_car_0": 0.0,
+      "parking_2_car_2": 0.0,
+      "parking_2_car_3": 0.0,
+      "parking_3_car_1": 0.0,
+      "parking_3_car_2": 0.0,
+      "parking_3_car_0": 0.0,
+      "ego": 0.0
+    },
+    "decals": {
+      "ManholeCover": 59,
+      "AsphaltDamage": 42,
+      "Leaking": 61
+    },
+    "projected_materials": [
+      "ambientcg_ManholeCover010",
+      "ambientcg_ManholeCover001",
+      "ambientcg_ManholeCover002",
+      "ambientcg_ManholeCover003",
+      "ambientcg_ManholeCover004",
+      "ambientcg_ManholeCover005",
+      "ambientcg_ManholeCover006",
+      "ambientcg_ManholeCover007",
+      "ambientcg_ManholeCover008",
+      "ambientcg_ManholeCover009",
+      "ambientcg_ManholeCover011",
+      "ambientcg_AsphaltDamage001",
+      "ambientcg_Leaking008",
+      "ambientcg_Leaking009"
+    ],
+    "all_decal_types_loaded": true,
+    "obj_triangle_counts": {
+      "infra_116322683cdd_curb_border_concrete": 79978,
+      "infra_116322683cdd_prop_water": 2896,
+      "infra_116322683cdd_road_asphalt": 104065,
+      "infra_116322683cdd_sidewalk_concrete": 78214,
+      "mesh_116322683cdd_1118406b96008002": 8,
+      "mesh_116322683cdd_2b0d2cee5a707d47": 36,
+      "mesh_116322683cdd_42951235d9b61f31": 8,
+      "mesh_116322683cdd_48b084d47e576c2c": 8,
+      "mesh_116322683cdd_5e41c8ebc9626c87": 8,
+      "mesh_116322683cdd_7826b69156f6ae07": 8,
+      "mesh_116322683cdd_946334c4ab751b61": 78,
+      "mesh_116322683cdd_a1878e5b5ca24c72": 8,
+      "mesh_116322683cdd_a9a6366d83c5039b": 8,
+      "mesh_116322683cdd_caaf8fee4fb5bfd3": 8,
+      "mesh_116322683cdd_e20b0064161f5fc5": 524288,
+      "mesh_116322683cdd_eb6786abbc051516": 36
+    },
+    "zero_area_faces": {
+      "infra_116322683cdd_curb_border_concrete": 1692
+    },
+    "retained_all_nonzero_faces": true,
+    "ue_non_nanite_triangle_counts": {
+      "infra_116322683cdd_road_asphalt": 104065,
+      "infra_116322683cdd_curb_border_concrete": 78286,
+      "infra_116322683cdd_sidewalk_concrete": 78214,
+      "mesh_116322683cdd_946334c4ab751b61": 78,
+      "mesh_116322683cdd_e20b0064161f5fc5": 524288,
+      "infra_116322683cdd_prop_water": 2896,
+      "mesh_116322683cdd_42951235d9b61f31": 8,
+      "mesh_116322683cdd_1118406b96008002": 8,
+      "mesh_116322683cdd_7826b69156f6ae07": 8,
+      "mesh_116322683cdd_a9a6366d83c5039b": 8,
+      "mesh_116322683cdd_caaf8fee4fb5bfd3": 8,
+      "mesh_116322683cdd_a1878e5b5ca24c72": 8,
+      "mesh_116322683cdd_48b084d47e576c2c": 8,
+      "mesh_116322683cdd_5e41c8ebc9626c87": 8,
+      "coupe72_6d9cb67ab972": 310482,
+      "evsedan24_3ac630823f0a": 300398,
+      "fullvan75_9de2f1df9cb1": 341958,
+      "hatch79_543c465f885b": 322480,
+      "suv90_bac87c0dbecf": 362406,
+      "wagon79_d347ce1234f4": 421818,
+      "cargovan75_dcf91f014414": 352142,
+      "compact84_8f229401bfab": 334640,
+      "mesh_116322683cdd_2b0d2cee5a707d47": 36,
+      "mesh_116322683cdd_eb6786abbc051516": 36
+    },
+    "all_obj_nanite_off": true,
+    "lanelet_cpp": {
+      "lanelet": 426,
+      "area": 130,
+      "linestring": 982,
+      "point": 26548
+    },
+    "lanelet_log": {
+      "path": "build/palimpsest_campus_800m_m11.lanelet.json",
+      "sha256": "a3fa6a640267599590012612b130fa920fc75238cab22d0442fb5ed3eb6389ef"
+    },
+    "terrain_grids": {
+      "ir": {
+        "samples": 130660,
+        "penetrations": 0,
+        "min_clearance_m": 0.10857664020555946,
+        "shape": [
+          513,
+          513
+        ],
+        "channel_samples": 2886,
+        "dry_samples": 0,
+        "min_channel_depth_m": 1.3056614367016852
+      },
+      "preview": {
+        "samples": 130660,
+        "penetrations": 0,
+        "min_clearance_m": 0.29953532326253374,
+        "shape": [
+          257,
+          257
+        ],
+        "channel_samples": 2886,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.8831246601496705
+      },
+      "gazebo": {
+        "samples": 130660,
+        "penetrations": 0,
+        "min_clearance_m": 0.29995929092133977,
+        "shape": [
+          129,
+          129
+        ],
+        "channel_samples": 2886,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.09932842437441458
+      }
+    },
+    "passed": true,
+    "report": {
+      "path": "build/m11_campusqa.json",
+      "sha256": "3bcc9e35e3ef385cd38c0a0d0df0b5cf2a74b290f09c1e271609385ccdabb1ba"
+    },
+    "episode_qa": {
+      "path": "datasets/palimpsest_campus_800m_m11_episode/episode_qa.json",
+      "sha256": "59fad379ce92b327d247e217d4c7cc6838c4b3e7cf61e688290b2aa60a55b76d"
+    },
+    "plan": {
+      "path": "build/palimpsest_campus_800m_m11/ue5/capture_plan.json",
+      "sha256": "f23267a24e35cc3e4c3eab2707aa1843f412c9815c40921eee1bab9edd7e3030"
+    },
+    "intrinsics": {
+      "model": "pinhole",
+      "width": 1920,
+      "height": 1080,
+      "fx": 960.0,
+      "fy": 960.0,
+      "cx": 960.0,
+      "cy": 540.0
+    },
+    "capture": {
+      "path": "build/m11_campuslitcap.log",
+      "sha256": "fce0750096f6cc9cfccc74cb9c706911eb3b0337c1bcd0175d648750cc32cf9c",
+      "duration": "Elapsed 35.8688195 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=6 dir=E:\\Argus\\build\\palimpsest_campus_800m_m11\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "episode": "datasets\\palimpsest_campus_800m_m11_episode",
+    "per_frame": [
+      {
+        "frame": 0,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.0009658338848444739,
+        "rgb_mean": 142.75059445730452,
+        "rgb_sha256": "a4229fbbac61498403ab9245bf5debe668c77dc6117b6e660f1c2eab8fa4b5f2",
+        "distinct_instances": 191,
+        "vehicle_instance_pixels": {},
+        "vehicle_semantic_pixels": 0,
+        "pose": {
+          "t": [
+            -17426.02,
+            -4531.6,
+            840.0
+          ],
+          "r_quat": [
+            1.0,
+            -0.0,
+            0.0,
+            -0.0
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "street_bridge",
+            "visibility": {
+              "building": 0.3
+            }
+          },
+          "t_ir": [
+            -174.2602,
+            45.316,
+            8.4
+          ],
+          "r_quat_ir": [
+            1,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "frame": 1,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.0007381201622947437,
+        "rgb_mean": 157.43830905992797,
+        "rgb_sha256": "d72eb79ff155b4133e80421d408447dfc71c70647ad63747fbfc118bb09170a6",
+        "distinct_instances": 228,
+        "vehicle_instance_pixels": {
+          "25548": 12,
+          "25549": 38,
+          "25550": 10
+        },
+        "vehicle_semantic_pixels": 61,
+        "pose": {
+          "t": [
+            8359.71,
+            9735.0,
+            780.0
+          ],
+          "r_quat": [
+            0.0,
+            -0.0,
+            0.0,
+            -1.0
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "street_bridge",
+            "visibility": {
+              "building": 0.3
+            }
+          },
+          "t_ir": [
+            83.5971,
+            -97.35,
+            7.8
+          ],
+          "r_quat_ir": [
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "frame": 2,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 6.26929012345679e-06,
+        "rgb_mean": 142.6993487975823,
+        "rgb_sha256": "bad8a94e5735105395a6067892fa907b3bdf33e809f85e64f3d86662b4fe55ca",
+        "distinct_instances": 915,
+        "vehicle_instance_pixels": {
+          "25522": 199,
+          "25523": 236,
+          "25524": 391,
+          "25530": 108,
+          "25531": 104,
+          "25533": 9,
+          "25539": 65,
+          "25540": 86,
+          "25541": 74,
+          "25542": 118,
+          "25548": 98,
+          "25549": 222,
+          "25550": 253
+        },
+        "vehicle_semantic_pixels": 1969,
+        "pose": {
+          "t": [
+            -16000.0,
+            14000.0,
+            7000.0
+          ],
+          "r_quat": [
+            0.868744778333885,
+            0.13037286354322108,
+            0.31619724048772413,
+            -0.3581964986946387
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 67.0,
+            "kind": "aerial_oblique_40deg",
+            "pitch_deg": -40.0,
+            "frame_kind": "aerial_oblique_40deg"
+          },
+          "t_ir": [
+            -160.0,
+            -140.0,
+            70.0
+          ],
+          "r_quat_ir": [
+            0.8687447783338849,
+            -0.13037286354322106,
+            0.3161972404877241,
+            0.35819649869463865
+          ]
+        }
+      },
+      {
+        "frame": 3,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 2.4112654320987654e-06,
+        "rgb_mean": 159.01995402520575,
+        "rgb_sha256": "3bd7acd5a7777adbd4b8e2b5c9fb5d07d95edf3f1a0cf38661b5691b2e2e4ad9",
+        "distinct_instances": 90,
+        "vehicle_instance_pixels": {},
+        "vehicle_semantic_pixels": 0,
+        "pose": {
+          "t": [
+            16000.0,
+            -13000.0,
+            7000.0
+          ],
+          "r_quat": [
+            0.5884628401629852,
+            0.26665228113102074,
+            0.2141829577910765,
+            -0.7326211212535454
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 67.0,
+            "kind": "aerial_oblique_40deg",
+            "pitch_deg": -40.0,
+            "frame_kind": "aerial_oblique_40deg"
+          },
+          "t_ir": [
+            160.0,
+            130.0,
+            70.0
+          ],
+          "r_quat_ir": [
+            0.5884628401629852,
+            -0.26665228113102074,
+            0.2141829577910765,
+            0.7326211212535454
+          ]
+        }
+      },
+      {
+        "frame": 4,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 1.3503086419753087e-05,
+        "rgb_mean": 135.6314313271605,
+        "rgb_sha256": "f8740c4060ba855b95ece11030ee88c9a4c7167e358337571cf023d67f4c0d57",
+        "distinct_instances": 53,
+        "vehicle_instance_pixels": {},
+        "vehicle_semantic_pixels": 0,
+        "pose": {
+          "t": [
+            -150.33665203525038,
+            -2391.746303053378,
+            2900.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "junction_closeup"
+          },
+          "t_ir": [
+            -1.503366520352504,
+            23.91746303053378,
+            29
+          ],
+          "r_quat_ir": [
+            0.5000000000000001,
+            -0.5000000000000001,
+            0.5000000000000001,
+            0.5000000000000001
+          ]
+        }
+      },
+      {
+        "frame": 5,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 2.218364197530864e-05,
+        "rgb_mean": 143.88800411522635,
+        "rgb_sha256": "21f382fbf5fda245a7e930988c7d723b16bb3f5e1c5bddf2bd29e64a9be70c81",
+        "distinct_instances": 241,
+        "vehicle_instance_pixels": {
+          "25539": 671,
+          "25540": 667,
+          "25541": 705,
+          "25542": 935
+        },
+        "vehicle_semantic_pixels": 2993,
+        "pose": {
+          "t": [
+            6000.0,
+            -4000.0,
+            10500.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 105.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "focus": "campus_core_bridge"
+          },
+          "t_ir": [
+            60.0,
+            40.0,
+            105.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    ],
+    "metrics": {
+      "vehicle_mask_checks": [
+        {
+          "frame": 5,
+          "id": 25539,
+          "pixels": 671,
+          "exact_id_and_semantic_vehicle_pixels": 671
+        },
+        {
+          "frame": 2,
+          "id": 25540,
+          "pixels": 86,
+          "exact_id_and_semantic_vehicle_pixels": 86
+        },
+        {
+          "frame": 5,
+          "id": 25540,
+          "pixels": 667,
+          "exact_id_and_semantic_vehicle_pixels": 667
+        },
+        {
+          "frame": 5,
+          "id": 25541,
+          "pixels": 705,
+          "exact_id_and_semantic_vehicle_pixels": 705
+        },
+        {
+          "frame": 5,
+          "id": 25542,
+          "pixels": 935,
+          "exact_id_and_semantic_vehicle_pixels": 935
+        },
+        {
+          "frame": 2,
+          "id": 25549,
+          "pixels": 222,
+          "exact_id_and_semantic_vehicle_pixels": 222
+        },
+        {
+          "frame": 2,
+          "id": 25550,
+          "pixels": 253,
+          "exact_id_and_semantic_vehicle_pixels": 253
+        }
+      ],
+      "frames": 6,
+      "bad_frames": 0,
+      "per_frame": [
+        {
+          "frame": 0,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 1,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 2,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 3,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 4,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 5,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        }
+      ],
+      "visibility_checks": 2,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": 0.8847608024691358,
+      "crushed_black_ratio": 0.0009658338848444739,
+      "crushed_black_ratio_by_frame": [
+        {
+          "frame": 0,
+          "ratio": 0.0009658338848444739
+        },
+        {
+          "frame": 1,
+          "ratio": 0.0007381201622947437
+        },
+        {
+          "frame": 2,
+          "ratio": 6.26929012345679e-06
+        },
+        {
+          "frame": 3,
+          "ratio": 2.4112654320987654e-06
+        },
+        {
+          "frame": 4,
+          "ratio": 1.3503086419753087e-05
+        },
+        {
+          "frame": 5,
+          "ratio": 2.218364197530864e-05
+        }
+      ],
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": true,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 4.0,
+          "building": 3.0,
+          "road": 2.0
+        },
+        "frames": 18
+      }
+    },
+    "asset_checks": [
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 15/15",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 2, failures 0, median rendered/claimed 0.88"
+      }
+    ],
+    "gates": {
+      "gate_grounding": {
+        "min_error_m": -0.20352569636006024,
+        "checked": 1241,
+        "worst_positive_error_m": 0.021541613296711226
+      },
+      "gate_road_continuity": {
+        "junctions": 42,
+        "crosswalks": 130,
+        "bridge_structures": {
+          "deck": 6,
+          "abutment": 12,
+          "wing_wall": 24,
+          "pier": 6
+        },
+        "sidewalk": {
+          "area_m2": 44430.49220847488,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "curb_border": {
+          "area_m2": 3042.9993957238044,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "abutment_clearance_m": {
+          "min": 0.04999728753543087,
+          "count": 12
+        },
+        "support_contacts": 18,
+        "min_embed_m": 0.9728399890876283
+      },
+      "gate_asset_sanity": {
+        "forbidden_hits": 0,
+        "tree_height_range_m": [
+          4.1,
+          13.743977160071353
+        ],
+        "tree_height_band_errors": 0
+      },
+      "gate_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 4.0,
+          "building": 3.0,
+          "road": 2.0
+        },
+        "frames": 18
+      },
+      "gate_junction_gapless": {
+        "junctions": 42,
+        "arms": 130,
+        "endpoint_checks": 1170,
+        "max_gap_m": 9.181707384362492e-06,
+        "max_z_step_m": 0.0,
+        "max_uncovered_width_m": 0.0,
+        "max_unpaved_area_m2": 0.0,
+        "failures": 0
+      },
+      "gate_vegetation_building_clearance": {
+        "vegetation_count": 1060,
+        "obstacle_count": 23753,
+        "violations": 0,
+        "min_anchor_clearance_m": 1.2999957217298634,
+        "min_canopy_clearance_m": 0.3509936963461522
+      },
+      "gate_facade_openings": {
+        "checked_buildings": 152,
+        "passed_buildings": 152,
+        "mounted_assets": 152,
+        "max_wall_contact_error_m": 4.063416270128073e-14,
+        "windows": 2535,
+        "doors": 152,
+        "min_window_recess_m": 0.16999999999996795,
+        "min_door_recess_m": 0.1799999999999713,
+        "opening_area_ratio_range": [
+          0.15864181120036241,
+          0.2618948706665052
+        ]
+      },
+      "gate_vehicle_real_assets": {
+        "vehicle_count": 15,
+        "photoreal_count": 15,
+        "grounded_count": 15,
+        "max_contact_error_m": 7.09078659344442e-07,
+        "failures": []
+      }
+    },
+    "errors": [],
+    "visible_vehicle_id_and_class_hits": 7
+  },
+  "town": {
+    "world": "river_valley_town_800m_m11",
+    "hash": "431e523437da8246c7c387348b830067641737cbeefe04cfb87d691341503f92",
+    "manifest": {
+      "path": "build/river_valley_town_800m_m11/ue5/ue_manifest.json",
+      "sha256": "2f5893d15469cf64012ac55184a3e7af877ebee1574e79062705c465b9c3e9db"
+    },
+    "config": {
+      "path": "configs/generators/river_valley_town_800m_m11.yaml",
+      "sha256": "21aa3ccc2da35549251c9d002b883505bea1ac6debc377e489d122d0d1dfee8c"
+    },
+    "nodes": 26406,
+    "asset_styles": {
+      "photoreal": 57
+    },
+    "asset_licenses": {
+      "cc0": 57
+    },
+    "assets_by_category": {
+      "model_3d": 16,
+      "texture_pbr": 18,
+      "decal": 14,
+      "vegetation_3d": 8,
+      "hdri": 1
+    },
+    "build": {
+      "path": "build/m11_townbuild.log",
+      "sha256": "f7fe1d0a2bcc8b572ff97b2937d994d5f7dc0095692c3fc0893709e5fac380ce",
+      "duration": "Elapsed 357.1484444 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE spawned=5945/5945 map=/Game/Argus/Maps/river_valley_town_800m_m11"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "crosswalk_delta": {
+      "path": "build/m11_towndelta.log",
+      "sha256": "04084d2353e9d6e6359714dad534df2a4bc4ff73fde598ce0fda27678916566b",
+      "duration": "Elapsed 28.6204975 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE crosswalk_delta=1160 map=/Game/Argus/Maps/river_valley_town_800m_m11"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "builder": {
+      "path": "build/river_valley_town_800m_m11/ue5/original_build.py",
+      "sha256": "271100471f271c657d3048dd3ff3c2515048e9a74579e8eff8a3262d30d78aee"
+    },
+    "final_builder": {
+      "path": "build/river_valley_town_800m_m11/ue5/build_ue_scene.py",
+      "sha256": "64cf814e61aaa6b998d2bf7a9c1a784115a96b57017236ef8b83f3ebc0c30b3d"
+    },
+    "actors": 5945,
+    "facade_buildings": 291,
+    "facade_instances": 20440,
+    "attachments": {
+      "polyhaven_exterior_aircon_unit": 146,
+      "polyhaven_security_camera_01": 145
+    },
+    "vehicles": {
+      "mcfletch_coupe72": 2,
+      "mcfletch_evsedan24": 2,
+      "mcfletch_fullvan75": 2,
+      "mcfletch_hatch79": 2,
+      "mcfletch_suv90": 2,
+      "mcfletch_wagon79": 2,
+      "mcfletch_cargovan75": 2,
+      "mcfletch_compact84": 1
+    },
+    "glass_slots": {
+      "parking_0_car_0": 1,
+      "parking_0_car_3": 1,
+      "parking_0_car_2": 1,
+      "parking_1_car_1": 1,
+      "parking_1_car_2": 1,
+      "parking_1_car_3": 1,
+      "parking_1_car_4": 1,
+      "parking_2_car_1": 1,
+      "parking_2_car_0": 1,
+      "parking_2_car_2": 1,
+      "parking_2_car_3": 1,
+      "parking_3_car_1": 1,
+      "parking_3_car_2": 1,
+      "parking_3_car_0": 1,
+      "ego": 1
+    },
+    "vehicle_contact_cm": {
+      "parking_0_car_0": 0.0,
+      "parking_0_car_3": 0.0,
+      "parking_0_car_2": 0.0,
+      "parking_1_car_1": 0.0,
+      "parking_1_car_2": 0.0,
+      "parking_1_car_3": 0.0,
+      "parking_1_car_4": 0.0,
+      "parking_2_car_1": 0.0,
+      "parking_2_car_0": 0.0,
+      "parking_2_car_2": 0.0,
+      "parking_2_car_3": 0.0,
+      "parking_3_car_1": 0.0,
+      "parking_3_car_2": 0.0,
+      "parking_3_car_0": 0.0,
+      "ego": -0.0
+    },
+    "decals": {
+      "ManholeCover": 87,
+      "AsphaltDamage": 70,
+      "Leaking": 116
+    },
+    "projected_materials": [
+      "ambientcg_ManholeCover010",
+      "ambientcg_ManholeCover001",
+      "ambientcg_ManholeCover002",
+      "ambientcg_ManholeCover003",
+      "ambientcg_ManholeCover004",
+      "ambientcg_ManholeCover005",
+      "ambientcg_ManholeCover006",
+      "ambientcg_ManholeCover007",
+      "ambientcg_ManholeCover008",
+      "ambientcg_ManholeCover009",
+      "ambientcg_ManholeCover011",
+      "ambientcg_AsphaltDamage001",
+      "ambientcg_Leaking008",
+      "ambientcg_Leaking009"
+    ],
+    "all_decal_types_loaded": true,
+    "obj_triangle_counts": {
+      "infra_431e523437da_curb_border_concrete": 89110,
+      "infra_431e523437da_prop_water": 2777,
+      "infra_431e523437da_road_asphalt": 111961,
+      "infra_431e523437da_sidewalk_concrete": 86926,
+      "mesh_431e523437da_0018ae1a91019606": 8,
+      "mesh_431e523437da_257420b358511c4d": 8,
+      "mesh_431e523437da_2e1ae6ab51864d0d": 78,
+      "mesh_431e523437da_33bf51bf909f3243": 8,
+      "mesh_431e523437da_4d8397f68057e145": 8,
+      "mesh_431e523437da_6ee54a3b1a88e5e3": 8,
+      "mesh_431e523437da_7cdec152b934ef59": 36,
+      "mesh_431e523437da_abe1a129d50b9053": 8,
+      "mesh_431e523437da_b9daca8f62988be6": 8,
+      "mesh_431e523437da_bf1690c01b45c99c": 8,
+      "mesh_431e523437da_c1bde194476ed18a": 524288,
+      "mesh_431e523437da_db69aec09b422740": 36
+    },
+    "zero_area_faces": {
+      "infra_431e523437da_curb_border_concrete": 1956
+    },
+    "retained_all_nonzero_faces": true,
+    "ue_non_nanite_triangle_counts": {
+      "infra_431e523437da_road_asphalt": 111961,
+      "infra_431e523437da_curb_border_concrete": 87154,
+      "infra_431e523437da_sidewalk_concrete": 86926,
+      "mesh_431e523437da_2e1ae6ab51864d0d": 78,
+      "mesh_431e523437da_c1bde194476ed18a": 524288,
+      "infra_431e523437da_prop_water": 2777,
+      "mesh_431e523437da_33bf51bf909f3243": 8,
+      "mesh_431e523437da_abe1a129d50b9053": 8,
+      "mesh_431e523437da_0018ae1a91019606": 8,
+      "mesh_431e523437da_6ee54a3b1a88e5e3": 8,
+      "mesh_431e523437da_257420b358511c4d": 8,
+      "mesh_431e523437da_bf1690c01b45c99c": 8,
+      "mesh_431e523437da_b9daca8f62988be6": 8,
+      "mesh_431e523437da_4d8397f68057e145": 8,
+      "coupe72_6d9cb67ab972": 310482,
+      "evsedan24_3ac630823f0a": 300398,
+      "fullvan75_9de2f1df9cb1": 341958,
+      "hatch79_543c465f885b": 322480,
+      "suv90_bac87c0dbecf": 362406,
+      "wagon79_d347ce1234f4": 421818,
+      "cargovan75_dcf91f014414": 352142,
+      "compact84_8f229401bfab": 334640,
+      "mesh_431e523437da_db69aec09b422740": 36,
+      "mesh_431e523437da_7cdec152b934ef59": 36
+    },
+    "all_obj_nanite_off": true,
+    "lanelet_cpp": {
+      "lanelet": 590,
+      "area": 184,
+      "linestring": 1364,
+      "point": 30240
+    },
+    "lanelet_log": {
+      "path": "build/river_valley_town_800m_m11.lanelet.json",
+      "sha256": "f7383a46c43fa15fe4f7ea3a109552575b34e30aaabe21e663a9707ada426d43"
+    },
+    "terrain_grids": {
+      "ir": {
+        "samples": 146875,
+        "penetrations": 0,
+        "min_clearance_m": 0.11404634045428264,
+        "shape": [
+          513,
+          513
+        ],
+        "channel_samples": 2911,
+        "dry_samples": 0,
+        "min_channel_depth_m": 1.305274647821824
+      },
+      "preview": {
+        "samples": 146875,
+        "penetrations": 0,
+        "min_clearance_m": 0.2975616870521991,
+        "shape": [
+          257,
+          257
+        ],
+        "channel_samples": 2911,
+        "dry_samples": 0,
+        "min_channel_depth_m": 1.083414261956617
+      },
+      "gazebo": {
+        "samples": 146875,
+        "penetrations": 0,
+        "min_clearance_m": 0.3002535792028995,
+        "shape": [
+          129,
+          129
+        ],
+        "channel_samples": 2911,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.13097180859332447
+      }
+    },
+    "passed": true,
+    "report": {
+      "path": "build/m11_townqa.json",
+      "sha256": "8147635b5055439e60361454c1becd80de0e0b8d20f5f2fea471303c3552ed2b"
+    },
+    "episode_qa": {
+      "path": "datasets/river_valley_town_800m_m11_episode/episode_qa.json",
+      "sha256": "f612abfcfe0911fb66116f6b047584eb4a38984acccac2dcd5f4baeda35bc550"
+    },
+    "plan": {
+      "path": "build/river_valley_town_800m_m11/ue5/capture_plan.json",
+      "sha256": "14f043483bcb6a094d3ccaaeebd02f2969c4b17bcac0b0d51c36ca6c84f67902"
+    },
+    "intrinsics": {
+      "model": "pinhole",
+      "width": 1920,
+      "height": 1080,
+      "fx": 960.0,
+      "fy": 960.0,
+      "cx": 960.0,
+      "cy": 540.0
+    },
+    "capture": {
+      "path": "build/m11_townlitcap.log",
+      "sha256": "547ba583d5f2544b44cadaf83793592616a44c319de098166098437411eecf6e",
+      "duration": "Elapsed 42.0036102 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=12 dir=E:\\Argus\\build\\river_valley_town_800m_m11\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "episode": "datasets\\river_valley_town_800m_m11_episode",
+    "per_frame": [
+      {
+        "frame": 0,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.002504121450177043,
+        "rgb_mean": 158.36968541023663,
+        "rgb_sha256": "ed109b24d0b21478dfdf627a9b57de42fffe6638260aa64d3ddc2715a22191eb",
+        "distinct_instances": 189,
+        "vehicle_instance_pixels": {
+          "24601": 71531,
+          "24602": 55498
+        },
+        "vehicle_semantic_pixels": 127308,
+        "pose": {
+          "t_ir": [
+            87.90742223866643,
+            -132.93380813201975,
+            5.121916246903043
+          ],
+          "r_quat_ir": [
+            0.39711872887273636,
+            -0.022062753857386687,
+            0.009549850846089294,
+            0.9174523150657738
+          ],
+          "t": [
+            8790.742223866642,
+            13293.380813201975,
+            512.1916246903043
+          ],
+          "r_quat": [
+            0.39711872887273636,
+            0.022062753857386687,
+            0.009549850846089294,
+            -0.9174523150657738
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_2",
+            "target_instance": 24602
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 1,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999966242283951,
+        "crushed_black_ratio": 0.005496602925772577,
+        "rgb_mean": 111.23930668081276,
+        "rgb_sha256": "a33c198844fedf8cadfb4cfc7a7c4b14f07fb153082e084631b40e2fc5aad03b",
+        "distinct_instances": 32,
+        "vehicle_instance_pixels": {
+          "24585": 68699,
+          "24586": 38607
+        },
+        "vehicle_semantic_pixels": 107935,
+        "pose": {
+          "t_ir": [
+            89.68950075758494,
+            28.459645494360526,
+            5.1419223101814495
+          ],
+          "r_quat_ir": [
+            0.946872226732936,
+            0.006929143076071547,
+            -0.020446645700683684,
+            0.32088457098719075
+          ],
+          "t": [
+            8968.950075758494,
+            -2845.9645494360525,
+            514.192231018145
+          ],
+          "r_quat": [
+            0.946872226732936,
+            -0.006929143076071547,
+            -0.020446645700683684,
+            -0.32088457098719075
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_0",
+            "target_instance": 24585
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 2,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.0004256507707796726,
+        "rgb_mean": 157.49107960390947,
+        "rgb_sha256": "4b271dd84f06492f07b525bd98424cc24b577defbcc68ee44813f9973c9b2f3a",
+        "distinct_instances": 109,
+        "vehicle_instance_pixels": {
+          "24592": 48857,
+          "24593": 40989,
+          "24594": 17249,
+          "24595": 17664
+        },
+        "vehicle_semantic_pixels": 125172,
+        "pose": {
+          "t_ir": [
+            146.9064755420679,
+            -90.67515517264167,
+            4.851560928742984
+          ],
+          "r_quat_ir": [
+            0.7665522112274578,
+            -0.00800229601049043,
+            -0.00955388539198042,
+            -0.6420610516101819
+          ],
+          "t": [
+            14690.647554206791,
+            9067.515517264166,
+            485.1560928742984
+          ],
+          "r_quat": [
+            0.7665522112274578,
+            0.00800229601049043,
+            -0.00955388539198042,
+            0.6420610516101819
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_1",
+            "target_instance": 24592
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 3,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999990354938272,
+        "crushed_black_ratio": 3.726637807406027e-05,
+        "rgb_mean": 158.3386199524177,
+        "rgb_sha256": "08b2fe72a6f31c37e9ec19fc706d4fd84e2375bf080fb7f5e0fd684f01bd94d6",
+        "distinct_instances": 381,
+        "vehicle_instance_pixels": {
+          "24584": 250,
+          "24586": 171
+        },
+        "vehicle_semantic_pixels": 421,
+        "pose": {
+          "t": [
+            8800.0,
+            9100.0,
+            550.0
+          ],
+          "r_quat": [
+            0.6137635964638593,
+            0.06182661115180104,
+            0.04830424262852207,
+            -0.7855815794386461
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "street_bridge"
+          },
+          "t_ir": [
+            88.0,
+            -91.0,
+            5.5
+          ],
+          "r_quat_ir": [
+            0.6137635964638593,
+            -0.06182661115180104,
+            0.04830424262852207,
+            0.7855815794386461
+          ]
+        }
+      },
+      {
+        "frame": 4,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 4.822530864197531e-06,
+        "rgb_mean": 141.91591322659465,
+        "rgb_sha256": "fb60b5e8cb5026b31eb30ea8de3a01c3da849dc57acff8cc6f39900620e6a214",
+        "distinct_instances": 375,
+        "vehicle_instance_pixels": {
+          "24584": 534,
+          "24585": 604,
+          "24586": 796
+        },
+        "vehicle_semantic_pixels": 1934,
+        "pose": {
+          "t": [
+            0.0,
+            0.0,
+            12000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.05,
+            "alt_agl": 120.0,
+            "overlap": [
+              0.8,
+              0.7
+            ],
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            0.0,
+            0.0,
+            120.0
+          ],
+          "r_quat_ir": [
+            0.5000000000000001,
+            -0.5000000000000001,
+            0.5000000000000001,
+            0.5000000000000001
+          ]
+        }
+      },
+      {
+        "frame": 5,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 2.7488425925925926e-05,
+        "rgb_mean": 141.91161120756172,
+        "rgb_sha256": "ce9d42e2571036cf506f8666f0948de76e5b5f9ca20c4918c40513b4fcca4226",
+        "distinct_instances": 248,
+        "vehicle_instance_pixels": {
+          "24584": 840,
+          "24585": 979,
+          "24586": 1308
+        },
+        "vehicle_semantic_pixels": 3135,
+        "pose": {
+          "t": [
+            4000.0,
+            0.0,
+            9500.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.05,
+            "alt_agl": 95.0,
+            "overlap": [
+              0.8,
+              0.7
+            ],
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            40.0,
+            0.0,
+            95.0
+          ],
+          "r_quat_ir": [
+            0.5000000000000001,
+            -0.5000000000000001,
+            0.5000000000000001,
+            0.5000000000000001
+          ]
+        }
+      },
+      {
+        "frame": 6,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.00022376543209876544,
+        "rgb_mean": 140.00922003600823,
+        "rgb_sha256": "7c2b89bce3a6ee4a77420788a1f65cdf7c365f0e06493ec894fc2e80a82735db",
+        "distinct_instances": 646,
+        "vehicle_instance_pixels": {
+          "24612": 2
+        },
+        "vehicle_semantic_pixels": 2,
+        "pose": {
+          "t": [
+            -9279.999999999989,
+            9219.99999999997,
+            5628.9242039631035
+          ],
+          "r_quat": [
+            0.868744778333885,
+            0.13037286354322108,
+            0.31619724048772413,
+            -0.3581964986946387
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.05,
+            "alt_agl": 53.24,
+            "overlap": [
+              0.8,
+              0.7
+            ],
+            "kind": "aerial_oblique_40deg",
+            "pitch_deg": -40.0,
+            "target": "world_center",
+            "frame_kind": "aerial_oblique_40deg"
+          },
+          "t_ir": [
+            -92.7999999999999,
+            -92.1999999999997,
+            56.289242039631034
+          ],
+          "r_quat_ir": [
+            0.8687447783338849,
+            -0.13037286354322106,
+            0.3161972404877241,
+            0.35819649869463865
+          ]
+        }
+      },
+      {
+        "frame": 7,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 6.26929012345679e-05,
+        "rgb_mean": 146.99021251286007,
+        "rgb_sha256": "4f7b226751caca9657671d308ae3c1ed0b00b13b87ba4b4ae7edf601ebe1400a",
+        "distinct_instances": 1197,
+        "vehicle_instance_pixels": {
+          "24584": 731,
+          "24586": 547,
+          "24601": 76,
+          "24602": 36,
+          "24603": 129,
+          "24604": 247
+        },
+        "vehicle_semantic_pixels": 1769,
+        "pose": {
+          "t_ir": [
+            134.0,
+            78.0,
+            78.0
+          ],
+          "r_quat_ir": [
+            0.261318602793355,
+            0.3272856634035653,
+            0.09470024455429465,
+            -0.9031215566278848
+          ],
+          "t": [
+            13400.0,
+            -7800.0,
+            7800.0
+          ],
+          "r_quat": [
+            0.261318602793355,
+            -0.3272856634035653,
+            0.09470024455429465,
+            0.9031215566278848
+          ],
+          "meta": {
+            "frame_kind": "oblique_riverside",
+            "pitch_deg": -39.8404059505597
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 8,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "crushed_black_ratio": 0.0010540918600612811,
+        "rgb_mean": 158.07061905221192,
+        "rgb_sha256": "4983d7578be2ed04750dc78f521414cf39495fb4099104af2efd38fa5dccce95",
+        "distinct_instances": 239,
+        "vehicle_instance_pixels": {
+          "24584": 154,
+          "24586": 111,
+          "24601": 33999,
+          "24602": 18204,
+          "24603": 73624,
+          "24604": 4204
+        },
+        "vehicle_semantic_pixels": 130620,
+        "pose": {
+          "t_ir": [
+            89.66873503373004,
+            -138.48518428914917,
+            5.471916246903042
+          ],
+          "r_quat_ir": [
+            0.4679837784962432,
+            0.003211333543324396,
+            -0.0017005790369143037,
+            0.8837295844500126
+          ],
+          "t": [
+            8966.873503373004,
+            13848.518428914918,
+            547.1916246903043
+          ],
+          "r_quat": [
+            0.4679837784962432,
+            -0.003211333543324396,
+            -0.0017005790369143037,
+            -0.8837295844500126
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_2",
+            "target_instance": 24601
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 9,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999889081790123,
+        "crushed_black_ratio": 0.008588819169235285,
+        "rgb_mean": 109.95356385030864,
+        "rgb_sha256": "09965573f9cc10a8ccd583b30236695ab2706a98e8ddb2e24819a1f5adc86d1b",
+        "distinct_instances": 24,
+        "vehicle_instance_pixels": {
+          "24585": 38278,
+          "24586": 85666
+        },
+        "vehicle_semantic_pixels": 124536,
+        "pose": {
+          "t_ir": [
+            88.15537661064124,
+            27.83798392906614,
+            4.991922310181449
+          ],
+          "r_quat_ir": [
+            0.9626285567483392,
+            0.005248166134955907,
+            -0.018702398242664554,
+            0.27012763424870506
+          ],
+          "t": [
+            8815.537661064123,
+            -2783.798392906614,
+            499.1922310181449
+          ],
+          "r_quat": [
+            0.9626285567483392,
+            -0.005248166134955907,
+            -0.018702398242664554,
+            -0.27012763424870506
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_0",
+            "target_instance": 24585
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 10,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.0006456803685793485,
+        "rgb_mean": 157.4422595164609,
+        "rgb_sha256": "73787e9121a4756b8aa0bd32bf3b6f1bee56cac75664251650e318760539cec7",
+        "distinct_instances": 83,
+        "vehicle_instance_pixels": {
+          "24592": 133982,
+          "24593": 121087,
+          "24594": 45662,
+          "24595": 38161
+        },
+        "vehicle_semantic_pixels": 339804,
+        "pose": {
+          "t_ir": [
+            145.6833315191405,
+            -96.41570555559076,
+            4.751560928742984
+          ],
+          "r_quat_ir": [
+            0.675890829916143,
+            0.022736193644425442,
+            0.020869252682737906,
+            -0.7363552986339507
+          ],
+          "t": [
+            14568.33315191405,
+            9641.570555559076,
+            475.15609287429845
+          ],
+          "r_quat": [
+            0.675890829916143,
+            -0.022736193644425442,
+            0.020869252682737906,
+            0.7363552986339507
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_1",
+            "target_instance": 24593
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 11,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999860146604939,
+        "crushed_black_ratio": 0.0007630379025363351,
+        "rgb_mean": 157.01868393132716,
+        "rgb_sha256": "70b00cee10fccb188d930184f9fbd69c8b0795645b23474e3b3b48867c3defba",
+        "distinct_instances": 180,
+        "vehicle_instance_pixels": {
+          "24610": 4727,
+          "24611": 51023,
+          "24612": 13377
+        },
+        "vehicle_semantic_pixels": 69325,
+        "pose": {
+          "t_ir": [
+            222.14673434549516,
+            -66.36799231372525,
+            4.838880909336121
+          ],
+          "r_quat_ir": [
+            0.7445479915750942,
+            0.0037683884304999396,
+            -0.004203081050216277,
+            0.6675450708377791
+          ],
+          "t": [
+            22214.673434549517,
+            6636.799231372525,
+            483.8880909336121
+          ],
+          "r_quat": [
+            0.7445479915750942,
+            -0.0037683884304999396,
+            -0.004203081050216277,
+            -0.6675450708377791
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_3",
+            "target_instance": 24611
+          },
+          "sensor_id": "cam_front"
+        }
+      }
+    ],
+    "metrics": {
+      "vehicle_mask_checks": [
+        {
+          "frame": 4,
+          "id": 24584,
+          "pixels": 534,
+          "exact_id_and_semantic_vehicle_pixels": 534
+        },
+        {
+          "frame": 5,
+          "id": 24584,
+          "pixels": 840,
+          "exact_id_and_semantic_vehicle_pixels": 839
+        },
+        {
+          "frame": 7,
+          "id": 24584,
+          "pixels": 731,
+          "exact_id_and_semantic_vehicle_pixels": 730
+        },
+        {
+          "frame": 5,
+          "id": 24585,
+          "pixels": 979,
+          "exact_id_and_semantic_vehicle_pixels": 978
+        },
+        {
+          "frame": 5,
+          "id": 24586,
+          "pixels": 1308,
+          "exact_id_and_semantic_vehicle_pixels": 1308
+        },
+        {
+          "frame": 7,
+          "id": 24586,
+          "pixels": 547,
+          "exact_id_and_semantic_vehicle_pixels": 547
+        },
+        {
+          "frame": 2,
+          "id": 24592,
+          "pixels": 48857,
+          "exact_id_and_semantic_vehicle_pixels": 48857
+        },
+        {
+          "frame": 10,
+          "id": 24592,
+          "pixels": 133982,
+          "exact_id_and_semantic_vehicle_pixels": 133982
+        },
+        {
+          "frame": 2,
+          "id": 24593,
+          "pixels": 40989,
+          "exact_id_and_semantic_vehicle_pixels": 40989
+        },
+        {
+          "frame": 10,
+          "id": 24593,
+          "pixels": 121087,
+          "exact_id_and_semantic_vehicle_pixels": 121087
+        },
+        {
+          "frame": 0,
+          "id": 24601,
+          "pixels": 71531,
+          "exact_id_and_semantic_vehicle_pixels": 71531
+        },
+        {
+          "frame": 8,
+          "id": 24601,
+          "pixels": 33999,
+          "exact_id_and_semantic_vehicle_pixels": 33999
+        },
+        {
+          "frame": 0,
+          "id": 24602,
+          "pixels": 55498,
+          "exact_id_and_semantic_vehicle_pixels": 55498
+        },
+        {
+          "frame": 8,
+          "id": 24603,
+          "pixels": 73624,
+          "exact_id_and_semantic_vehicle_pixels": 73616
+        },
+        {
+          "frame": 7,
+          "id": 24604,
+          "pixels": 247,
+          "exact_id_and_semantic_vehicle_pixels": 247
+        },
+        {
+          "frame": 11,
+          "id": 24611,
+          "pixels": 51023,
+          "exact_id_and_semantic_vehicle_pixels": 51023
+        }
+      ],
+      "frames": 12,
+      "bad_frames": 0,
+      "per_frame": [
+        {
+          "frame": 0,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 1,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9999966242283951
+        },
+        {
+          "frame": 2,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 3,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9999990354938272
+        },
+        {
+          "frame": 4,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 5,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 6,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 7,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 8,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9999995177469135
+        },
+        {
+          "frame": 9,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9999889081790123
+        },
+        {
+          "frame": 10,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 11,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 0.9999860146604939
+        }
+      ],
+      "visibility_checks": 0,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": null,
+      "crushed_black_ratio": 0.008588819169235285,
+      "crushed_black_ratio_by_frame": [
+        {
+          "frame": 0,
+          "ratio": 0.002504121450177043
+        },
+        {
+          "frame": 1,
+          "ratio": 0.005496602925772577
+        },
+        {
+          "frame": 2,
+          "ratio": 0.0004256507707796726
+        },
+        {
+          "frame": 3,
+          "ratio": 3.726637807406027e-05
+        },
+        {
+          "frame": 4,
+          "ratio": 4.822530864197531e-06
+        },
+        {
+          "frame": 5,
+          "ratio": 2.7488425925925926e-05
+        },
+        {
+          "frame": 6,
+          "ratio": 0.00022376543209876544
+        },
+        {
+          "frame": 7,
+          "ratio": 6.26929012345679e-05
+        },
+        {
+          "frame": 8,
+          "ratio": 0.0010540918600612811
+        },
+        {
+          "frame": 9,
+          "ratio": 0.008588819169235285
+        },
+        {
+          "frame": 10,
+          "ratio": 0.0006456803685793485
+        },
+        {
+          "frame": 11,
+          "ratio": 0.0007630379025363351
+        }
+      ],
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": true,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 4.0,
+          "building": 3.5,
+          "road": 2.0
+        },
+        "frames": 36
+      }
+    },
+    "asset_checks": [
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 21/21",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 0, failures 0"
+      }
+    ],
+    "gates": {
+      "gate_grounding": {
+        "min_error_m": -0.207780077525329,
+        "checked": 1197,
+        "worst_positive_error_m": 0.014410155799559066
+      },
+      "gate_road_continuity": {
+        "junctions": 60,
+        "crosswalks": 184,
+        "bridge_structures": {
+          "deck": 5,
+          "abutment": 10,
+          "wing_wall": 20,
+          "pier": 5
+        },
+        "sidewalk": {
+          "area_m2": 29570.16739077377,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "curb_border": {
+          "area_m2": 3316.4336504750577,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "abutment_clearance_m": {
+          "min": 0.04999870549329488,
+          "count": 10
+        },
+        "support_contacts": 15,
+        "min_embed_m": 0.6838728198827637
+      },
+      "gate_asset_sanity": {
+        "forbidden_hits": 0,
+        "tree_height_range_m": [
+          4.1,
+          13.774232907313618
+        ],
+        "tree_height_band_errors": 0
+      },
+      "gate_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 4.0,
+          "building": 3.5,
+          "road": 2.0
+        },
+        "frames": 36
+      },
+      "gate_junction_gapless": {
+        "junctions": 60,
+        "arms": 184,
+        "endpoint_checks": 1656,
+        "max_gap_m": 9.410656088411855e-06,
+        "max_z_step_m": 0.0,
+        "max_uncovered_width_m": 0.0,
+        "max_unpaved_area_m2": 0.0,
+        "failures": 0
+      },
+      "gate_vegetation_building_clearance": {
+        "vegetation_count": 1031,
+        "obstacle_count": 22638,
+        "violations": 0,
+        "min_anchor_clearance_m": 1.2999209827702318,
+        "min_canopy_clearance_m": 0.3521474253907065
+      },
+      "gate_facade_openings": {
+        "checked_buildings": 291,
+        "passed_buildings": 291,
+        "mounted_assets": 291,
+        "max_wall_contact_error_m": 4.596323321948148e-14,
+        "windows": 1897,
+        "doors": 291,
+        "min_window_recess_m": 0.16999999999997684,
+        "min_door_recess_m": 0.17999999999997662,
+        "opening_area_ratio_range": [
+          0.12478946618734778,
+          0.2648365713940123
+        ]
+      },
+      "gate_vehicle_real_assets": {
+        "vehicle_count": 15,
+        "photoreal_count": 15,
+        "grounded_count": 15,
+        "max_contact_error_m": 3.726241465606961e-06,
+        "failures": []
+      }
+    },
+    "errors": [],
+    "visible_vehicle_id_and_class_hits": 16
+  },
+  "nadir": {
+    "passed": true,
+    "report": {
+      "path": "build/m11_nadirqa.json",
+      "sha256": "8147635b5055439e60361454c1becd80de0e0b8d20f5f2fea471303c3552ed2b"
+    },
+    "episode_qa": {
+      "path": "datasets/river_valley_town_800m_m11_nadir_episode/episode_qa.json",
+      "sha256": "f9e833b9360b8cd8845e0de422e0aa2ef59908125c68c1a1d00d741e4021824d"
+    },
+    "plan": {
+      "path": "build/river_valley_town_800m_m11/ue5/nadir11.json",
+      "sha256": "9df8027d2e2b2299bf2e5e94d60b1785ca19b95eeb70b798a8aa14dda8eab82f"
+    },
+    "intrinsics": {
+      "model": "pinhole",
+      "width": 1920,
+      "height": 1080,
+      "fx": 960.0,
+      "fy": 960.0,
+      "cx": 960.0,
+      "cy": 540.0
+    },
+    "capture": {
+      "path": "build/m11_nadirlitcap.log",
+      "sha256": "94f03a89b83115ea77f63a0452c501c1c965f6f2d7aec8c2867acf505a28eb94",
+      "duration": "Elapsed 39.694412 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=9 dir=E:\\Argus\\build\\river_valley_town_800m_m11\\ue5\\episode_nadir"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "episode": "datasets\\river_valley_town_800m_m11_nadir_episode",
+    "per_frame": [
+      {
+        "frame": 0,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.0003279320987654321,
+        "rgb_mean": 109.35165541409465,
+        "rgb_sha256": "2ab16f5078b6c44bbf39b50a9b6659ce324f316f52d81488718eadbe6ba3e52d",
+        "distinct_instances": 458,
+        "vehicle_instance_pixels": {},
+        "vehicle_semantic_pixels": 0,
+        "pose": {
+          "t": [
+            -8000.0,
+            8000.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              0,
+              0
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            -80.0,
+            -80.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 1,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.00018518518518518518,
+        "rgb_mean": 112.21264933770576,
+        "rgb_sha256": "13316aaa4d9fb0adfaa77946f28bbfbe90d7f08775dc14ad8a77075b7bb1840a",
+        "distinct_instances": 472,
+        "vehicle_instance_pixels": {
+          "24601": 470,
+          "24602": 8,
+          "24603": 513,
+          "24604": 718
+        },
+        "vehicle_semantic_pixels": 1715,
+        "pose": {
+          "t": [
+            0.0,
+            8000.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              0,
+              1
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            0.0,
+            -80.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 2,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.0001480516975308642,
+        "rgb_mean": 110.49466435185185,
+        "rgb_sha256": "d650c3490d70555f9571d7e423fd5c3b33700ae52b6ab81f457d2e14e259749c",
+        "distinct_instances": 522,
+        "vehicle_instance_pixels": {
+          "24592": 352,
+          "24593": 542,
+          "24594": 587,
+          "24595": 565,
+          "24601": 444,
+          "24602": 153,
+          "24603": 496,
+          "24604": 672
+        },
+        "vehicle_semantic_pixels": 3815,
+        "pose": {
+          "t": [
+            8000.0,
+            8000.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              0,
+              2
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            80.0,
+            -80.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 3,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.00010513117283950617,
+        "rgb_mean": 106.15194106867284,
+        "rgb_sha256": "e4445d4e52e530d6810c346351a45aa3f38c168194c191adc47185cda4484bc7",
+        "distinct_instances": 398,
+        "vehicle_instance_pixels": {},
+        "vehicle_semantic_pixels": 0,
+        "pose": {
+          "t": [
+            -8000.0,
+            0.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              1,
+              0
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            -80.0,
+            0.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 4,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 8.728780864197531e-05,
+        "rgb_mean": 107.69394627700618,
+        "rgb_sha256": "46d5b29a32dd7b8fbe46fe8c856130caca4369bf28cd3c506a4fdd5b90b92cc9",
+        "distinct_instances": 426,
+        "vehicle_instance_pixels": {
+          "24584": 446,
+          "24585": 507,
+          "24586": 663
+        },
+        "vehicle_semantic_pixels": 1618,
+        "pose": {
+          "t": [
+            0.0,
+            0.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              1,
+              1
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            0.0,
+            0.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 5,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.00023196373456790123,
+        "rgb_mean": 107.17549221965021,
+        "rgb_sha256": "537b2bafcc5ed6d17a5f1c5b50c0b50f69ba7ae11b303478947dfadf5f567276",
+        "distinct_instances": 455,
+        "vehicle_instance_pixels": {
+          "24584": 424,
+          "24585": 457,
+          "24586": 594
+        },
+        "vehicle_semantic_pixels": 1477,
+        "pose": {
+          "t": [
+            8000.0,
+            0.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              1,
+              2
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            80.0,
+            0.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 6,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.00020495756172839505,
+        "rgb_mean": 104.01331548996913,
+        "rgb_sha256": "595305c6f3dc5b5e096434cf38c46a508d1f2bf0b2c8d329c4fbd70cf1d62086",
+        "distinct_instances": 509,
+        "vehicle_instance_pixels": {},
+        "vehicle_semantic_pixels": 0,
+        "pose": {
+          "t": [
+            -8000.0,
+            -8000.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              2,
+              0
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            -80.0,
+            80.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 7,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.00010464891975308641,
+        "rgb_mean": 103.45052388760288,
+        "rgb_sha256": "19540b58670f260178490557512dcf9ce873bff7dc517588def198fa66fc733d",
+        "distinct_instances": 547,
+        "vehicle_instance_pixels": {
+          "24584": 478,
+          "24585": 532,
+          "24586": 734
+        },
+        "vehicle_semantic_pixels": 1749,
+        "pose": {
+          "t": [
+            0.0,
+            -8000.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              2,
+              1
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            0.0,
+            80.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      {
+        "frame": 8,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "crushed_black_ratio": 0.00045910493827160494,
+        "rgb_mean": 105.39213236239712,
+        "rgb_sha256": "7b058e708f304149c58d1c0ee87820d4c30894696bfda5496cff1b7a1dafadcf",
+        "distinct_instances": 585,
+        "vehicle_instance_pixels": {
+          "24584": 459,
+          "24585": 486,
+          "24586": 654
+        },
+        "vehicle_semantic_pixels": 1603,
+        "pose": {
+          "t": [
+            8000.0,
+            -8000.0,
+            13000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 130.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "grid": [
+              2,
+              2
+            ],
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            80.0,
+            80.0,
+            130.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    ],
+    "metrics": {
+      "vehicle_mask_checks": [
+        {
+          "frame": 4,
+          "id": 24584,
+          "pixels": 446,
+          "exact_id_and_semantic_vehicle_pixels": 446
+        },
+        {
+          "frame": 5,
+          "id": 24584,
+          "pixels": 424,
+          "exact_id_and_semantic_vehicle_pixels": 424
+        },
+        {
+          "frame": 8,
+          "id": 24584,
+          "pixels": 459,
+          "exact_id_and_semantic_vehicle_pixels": 459
+        },
+        {
+          "frame": 5,
+          "id": 24585,
+          "pixels": 457,
+          "exact_id_and_semantic_vehicle_pixels": 457
+        },
+        {
+          "frame": 7,
+          "id": 24585,
+          "pixels": 532,
+          "exact_id_and_semantic_vehicle_pixels": 532
+        },
+        {
+          "frame": 8,
+          "id": 24585,
+          "pixels": 486,
+          "exact_id_and_semantic_vehicle_pixels": 486
+        },
+        {
+          "frame": 5,
+          "id": 24586,
+          "pixels": 594,
+          "exact_id_and_semantic_vehicle_pixels": 594
+        },
+        {
+          "frame": 8,
+          "id": 24586,
+          "pixels": 654,
+          "exact_id_and_semantic_vehicle_pixels": 654
+        },
+        {
+          "frame": 2,
+          "id": 24592,
+          "pixels": 352,
+          "exact_id_and_semantic_vehicle_pixels": 352
+        },
+        {
+          "frame": 2,
+          "id": 24593,
+          "pixels": 542,
+          "exact_id_and_semantic_vehicle_pixels": 542
+        },
+        {
+          "frame": 2,
+          "id": 24594,
+          "pixels": 587,
+          "exact_id_and_semantic_vehicle_pixels": 587
+        },
+        {
+          "frame": 2,
+          "id": 24595,
+          "pixels": 565,
+          "exact_id_and_semantic_vehicle_pixels": 565
+        },
+        {
+          "frame": 1,
+          "id": 24601,
+          "pixels": 470,
+          "exact_id_and_semantic_vehicle_pixels": 470
+        },
+        {
+          "frame": 2,
+          "id": 24601,
+          "pixels": 444,
+          "exact_id_and_semantic_vehicle_pixels": 444
+        },
+        {
+          "frame": 1,
+          "id": 24603,
+          "pixels": 513,
+          "exact_id_and_semantic_vehicle_pixels": 513
+        },
+        {
+          "frame": 2,
+          "id": 24603,
+          "pixels": 496,
+          "exact_id_and_semantic_vehicle_pixels": 496
+        },
+        {
+          "frame": 1,
+          "id": 24604,
+          "pixels": 718,
+          "exact_id_and_semantic_vehicle_pixels": 717
+        },
+        {
+          "frame": 2,
+          "id": 24604,
+          "pixels": 672,
+          "exact_id_and_semantic_vehicle_pixels": 672
+        }
+      ],
+      "frames": 9,
+      "bad_frames": 0,
+      "per_frame": [
+        {
+          "frame": 0,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 1,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 2,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 3,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 4,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 5,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 6,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 7,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        },
+        {
+          "frame": 8,
+          "depth_alignment": 1.0,
+          "sem_vs_inst_parity": 1.0
+        }
+      ],
+      "visibility_checks": 0,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": null,
+      "crushed_black_ratio": 0.00045910493827160494,
+      "crushed_black_ratio_by_frame": [
+        {
+          "frame": 0,
+          "ratio": 0.0003279320987654321
+        },
+        {
+          "frame": 1,
+          "ratio": 0.00018518518518518518
+        },
+        {
+          "frame": 2,
+          "ratio": 0.0001480516975308642
+        },
+        {
+          "frame": 3,
+          "ratio": 0.00010513117283950617
+        },
+        {
+          "frame": 4,
+          "ratio": 8.728780864197531e-05
+        },
+        {
+          "frame": 5,
+          "ratio": 0.00023196373456790123
+        },
+        {
+          "frame": 6,
+          "ratio": 0.00020495756172839505
+        },
+        {
+          "frame": 7,
+          "ratio": 0.00010464891975308641
+        },
+        {
+          "frame": 8,
+          "ratio": 0.00045910493827160494
+        }
+      ],
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": true,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 4.0,
+        "class_gradient_p75": {
+          "grass": 4.0,
+          "building": 4.0,
+          "road": 3.0
+        },
+        "frames": 27
+      }
+    },
+    "asset_checks": [
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 10/10",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 0, failures 0"
+      }
+    ],
+    "gates": {
+      "gate_grounding": {
+        "min_error_m": -0.207780077525329,
+        "checked": 1197,
+        "worst_positive_error_m": 0.014410155799559066
+      },
+      "gate_road_continuity": {
+        "junctions": 60,
+        "crosswalks": 184,
+        "bridge_structures": {
+          "deck": 5,
+          "abutment": 10,
+          "wing_wall": 20,
+          "pier": 5
+        },
+        "sidewalk": {
+          "area_m2": 29570.16739077377,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "curb_border": {
+          "area_m2": 3316.4336504750577,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "abutment_clearance_m": {
+          "min": 0.04999870549329488,
+          "count": 10
+        },
+        "support_contacts": 15,
+        "min_embed_m": 0.6838728198827637
+      },
+      "gate_asset_sanity": {
+        "forbidden_hits": 0,
+        "tree_height_range_m": [
+          4.1,
+          13.774232907313618
+        ],
+        "tree_height_band_errors": 0
+      },
+      "gate_visual_fidelity": {
+        "gradient_p75_median": 4.0,
+        "class_gradient_p75": {
+          "grass": 4.0,
+          "building": 4.0,
+          "road": 3.0
+        },
+        "frames": 27
+      },
+      "gate_junction_gapless": {
+        "junctions": 60,
+        "arms": 184,
+        "endpoint_checks": 1656,
+        "max_gap_m": 9.410656088411855e-06,
+        "max_z_step_m": 0.0,
+        "max_uncovered_width_m": 0.0,
+        "max_unpaved_area_m2": 0.0,
+        "failures": 0
+      },
+      "gate_vegetation_building_clearance": {
+        "vegetation_count": 1031,
+        "obstacle_count": 22638,
+        "violations": 0,
+        "min_anchor_clearance_m": 1.2999209827702318,
+        "min_canopy_clearance_m": 0.3521474253907065
+      },
+      "gate_facade_openings": {
+        "checked_buildings": 291,
+        "passed_buildings": 291,
+        "mounted_assets": 291,
+        "max_wall_contact_error_m": 4.596323321948148e-14,
+        "windows": 1897,
+        "doors": 291,
+        "min_window_recess_m": 0.16999999999997684,
+        "min_door_recess_m": 0.17999999999997662,
+        "opening_area_ratio_range": [
+          0.12478946618734778,
+          0.2648365713940123
+        ]
+      },
+      "gate_vehicle_real_assets": {
+        "vehicle_count": 15,
+        "photoreal_count": 15,
+        "grounded_count": 15,
+        "max_contact_error_m": 3.726241465606961e-06,
+        "failures": []
+      }
+    },
+    "errors": [],
+    "visible_vehicle_id_and_class_hits": 18
+  },
+  "junction": {
+    "pose": {
+      "t": [
+        -150.33665203525038,
+        -2391.746303053378,
+        2900.0
+      ],
+      "r_quat": [
+        0.5,
+        0.5,
+        0.5,
+        -0.5
+      ],
+      "sensor_id": "cam_front",
+      "meta": {
+        "frame_kind": "junction_closeup"
+      },
+      "t_ir": [
+        -1.503366520352504,
+        23.91746303053378,
+        29
+      ],
+      "r_quat_ir": [
+        0.5000000000000001,
+        -0.5000000000000001,
+        0.5000000000000001,
+        0.5000000000000001
+      ]
+    },
+    "intrinsics": {
+      "model": "pinhole",
+      "width": 1920,
+      "height": 1080,
+      "fx": 960.0,
+      "fy": 960.0,
+      "cx": 960.0,
+      "cy": 540.0
+    },
+    "identical_to_m101": true,
+    "arms": {
+      "road_t7": {
+        "m10_1": {
+          "road": 2248,
+          "sidewalk": 32,
+          "grass": 3741
+        },
+        "m11": {
+          "road": 6021
+        }
+      },
+      "road_t9": {
+        "m10_1": {
+          "road": 759,
+          "grass": 5260
+        },
+        "m11": {
+          "road": 6019
+        }
+      },
+      "road_t17": {
+        "m10_1": {
+          "bridge": 6051,
+          "grass": 143
+        },
+        "m11": {
+          "road": 6194
+        }
+      },
+      "road_t52": {
+        "m10_1": {
+          "road": 3416,
+          "grass": 2058
+        },
+        "m11": {
+          "road": 5474
+        }
+      }
+    },
+    "top_vertices": 157,
+    "top_triangles": 155,
+    "arm_pixel_count": 23708,
+    "m101_grass": 11202,
+    "m11_grass": 0
+  },
+  "junction_method": "M10.1 and M11 frame 4 at identical pose and intrinsics. Project IR mouths excluding 0.1 m at each end, +/- 0.32 m transverse. Count unique in-frame semantic pixels per arm.",
+  "road_gradient": {
+    "0": [
+      193041,
+      [
+        1.259,
+        3.3
+      ],
+      [
+        1.494,
+        5.527
+      ]
+    ],
+    "1": [
+      215375,
+      [
+        1.063,
+        3.722
+      ],
+      [
+        1.162,
+        2.945
+      ]
+    ],
+    "2": [
+      74794,
+      [
+        1.545,
+        9.357
+      ],
+      [
+        1.902,
+        15.041
+      ]
+    ],
+    "3": [
+      15089,
+      [
+        2.111,
+        29.198
+      ],
+      [
+        1.443,
+        9.261
+      ]
+    ],
+    "4": [
+      520035,
+      [
+        1.223,
+        3.41
+      ],
+      [
+        1.533,
+        5.249
+      ]
+    ],
+    "5": [
+      133508,
+      [
+        1.285,
+        4.085
+      ],
+      [
+        1.366,
+        6.608
+      ]
+    ],
+    "pooled_mean_abs_and_squared": [
+      [
+        1.2388956546783447,
+        4.251918315887451
+      ],
+      [
+        1.4605796337127686,
+        5.710626125335693
+      ]
+    ]
+  },
+  "road_method": "Same six campus cameras, intersection of road masks after three 4-neighbour erosions. Per frame [pixel count, M10.1, M11]. Pairs are mean max absolute luma difference and its mean square for adjacent x,y pixels.",
+  "mosaic": {
+    "schema_version": "argus_orthophoto_mosaic/1.0",
+    "source": "ue5_photographic_mosaic",
+    "crs": "EPSG:32649",
+    "transform": [
+      0.3,
+      0.0,
+      292909.1381539412,
+      0.0,
+      -0.3,
+      3768054.4582024836
+    ],
+    "shape": [
+      1008,
+      1399,
+      3
+    ],
+    "frame_count": 9,
+    "coverage_m": [
+      419.7,
+      302.4
+    ],
+    "seam_mae_rgb": 4.882991826092756,
+    "raw_overlap_mae_rgb": 11.465411133236355,
+    "projection_modes": [
+      "depth_pinhole_nadir"
+    ],
+    "resampling": "bilinear_footprint_splat",
+    "exposure_scales": [
+      0.9820895518309078,
+      0.9676470146707195,
+      0.9676470146707195,
+      1.0,
+      0.9850298947767179,
+      1.0061161846195885,
+      1.0217390825321582,
+      1.0378548905009777,
+      1.0378548905009777
+    ],
+    "color_offsets": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        4.4514617919921875,
+        3.4335174560546875,
+        3.73089599609375
+      ],
+      [
+        2.3826446533203125,
+        1.23919677734375,
+        3.0210952758789062
+      ],
+      [
+        -1.8113937377929688,
+        -2.2441635131835938,
+        -1.7323760986328125
+      ],
+      [
+        2.7482757568359375,
+        2.372814178466797,
+        3.5683326721191406
+      ],
+      [
+        -0.0783843994140625,
+        -1.2868194580078125,
+        1.6729965209960938
+      ],
+      [
+        -4.50921630859375,
+        -3.785064697265625,
+        -2.6459808349609375
+      ],
+      [
+        -3.525177001953125,
+        -3.2448959350585938,
+        -0.8530426025390625
+      ],
+      [
+        -4.261390686035156,
+        -4.715839385986328,
+        -0.4451274871826172
+      ]
+    ],
+    "internal_holes_before": 96465,
+    "internal_holes_after": 0,
+    "path": "datasets/river_valley_town_800m_m11_mosaic/ortho.tif",
+    "sha256": "83a13a0d23c5c99ce8d485a03c6b805092572aeab93f810069a12841cf48ec86",
+    "tags": {
+      "ARGUS_ORTHO_SOURCE": "ue5_photographic_mosaic",
+      "AREA_OR_POINT": "Area"
+    },
+    "resolution_m": [
+      0.3,
+      0.3
+    ],
+    "read_crs": "EPSG:32649",
+    "historical_seam_target_lt_4_5": false
+  },
+  "lighting": {
+    "pre_bounce_crushed": [
+      {
+        "frame": 0,
+        "ratio": 0.005516292271743338
+      },
+      {
+        "frame": 1,
+        "ratio": 0.06450301764133014
+      },
+      {
+        "frame": 2,
+        "ratio": 0.01727860707368261
+      },
+      {
+        "frame": 3,
+        "ratio": 0.00011845384459254872
+      },
+      {
+        "frame": 4,
+        "ratio": 0.0019444444444444444
+      },
+      {
+        "frame": 5,
+        "ratio": 0.003978587962962963
+      },
+      {
+        "frame": 6,
+        "ratio": 0.0008342978395061728
+      },
+      {
+        "frame": 7,
+        "ratio": 0.0032407407407407406
+      },
+      {
+        "frame": 8,
+        "ratio": 0.00461373824498199
+      },
+      {
+        "frame": 9,
+        "ratio": 0.055740748385439604
+      },
+      {
+        "frame": 10,
+        "ratio": 0.02335696662338327
+      },
+      {
+        "frame": 11,
+        "ratio": 0.005532202906811058
+      }
+    ],
+    "pre_bounce_log": {
+      "path": "build/m11_townfinalcap.log",
+      "sha256": "c44d9035cc314dc241bc8cf5fe81c16d283a2396c5badf928da6f766317482ef",
+      "duration": "Elapsed 42.6277293 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=12 dir=E:\\Argus\\build\\river_valley_town_800m_m11\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "specified_sky_probe": {
+      "path": "build/m11_skytest.log",
+      "sha256": "dd264ba0488f22691f1bd092242ba7cc5e1c6de34289d3580b78cf143c2b9462",
+      "duration": "Elapsed 35.5941096 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=6 dir=E:\\Argus\\build\\river_valley_town_800m_m11\\ue5\\sky_test"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "bounce_probe": {
+      "path": "build/m11_bouncetest.log",
+      "sha256": "8f55486571a1dc405581cd5566c512c35d479da37843d52da2510f49ea609e59",
+      "duration": "Elapsed 33.5464339 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=6 dir=E:\\Argus\\build\\river_valley_town_800m_m11\\ue5\\bounce_test"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "probe_indices": [
+      1,
+      9,
+      10,
+      0,
+      4,
+      2
+    ],
+    "specified_sky_crushed": [
+      0.064645,
+      0.055747,
+      0.023365,
+      0.005434,
+      0.001944,
+      0.017281
+    ],
+    "bounce_crushed": [
+      0.005491,
+      0.00858,
+      0.000646,
+      0.002474,
+      5e-06,
+      0.000405
+    ],
+    "saved_both_levels": {
+      "path": "build/m11_lighting.log",
+      "sha256": "a352122ce605f0c733e90911ed3ada77dec63dce0a1abf8c9b7fd6d120a86232",
+      "duration": "Elapsed 28.2384606 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE applied bounce to both levels"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0
+    },
+    "pavement_bounce": {
+      "pitch_deg": 28,
+      "yaw_deg": 45,
+      "intensity": 0.86,
+      "color": [
+        235,
+        222,
+        198
+      ],
+      "cast_shadows": false
+    }
+  },
+  "render_notes": [
+    "Campus initially hit a protected legacy decal property. Retry set the writable blend and domain. Transient opaque-domain warnings preceded each finished translucent graph during that build. The final source sets blend first, as exercised in the town build.",
+    "The full scene builds were followed by transform-only editor updates from fresh offline recompilations of the same worlds. Only paint poses changed at that stage. Both maps subsequently received a fixed upward diffuse fill for the SM5 path, also integrated in the final builder. Final RGB and truth outputs were captured from the saved levels after reload.",
+    "Legacy UE automation assertions at process startup counted separately from script and shader errors.",
+    "Window glass is reflective tinted opaque for stable stencil and depth. Vehicle masks are checked per frame for visible oracle centres with at least 0.01% projected box area. Projectors leave geometry truth with their receivers."
+  ],
+  "tools": {
+    "m11ue.ps1": {
+      "path": "build/m11ue.ps1",
+      "sha256": "df833af805166da91327f1a3c0773d3c4217354ba82d9c6e20296f13f4fe7db2"
+    },
+    "m11apply.py": {
+      "path": "build/m11apply.py",
+      "sha256": "c60f2959fee2d3a20ae0b10be3dc7f6177ea1df1ce1d7530a1d4af062ee86e76"
+    },
+    "m11delta.py": {
+      "path": "build/m11delta.py",
+      "sha256": "52d4057bf418d29c2ecb7bba82aa0fd16fbcbaa51842877933d2b64758b3f184"
+    },
+    "m11junction.py": {
+      "path": "build/m11junction.py",
+      "sha256": "033ae25477ad4190094bd0d7b3296225d4782998b12a45985736887c2ef6dc40"
+    },
+    "m11ortho.py": {
+      "path": "build/m11ortho.py",
+      "sha256": "0c866ae38e7525e3029694236a77e2838927c052c3ca64a5273277d8d2ead7c4"
+    },
+    "m11gradient.py": {
+      "path": "build/m11gradient.py",
+      "sha256": "b3799133399905dd4b8972ece898c72f53e173c4ce33807bafca56e3f63e2728"
+    },
+    "m11stripes.py": {
+      "path": "build/m11stripes.py",
+      "sha256": "540845463c6dc8a35cfa8d64dd203073c076f6ea3096c28e934289a6c6ecc552"
+    }
+  },
+  "rgb_evidence": {
+    "campus_junction_closeup": {
+      "path": ".agent-workbench/verification/m11_campus_junction_closeup_rgb.png",
+      "sha256": "f8740c4060ba855b95ece11030ee88c9a4c7167e358337571cf023d67f4c0d57",
+      "frame": 4,
+      "source": "datasets\\palimpsest_campus_800m_m11_episode\\rgb\\frame_0004.png"
+    },
+    "campus_oblique": {
+      "path": ".agent-workbench/verification/m11_campus_oblique_rgb.png",
+      "sha256": "bad8a94e5735105395a6067892fa907b3bdf33e809f85e64f3d86662b4fe55ca",
+      "frame": 2,
+      "source": "datasets\\palimpsest_campus_800m_m11_episode\\rgb\\frame_0002.png"
+    },
+    "campus_street": {
+      "path": ".agent-workbench/verification/m11_campus_street_rgb.png",
+      "sha256": "a4229fbbac61498403ab9245bf5debe668c77dc6117b6e660f1c2eab8fa4b5f2",
+      "frame": 0,
+      "source": "datasets\\palimpsest_campus_800m_m11_episode\\rgb\\frame_0000.png"
+    },
+    "river_valley_oblique": {
+      "path": ".agent-workbench/verification/m11_river_valley_oblique_rgb.png",
+      "sha256": "4f7b226751caca9657671d308ae3c1ed0b00b13b87ba4b4ae7edf601ebe1400a",
+      "frame": 7,
+      "source": "datasets\\river_valley_town_800m_m11_episode\\rgb\\frame_0007.png"
+    },
+    "river_valley_riverbend": {
+      "path": ".agent-workbench/verification/m11_river_valley_riverbend_rgb.png",
+      "sha256": "7c2b89bce3a6ee4a77420788a1f65cdf7c365f0e06493ec894fc2e80a82735db",
+      "frame": 6,
+      "source": "datasets\\river_valley_town_800m_m11_episode\\rgb\\frame_0006.png"
+    },
+    "river_valley_nadir": {
+      "path": ".agent-workbench/verification/m11_river_valley_nadir_rgb.png",
+      "sha256": "fb60b5e8cb5026b31eb30ea8de3a01c3da849dc57acff8cc6f39900620e6a214",
+      "frame": 4,
+      "source": "datasets\\river_valley_town_800m_m11_episode\\rgb\\frame_0004.png"
+    },
+    "river_valley_bridge": {
+      "path": ".agent-workbench/verification/m11_river_valley_bridge_rgb.png",
+      "sha256": "08b2fe72a6f31c37e9ec19fc706d4fd84e2375bf080fb7f5e0fd684f01bd94d6",
+      "frame": 3,
+      "source": "datasets\\river_valley_town_800m_m11_episode\\rgb\\frame_0003.png"
+    },
+    "river_valley_street": {
+      "path": ".agent-workbench/verification/m11_river_valley_street_rgb.png",
+      "sha256": "ed109b24d0b21478dfdf627a9b57de42fffe6638260aa64d3ddc2715a22191eb",
+      "frame": 0,
+      "source": "datasets\\river_valley_town_800m_m11_episode\\rgb\\frame_0000.png"
+    },
+    "facade_vehicle_closeup": {
+      "path": ".agent-workbench/verification/m11_facade_vehicle_closeup_rgb.png",
+      "sha256": "a33c198844fedf8cadfb4cfc7a7c4b14f07fb153082e084631b40e2fc5aad03b",
+      "frame": 1,
+      "source": "datasets\\river_valley_town_800m_m11_episode\\rgb\\frame_0001.png"
+    },
+    "river_valley_parking": {
+      "path": ".agent-workbench/verification/m11_river_valley_parking_rgb.png",
+      "sha256": "73787e9121a4756b8aa0bd32bf3b6f1bee56cac75664251650e318760539cec7",
+      "frame": 10,
+      "source": "datasets\\river_valley_town_800m_m11_episode\\rgb\\frame_0010.png"
+    },
+    "mosaic": {
+      "path": ".agent-workbench/verification/m11_river_valley_mosaic_preview.png",
+      "sha256": "c86da571c239b1a5c5417c4d6c5f9af1ad6d1e3810de4b9d1e0c44e419dfc851"
+    }
+  },
+  "visual_review": [
+    "Same camera on campus n21. Four continuous asphalt mouths, curved sidewalks and all four zebra crossings. No exposed abutment in the seam bands.",
+    "Street frame 0 shows a manhole, two cars, balcony, window reveals, steps and door. Frame 1 shows the exterior AC unit, recessed glazing, projecting sill and EV. The procedural grammar currently decorates the street-facing elevation. Side and rear elevations remain plain.",
+    "Car glass is opaque with a blue reflection tint. Tree and facade clearance is measured using the authored scaled envelope.",
+    "Aerial mosaic shows a continuous central bend. Partial roof shadows, ghosting and some local changes in tone remain near the outside edges."
+  ]
+}

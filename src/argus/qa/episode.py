@@ -38,7 +38,7 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
         add("episode.world_hash", meta.get("world_hash") == current_hash,
             f"world hash {meta.get('world_hash')} == current {current_hash}")
     qa_cfg = meta.get("qa", {}) if isinstance(meta.get("qa", {}), dict) else {}
-    crushed_black_hard = bool(crushed_black_hard or qa_cfg.get("crushed_black_hard", False))
+    crushed_black_hard = bool("m11" in world.extensions or crushed_black_hard or qa_cfg.get("crushed_black_hard", False))
     crushed_black_max = float(qa_cfg.get("crushed_black_max", crushed_black_max))
     frames = [json.loads(l) for l in (ep / "frames.jsonl").read_text("utf-8").splitlines() if l.strip()] if (ep / "frames.jsonl").is_file() else []
     add("episode.depth_semantics", meta.get("depth", {}).get("semantics") in DEPTH_SEMANTICS
@@ -135,9 +135,12 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
                   and (getattr(next((a for a in world.assets if a.asset_id == n.geometry.asset_id), None), "pcg", {}) or {}).get("role") != "decal"}
     if asset_iids:
         seen = set()
+        frame_ids = {}
+        vehicle_checks = []
         for fr in frames:
             inst = np.array(Image.open(ep / fr["files"]["instance"])).astype(np.int64)
             seen |= set(int(v) for v in np.unique(inst))
+            frame_ids[fr["frame_idx"]] = inst.astype(np.uint16)
         # scope: episode targets + assets the oracle says are visible in some frame
         from ..ir.core import CameraIntrinsics
         intr = next((s.intrinsics for s in world.sensors), None) or CameraIntrinsics(
@@ -156,10 +159,13 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
             ref = next((a for a in world.assets if a.asset_id == n.geometry.asset_id), None)
             if (getattr(ref, "pcg", {}) or {}).get("role") == "decal":
                 continue
-            if n.semantic.instance_id in scoped:
+            vehicle = "m11" in world.extensions and n.semantic.cls == "vehicle"
+            if n.semantic.instance_id in scoped and not vehicle:
                 continue
             for fr in frames:
-                if oracles.ray.pixel_fraction(n, fr["t"], fr["r_quat"], intr) < min_pixel_fraction:
+                inst = frame_ids[fr["frame_idx"]]
+                threshold = .0001 if vehicle else min_pixel_fraction
+                if oracles.ray.pixel_fraction(n, fr["t"], fr["r_quat"], intr) < threshold:
                     continue
                 # Frustum overlap alone is not visibility: city vegetation behind a
                 # building must not be required in the rendered instance mask.
@@ -182,12 +188,24 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
                 v = int(round(intr.cy - intr.fy * local[2] / local[0]))
                 if not (0 <= u < inst.shape[1] and 0 <= v < inst.shape[0]):
                     continue
+                if vehicle:
+                    # Determine visibility before consulting the rendered mask.
+                    # Require the exact ID in this frame, not in another view.
+                    iid = n.semantic.instance_id
+                    px = int((inst == iid).sum())
+                    vehicle_checks.append(dict(frame=fr["frame_idx"], id=iid, pixels=px))
+                    scoped.add(iid)
+                    if not px:
+                        add("episode.vehicle_masks", False, f"frame {fr['frame_idx']}: missing vehicle {iid}")
+                    continue
                 y0, y1 = max(0, v-8), min(inst.shape[0], v+9)
                 x0, x1 = max(0, u-8), min(inst.shape[1], u+9)
                 if not np.any(inst[y0:y1, x0:x1] == n.semantic.instance_id):
                     continue
                 scoped.add(n.semantic.instance_id)
                 break
+        if "m11" in world.extensions:
+            metrics["vehicle_mask_checks"] = vehicle_checks
         missing = scoped - seen
         add("episode.asset_masks", not missing,
             f"glTF asset ids present in masks (oracle-visible scope): {len(scoped) - len(missing)}/{len(scoped)}", {"missing_instance_ids": sorted(missing)})
