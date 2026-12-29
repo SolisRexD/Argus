@@ -204,6 +204,7 @@ def enhance_episode(source: Path | str, out: Path | str, backend: str = "identit
     if backend == "cosmos_transfer":
         from .cosmos_transfer import CosmosOptions
         cfg = CosmosOptions.model_validate(options)
+        options = cfg.model_dump()
         if cfg.max_retries:
             from ..qa.sim2real import EpisodeAudit
             audit = EpisodeAudit(cfg.world_dir, root)
@@ -244,12 +245,12 @@ def _verify(root: Path, dst: Path) -> list[str]:
     manifest = _Provenance.model_validate_json(_local(dst, _PROVENANCE).read_bytes())
     if len(source) != len(frames) or len(source) != len(manifest.frames):
         return ["frame count differs from source"]
+    issues = []
     if manifest.backend == "cosmos_transfer":
         from .cosmos_transfer import verify_execution
         verify_execution(manifest)
     elif manifest.attempts is not None:
         issues.append("unexpected remote attempt history")
-    issues = []
     if (manifest.source_frames_sha256 != sha256_file(root / "frames.jsonl")
             or manifest.frames_sha256 != sha256_file(dst / "frames.jsonl")):
         issues.append("frame manifest hash mismatch")

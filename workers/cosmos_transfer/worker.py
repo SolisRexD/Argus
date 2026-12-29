@@ -15,10 +15,10 @@ import time
 from PIL import Image
 
 if __package__:
-    from .checkpoints import BRANCHES, MIRROR, REPO, UPSTREAM, VAE, REASON, digest
+    from .checkpoints import BRANCHES, MIRROR, REPO, UPSTREAM, VAE, REASON, GUARD, GUARD_ENCODERS, digest
     from argus.enhancers.gpu_guard import WorkerError, guard, select_gpus
 else:  # standalone deployment copies gpu_guard.py alongside this script
-    from checkpoints import BRANCHES, MIRROR, REPO, UPSTREAM, VAE, REASON, digest
+    from checkpoints import BRANCHES, MIRROR, REPO, UPSTREAM, VAE, REASON, GUARD, GUARD_ENCODERS, digest
     from gpu_guard import WorkerError, guard, select_gpus
 
 ROOT = Path(__file__).resolve().parent
@@ -38,8 +38,21 @@ def validate(job):
     data = json.loads((folder / "conditioning.json").read_text("utf8"))
     if req["schema"] != "argus_cosmos/1" or data["schema"] != "argus_conditions/1":
         raise WorkerError("bad_schema")
+    mode = req.get("guardrail_mode", "full")
+    if mode == "synthetic_qwen_only":
+        allow = ROOT / "approved_synthetic.json"
+        if (not allow.is_file() or digest(folder / "conditioning.json") not in json.loads(allow.read_text())
+                or req["composite_mode"] != "none"):
+            raise WorkerError("synthetic_input_not_approved")
+    elif mode != "full":
+        raise WorkerError("invalid_guardrail_mode")
     if select_gpus(req["gpu_uuids"], req["num_gpus"]) != req["gpu_uuids"]:
         raise WorkerError("invalid_gpu_selection")
+    steps = req.get("guided_steps", 0)
+    if type(steps) is not int or not 0 <= steps < req["num_steps"] <= 100:
+        raise WorkerError("invalid_schedule")
+    if "visual_blur" in req and (not steps or req["visual_blur"] not in ("very_low", "low", "medium")):
+        raise WorkerError("invalid_visual_preprocessing")
     w = req["control_weights"]
     if (set(w) != set(STREAMS[:-1]) or not all(0 <= x <= 1 for x in w.values())
             or req["preset"] not in {"daylight_natural", "overcast_wet"}
@@ -66,11 +79,12 @@ def validate(job):
     return req, data
 
 
-def encode(folder, dest, count, fps):
+def encode(folder, dest, count, fps, start=0):
     """Lossless RGB H.264, no RGB-to-YUV transform or chroma subsampling."""
     from imageio_ffmpeg import get_ffmpeg_exe
     subprocess.run([get_ffmpeg_exe(), "-loglevel", "error", "-nostdin", "-y", "-framerate", str(fps),
-                    "-i", str(folder / "frame_%04d.png"), "-frames:v", str(count), "-vcodec", "libx264rgb",
+                    "-start_number", str(start), "-i", str(folder / "frame_%04d.png"),
+                    "-frames:v", str(count), "-vcodec", "libx264rgb",
                     "-pix_fmt", "rgb24", "-crf", "0", "-preset", "fast", "-threads", "4", str(dest)],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -102,11 +116,24 @@ def make_specs(job, req, data):
         chunk = min(93, 4 * math.ceil((count - 1) / 4) + 1) if temporal else 1
         spec = dict(name=f"sample_{i:04}", video_path=media("visual"), prompt=req["prompt"],
                     resolution=RESOLUTION[tuple(data["size"])], keep_input_resolution=True,
-                    max_frames=count if temporal else 1, seed=req["seed"], guidance=3,
-                    num_steps=35, num_video_frames_per_chunk=chunk)
+                    max_frames=count if temporal else 1, seed=req["seed"], guidance=req["guidance"],
+                    num_steps=req["num_steps"], num_video_frames_per_chunk=chunk)
+        guided = req.get("guided_steps", 0)
+        if guided:
+            # Use the actual grayscale weights during the early RF steps.
+            # Upstream binarizes NPZ masks, but reads RGB MP4 as a soft mask.
+            mask = job / "lock.mp4"
+            if not temporal:
+                mask = job / f"lock_{i:04}.mp4"
+                encode(controls / "lock", mask, 1, data["fps"], i)
+            spec.update(guided_generation_mask=str(mask), guided_generation_step_threshold=guided - 1)
         for key, weight in req["control_weights"].items():
             branch = dict(control_path=media(key), control_weight=weight)
-            if key == "visual":
+            if key == "visual" and "visual_blur" in req:
+                # A precomputed vis control bypasses Cosmos' visual augmentor.
+                # Use the original video_path and leave all geometry branches explicit.
+                branch = dict(preset_blur_strength=req["visual_blur"], control_weight=weight)
+            elif key == "visual" and not guided:
                 branch.update(mask_path=media("lock"))
             spec["vis" if key == "visual" else key] = branch
         samples.append(spec)
@@ -135,7 +162,30 @@ def reserve(uuids):
         yield query(uuids)
 
 
-def fetch_weights():
+def verified_digest(path):
+    """Reuse a digest only for the same immutable Hub blob and file identity."""
+    path = Path(path).resolve(strict=True)
+    if not re.fullmatch("[0-9a-f]{64}", path.name):
+        return digest(path)
+    cache = ROOT / "checksums"
+    cache.mkdir(exist_ok=True)
+    stamp = cache / (path.name + ".json")
+    def file_id():
+        stat = path.stat()
+        return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
+
+    identity = file_id()
+    if stamp.is_file() and json.loads(stamp.read_text()) == identity:
+        return path.name
+    if digest(path) != path.name or identity != file_id():
+        raise WorkerError("bad_checkpoint_checksum")
+    tmp = stamp.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(identity))
+    tmp.replace(stamp)
+    return path.name
+
+
+def fetch_weights(full=True):
     """Resolve the required tokenizer first, before the four large branch files."""
     from huggingface_hub import hf_hub_download, snapshot_download
     from huggingface_hub.errors import GatedRepoError
@@ -144,7 +194,8 @@ def fetch_weights():
         paths = {"predict/" + file: hf_hub_download(repo, file, revision=revision, endpoint=MIRROR)}
         repo, _, revision = REASON
         reason = Path(snapshot_download(repo, revision=revision, endpoint=MIRROR))
-        for p in reason.glob("*.safetensors"):
+        index = json.loads((reason / REASON[1]).read_text())["weight_map"]
+        for p in sorted({reason / filename for filename in index.values()}):
             paths["reason/" + p.name] = p
         for file, revision in BRANCHES.items():
             paths[file] = hf_hub_download(REPO, file, revision=revision, endpoint=MIRROR)
@@ -152,7 +203,27 @@ def fetch_weights():
         raise WorkerError("checkpoint_access_denied") from None
     except Exception:
         raise WorkerError("checkpoint_fetch_failed") from None
-    return {name: digest(p) for name, p in paths.items()}
+    try:
+        if full:
+            repo, revision = GUARD
+            assets = Path(snapshot_download(repo, revision=revision, endpoint=MIRROR,
+                                           allow_patterns=["blocklist/*", "face_blur_filter/Resnet50_Final.pth",
+                                                           "video_content_safety_filter/safety_filter.pt"]))
+            for f in ("face_blur_filter/Resnet50_Final.pth", "video_content_safety_filter/safety_filter.pt"):
+                paths["guard/" + f] = assets / f
+        for repo, revision in GUARD_ENCODERS.items():
+            if not full and not repo.startswith("Qwen/"):
+                continue
+            enc = Path(snapshot_download(repo, revision=revision, endpoint=MIRROR,
+                                         allow_patterns=["*.json", "*.model", "*.txt", "*.safetensors"]))
+            # The pinned guardrail classes resolve model IDs using the "main" ref.
+            ref = enc.parent.parent / "refs/main"
+            ref.parent.mkdir(exist_ok=True)
+            ref.write_text(revision)
+            paths[repo + "/model.safetensors"] = enc / "model.safetensors"
+    except GatedRepoError:
+        raise WorkerError("guardrail_access_denied") from None
+    return {name: verified_digest(p) for name, p in paths.items()}
 
 
 def launch(job, req):
@@ -174,11 +245,18 @@ def execute(job, prepare_only=False):
                     conditions_sha256=digest(job / "input/conditioning.json"))
     uuids = req["gpu_uuids"]
     query(uuids)
-    hashes = fetch_weights()
+    full = req["guardrail_mode"] == "full"
+    if not full:
+        # A synthetic exception only uses the operator's staged, pinned snapshots.
+        os.environ["HF_HUB_OFFLINE"] = "1"
+    hashes = fetch_weights(full)
     with reserve(uuids):
-        env = dict(os.environ, CUDA_VISIBLE_DEVICES=",".join(uuids))
+        env = dict(os.environ, CUDA_VISIBLE_DEVICES=",".join(uuids), OMP_NUM_THREADS="8",
+                   HF_HUB_OFFLINE="1", PYTORCH_ALLOC_CONF="expandable_segments:True")
+        launched = time.monotonic()
         proc = subprocess.run(launch(job, req), cwd=ROOT / "upstream", env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        inference_s = time.monotonic() - launched
     if proc.returncode:
         code = (job / "runtime_error.txt")
         kind = code.read_text().strip() if code.is_file() else ""
@@ -190,7 +268,15 @@ def execute(job, prepare_only=False):
     info = dict(model_id=REPO, checkpoints=hashes, gpu_uuids=uuids, num_gpus=len(uuids),
                 size=data["size"], seed=req["seed"], prompt=req["prompt"],
                 control_weights=req["control_weights"], elapsed_s=time.monotonic() - start,
-                upstream_commit=UPSTREAM, spec_sha256=digest(job / "samples.json"))
+                upstream_commit=UPSTREAM, spec_sha256=digest(job / "samples.json"),
+                guidance=req["guidance"], num_steps=req["num_steps"], inference_s=inference_s,
+                guided_steps=req.get("guided_steps", 0),
+                visual_blur=req.get("visual_blur", "none"),
+                guardrails=dict(mode=req["guardrail_mode"], offload=True, qwen3guard=True,
+                                qwen_revision=GUARD_ENCODERS["Qwen/Qwen3Guard-Gen-0.6B"],
+                                blocklist=full, video_filter=full, face_blur=full,
+                                revision=GUARD[1] if full else None),
+                peak_mib={uid: json.loads((job / f"peak_{i}.json").read_text()) for i, uid in enumerate(uuids)})
     return dict(status="ok", frame_count=count, sha256=files, provenance=info)
 
 

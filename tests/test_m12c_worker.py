@@ -30,6 +30,34 @@ def _job(root, count=2, temporal=False, cards=1):
     return request, data
 
 
+def test_native_guidance_applies_lock_only_in_latent_steps(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(worker, "encode", lambda *args: calls.append(args))
+    req, data = _job(tmp_path)
+    req.update(guided_steps=14, num_steps=20)
+    specs = worker.make_specs(tmp_path, req, data)
+    assert [c[-1] for c in calls] == [0, 1]
+    for i, s in enumerate(specs):
+        assert s["guided_generation_mask"].endswith(f"lock_{i:04}.mp4")
+        assert s["guided_generation_step_threshold"] == 13 and "mask_path" not in s["vis"]
+    video, = worker.make_specs(tmp_path, req, dict(data, temporal=True, frame_count=25))
+    assert video["guided_generation_mask"].endswith("lock.mp4")
+    with pytest.raises(ValueError):
+        CosmosOptions(guided_steps=20, num_steps=20)
+
+
+def test_native_visual_augmentor_keeps_precomputed_geometry(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "encode", lambda *args: None)
+    _, data = _job(tmp_path, temporal=True)
+    req = _request(CosmosOptions(guided_steps=12, visual_blur="very_low"), 42, {}, 0)
+    s, = worker.make_specs(tmp_path, req, data)
+    assert s["vis"] == dict(preset_blur_strength="very_low", control_weight=req["control_weights"]["visual"])
+    assert s["video_path"].endswith("visual.mp4")
+    assert all(s[k]["control_path"].endswith(k+".mp4") for k in ("edge", "depth", "seg"))
+    with pytest.raises(ValueError):
+        CosmosOptions(visual_blur="low")
+
+
 def test_cpu_preparation_separates_stills(tmp_path, monkeypatch):
     _job(tmp_path)
     monkeypatch.setattr(worker, "query", lambda *_: pytest.fail("GPU touched by CPU preparation"))
@@ -80,3 +108,33 @@ def test_refuse_before_download_or_launch(tmp_path, monkeypatch, failure):
     assert err.value.reason["code"] == {"busy": "gpu_busy", "uuid": "invalid_gpu_selection",
                                         "tamper": "control_checksum_mismatch", "hidden": "gpu_not_visible"}[failure]
     assert not (tmp_path / "output").exists()
+
+
+def test_synthetic_guardrail_exception_bound_to_approved_controls(tmp_path, monkeypatch):
+    req, _ = _job(tmp_path)
+    monkeypatch.setattr(worker, "ROOT", tmp_path)
+    req["guardrail_mode"] = "synthetic_qwen_only"
+    worker.write_json(tmp_path / "request.json", req)
+    with pytest.raises(WorkerError, match="synthetic_input_not_approved"):
+        worker.validate(tmp_path)
+    approved = worker.digest(tmp_path / "input/conditioning.json")
+    worker.write_json(tmp_path / "approved_synthetic.json", [approved])
+    worker.validate(tmp_path)
+    req["composite_mode"] = "lock_blend"
+    worker.write_json(tmp_path / "request.json", req)
+    with pytest.raises(WorkerError, match="synthetic_input_not_approved"):
+        worker.validate(tmp_path)
+
+
+def test_hash_cache_invalidates_on_blob_replacement(tmp_path, monkeypatch):
+    import hashlib
+    monkeypatch.setattr(worker, "ROOT", tmp_path)
+    path = tmp_path / hashlib.sha256(b"first").hexdigest()
+    path.write_bytes(b"first")
+    assert worker.verified_digest(path) == path.name
+    assert worker.verified_digest(path) == path.name
+    other = tmp_path / "other"
+    other.write_bytes(b"other")
+    other.replace(path)
+    with pytest.raises(WorkerError, match="bad_checkpoint_checksum"):
+        worker.verified_digest(path)

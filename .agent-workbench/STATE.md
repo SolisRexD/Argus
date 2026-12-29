@@ -157,3 +157,11 @@
 - `lab-09-dyy:/root/argus-m12c` 部署上游 `2ff49d0`、Python 3.13.18、torch 2.9.1+cu130。GPU 隐藏时，官方配置解析和媒体读取器对 25 帧 12 fps 视频与 12 张独立古镇机位的五路输入逐通道回读，185 份 1280×720 栅格与打包值完全一致。CPU 冒烟未加载权重。保留上游锁文件，`uv pip check` 的三处元数据冲突及完整模型导入的 GPU 前置条件见 RFC。
 - 回放 M12-B 六段 66 帧测量，冻结阈值和三份裁判模块哈希一致。5/5 负例被拦截。车载原图 mIoU 0.854894，升格至少 0.874894。古镇按 8 张街景与 4 张航拍分域。此处没有复跑感知网络。
 - 17:40–17:42（UTC+8）授权 GPU 0/6 均在运行其他容器的计算，宿主机空闲 25387/17382 MiB，未探测 CUDA 或启动推理。镜像的 Predict2.5-2B 固定版 tokenizer.pth 返回 403，工作区无对应缓存。转入 C2 前须重新核实镜像访问、看板归属与设备状态。尚无候选、实测升格分数和对比图。证据见 `verification/m12c_world_model_sim2real.json`。
+
+## 2026-12-29 · M12-C Phase C2 真机实测，独立门禁拒绝升格
+
+- C1 基线 `40af974`。已完成两项前置修正。正式输出 `composite_mode=none`，消融不能升格。物理 UUID 准入和显式探测复查已接入。GPU 3 单卡串行完成，GPU 6 未使用。Predict 和另外 5 项元数据均已返回 200。Guardrail1 两个文件仍为 403，本次仅对核准的两份 UE5 合成输入执行 Qwen3Guard 文本检查，例外范围见 DECISIONS。
+- `datasets/m12c_drive_daylight` 25 帧，四次整段 mIoU 为 0.4568、0.7096、0.7187、0.8409。保留第四次。基线 0.8549，目标 0.8749。25 帧和 24 对均有失败，边界 F1 均值 0.7034，Warp L1 / SSIM 为 0.0201 / 0.8632。`datasets/m12c_drive_overcast_wet` 同源同参数，mIoU 0.7644，25 帧和 24 对均有失败，天气变化很弱。两者均为待审候选。
+- `datasets/m12c_town_daylight` 12 帧全部有守恒失败。8 帧街景 mIoU 从 0.7623 提高到 0.7902，人行道改善，植被、车辆和建筑回退。全部 12 帧 mIoU 从 0.6048 提高到 0.6199。禁止以汇总分替代逐帧验收。
+- 全量离线 `uv run --offline pytest -q -o addopts= --tb=short --durations=8` 通过 390 项，901.86 秒。M12-B LIMITS 及冻结模型未变。详见 `verification/m12c_world_model_sim2real.json`、`verification/m12c_drive_compare_strip.jpg` 和 `verification/m12c_town_street_compare.jpg`。原始序列、权重和逐次 CLI 报告留在 Git 外。
+- 额外的强天气对照有可见湿路反光，mIoU 0.6520，20 帧局部深度失败。四组日光、两组阴雨和两组古镇共 174 帧逐一核对远端 PNG 哈希。任务结束后已撤下本次临时授权清单。`milestone_accepted=false`，所有派生集仅供诊断，未升格。

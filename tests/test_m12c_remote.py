@@ -117,8 +117,10 @@ class MockSSH:
             self.data = b.getvalue()
             checksum = hashlib.sha256(self.data).hexdigest()
             hashes = {f"frame_{i:04d}.png": checksum for i in range(2)}
-            info = {k: request[k] for k in ("gpu_uuids", "num_gpus", "control_weights", "seed", "prompt")}
+            info = {k: request[k] for k in ("gpu_uuids", "num_gpus", "control_weights", "seed", "prompt",
+                                            "guidance", "num_steps")}
             info.update(model_id=MODEL, checkpoints={"edge.pt": "e"*64}, size=size, elapsed_s=12.3,
+                        guardrails=dict(mode="full", qwen3guard=True),
                         unknown="not trusted")
             if self.fault == "checksum":
                 hashes["frame_0000.png"] = "0"*64
@@ -147,12 +149,13 @@ def test_cosmos_dual_cli_and_native_lock(episode, tmp_path, ssh):
     out = tmp_path / "result"
     result = CliRunner().invoke(app, ["enhance", str(episode), "--backend", "cosmos_transfer",
         "--out", str(out), "--seed", "42", "--control-weights", '{"visual":0.6, "seg":0.7}',
-        "--options", '{"num_gpus":2,"preset":"overcast_wet"}'])
+        "--options", '{"num_gpus":2,"preset":"overcast_wet","composite_mode":"lock_blend"}'])
     assert result.exit_code == 0, result.output
     assert ssh.probes == ["host", "lab-09-dyy"] * 2
     assert verify_enhancement(episode, out) == []
     manifest = json.loads((out / "enhance_provenance.json").read_text("utf-8"))
     record, = manifest["attempts"]
+    assert record["composite_mode"] == "lock_blend"
     assert record["gpu_uuids"] == list(GPU_UUIDS)
     assert record["checkpoints"] == {"edge.pt": "e"*64}
     assert record["seed"] == 42 and record["num_gpus"] == 2 and "overcast" in record["prompt"]
@@ -166,6 +169,55 @@ def test_cosmos_dual_cli_and_native_lock(episode, tmp_path, ssh):
     record["seed"] = 99
     (out / "enhance_provenance.json").write_text(json.dumps(manifest), "utf-8")
     assert verify_enhancement(episode, out)
+
+
+def test_no_composite_even_on_vehicle_markings_and_contours(episode, tmp_path, ssh):
+    out = enhance_episode(episode, tmp_path / "pure", "cosmos_transfer")
+    manifest = json.loads((out / "enhance_provenance.json").read_text())
+    assert manifest["options"]["composite_mode"] == manifest["attempts"][0]["composite_mode"] == "none"
+    with Image.open(out / "rgb/frame_0000.png") as image:
+        assert image.getcolors() == [(512, (180, 120, 100))]
+    manifest["attempts"][0]["composite_mode"] = "lock_blend"
+    (out / "enhance_provenance.json").write_text(json.dumps(manifest))
+    assert verify_enhancement(episode, out)
+
+
+def test_configurable_uuid_requires_full_value():
+    uid = "GPU-12345678-1234-1234-1234-123456789abc"
+    assert remote.select_gpus([uid], 1) == [uid]
+    for value in ("3", 6, uid[:10], uid + ";"):
+        with pytest.raises(WorkerError):
+            remote.select_gpus([value], 1)
+
+
+@pytest.mark.parametrize("outcome", ["yield", "busy", "small_job", "unauthorized", "memory", "foreign", "own"])
+def test_scoped_probe_and_strict_recheck(outcome, monkeypatch):
+    uid = GPU_UUIDS[1]
+    background = ("<process_info><type>C</type><process_name>/root/train/train.py</process_name>"
+                  "<used_memory>1138 MiB</used_memory></process_info>")
+    graphics = "<process_info><type>G</type><process_name>gazebo</process_name></process_info>"
+    response = xml(uid, 27990 if outcome == "memory" else 30500,
+                   graphics if outcome in ("own", "foreign") else
+                   background.replace("/root/train/train.py", "python") if outcome == "small_job" else background)
+    calls = []
+
+    def ssh(host, command):
+        calls.append((host, command))
+        if "probe.py" in command:
+            assert host == "lab-09-dyy" and command.endswith(uid)
+            return subprocess.CompletedProcess([], 0)
+        clean = (host != "host" and outcome != "own") or (len(calls) > 3 and outcome == "yield")
+        return subprocess.CompletedProcess([], 0, xml(uid) if clean else response)
+
+    monkeypatch.setattr(remote, "_ssh", ssh)
+    if outcome in ("yield", "own"):
+        report = remote.check_gpus([uid], probe_uuids=[uid])
+        assert report["host"][uid] >= 28000
+        assert len(calls) == (5 if outcome == "yield" else 2)
+    else:
+        with pytest.raises(WorkerError):
+            remote.check_gpus([uid], probe_uuids=[] if outcome == "unauthorized" else [uid])
+    assert sum("probe.py" in cmd for _, cmd in calls) == int(outcome in ("busy", "yield"))
 
 
 @pytest.mark.parametrize("fault,code", [

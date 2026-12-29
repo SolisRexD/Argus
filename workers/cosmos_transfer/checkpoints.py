@@ -21,6 +21,11 @@ BRANCHES = {
 }
 VAE = ("nvidia/Cosmos-Predict2.5-2B", "tokenizer.pth", "f176dc95b4a70f53ce01c4b302851595e7322b00")
 REASON = ("nvidia/Cosmos-Reason1-7B", "model.safetensors.index.json", "3210bec0495fdc7a8d3dbb8d58da5711eab4b423")
+GUARD = ("nvidia/Cosmos-Guardrail1", "d6d4bfa899a71454a700907664f3e88f503950cf")
+GUARD_ENCODERS = {
+    "google/siglip-so400m-patch14-384": "9fdffc58afc957d1a03a25b10dba0329ab15c2a3",
+    "Qwen/Qwen3Guard-Gen-0.6B": "fada3b2f655b89601929198343c94cd2f64d93cc",
+}
 
 
 def digest(path):

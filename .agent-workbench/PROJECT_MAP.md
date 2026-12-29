@@ -161,7 +161,8 @@ E:\Argus
 
 ## 2026-12-29 · M12-C 控制流、隔离推理与视角门禁
 
-- `enhancers/conditioning.py` 将一段 EnhanceFrame 编成 visual、depth、edge、seg、lock 五路无损 PNG 和 `conditioning.json`。锁定强度在源分辨率重算，模型返回图用 Lanczos 还原。`cosmos_transfer.py` 管理天气预设、分支权重、执行证据和合成，`episode.py` 负责保留真值、独立 QA、整段有限重试和原子发布。
+- `enhancers/conditioning.py` 将 EnhanceFrame 编成 visual、depth、edge、seg、lock 五路无损 PNG 和 `conditioning.json`。`cosmos_transfer.py` 管理天气预设、分支权重、去噪步数和执行证据。默认 `composite_mode=none` 仅用 Lanczos 还原模型 RGB 尺寸。`lock_blend` 只作消融，禁止升格。`episode.py` 保留真值、调度独立 QA、整段有限重试和原子发布。
 - `enhancers/remote_worker.py` 仅上传条件和请求。SSH 调度方及 Linux 工作区共用纯标准库 `gpu_guard.py`。独立的 `workers/cosmos_transfer/` 下，`worker.py` 校验输入和固定上游版本、组织视频或独立静帧、检查设备并调度任务；`checkpoints.py` 固定四个分支和 VAE/Reason 版本；`runtime.py` 对接模型和输出，`smoke.py` 使用无 GPU 的上游真实读取器检查输入。不将远端模型依赖引入核心环境。
 - `qa/sim2real.py` 按可信源 frame_kind 归类。报告同时提供 `regimes`、`promotion_scope`、`all_views_pooled_miou_gain`、坏帧和坏帧对。`--promote` 仅对街景池执行 +0.020 增益检查，纯俯拍只判守恒。
 - `tools/m12c_prepare.py` 从两段 M12-A 真采集创建远端 CPU 输入，`tools/m12c_replay.py` 对 M12-B 保存的测量值重放门禁。接口与运行说明见 `docs/rfc/RFC-0012c-world-model-sim2real-enhancer.md`。
+- C2 的 `workers/cosmos_transfer/probe.py` 仅对显式获准的 UUID 做短时 CUDA 探测，远程调度方在退出后复查宿主机和容器。`worker.py` 将软权重锁定图作为去噪条件或视觉分支掩码。`runtime.py` 设置时序压缩长度，在两次提示词编码之间释放 Reason 显存，按进程记录峰值。`.agent-workbench/tools/m12c_review.py` 从候选、源相机和冻结裁判重建两张 JPG。逐帧证据见 `verification/m12c_world_model_sim2real.json`。

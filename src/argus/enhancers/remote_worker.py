@@ -11,7 +11,7 @@ import tempfile
 from uuid import uuid4
 
 from ..utils import canonical_json, sha256_file
-from .gpu_guard import WorkerError, guard, select_gpus
+from .gpu_guard import WorkerError, inspect_devices, select_gpus
 
 
 NO_PROXY = "127.0.0.1,localhost,10.13.0.9"
@@ -33,17 +33,31 @@ def _ssh(host, command, *, stdin=None, stdout=subprocess.PIPE):
         raise WorkerError("ssh_unavailable", host=host) from exc
 
 
-def _check_node(host, uuids):
+def _check_node(host, uuids, probe_uuids):
     result = _ssh(host, "/usr/bin/nvidia-smi -q -x")
     if result.returncode:
         raise WorkerError("gpu_query_failed", host=host)
-    return guard(result.stdout, uuids, host)
+    return inspect_devices(result.stdout, uuids, host, probe_uuids)
 
 
-def check_gpus(uuids, ssh_host="lab-09-dyy"):
-    """Require an unambiguous, process-free physical device on both sides."""
+def check_gpus(uuids, ssh_host="lab-09-dyy", probe_uuids=()):
+    """Probe once on explicitly authorized devices, then enforce a clean second scan."""
     selected = select_gpus(uuids, len(uuids))
-    return {"host": _check_node("host", selected), "container": _check_node(ssh_host, selected)}
+    if not set(probe_uuids) <= set(selected):
+        raise WorkerError("invalid_probe_selection")
+    host, hg, hp = _check_node("host", selected, probe_uuids)
+    container, cg, cp = _check_node(ssh_host, selected, probe_uuids)
+    if hg != cg:
+        raise WorkerError("foreign_graphics")
+    if hp or cp:
+        for uid in sorted(hp | cp):
+            cmd = f"cd {WORKDIR} && timeout -k 2 15 .venv/bin/python probe.py {uid}"
+            if _ssh(ssh_host, cmd).returncode:
+                raise WorkerError("gpu_probe_failed", gpu_uuid=uid)
+        checked = check_gpus(selected, ssh_host)
+        checked["probed"] = sorted(hp | cp)
+        return checked
+    return {"host": host, "container": container}
 
 
 def _receive(host, command, dest, hashes, size):
@@ -80,7 +94,7 @@ def dispatch(directory: Path, request: dict, *, ssh_host="lab-09-dyy", remote_wo
     selected = select_gpus(request["gpu_uuids"], request["num_gpus"])
     if selected != request["gpu_uuids"]:
         raise WorkerError("invalid_gpu_selection")
-    check_gpus(selected, ssh_host)
+    initial = check_gpus(selected, ssh_host, request["probe_gpu_uuids"])
     job = uuid4().hex
     prefix = f'cd {remote_workdir} && test "$(pwd -P)" = {remote_workdir} && '
     path = f"jobs/{job}"
@@ -100,7 +114,7 @@ def dispatch(directory: Path, request: dict, *, ssh_host="lab-09-dyy", remote_wo
 
     # Recheck after the potentially long upload. Only the worker can close the
     # final race by acquiring its own locks before binding CUDA_VISIBLE_DEVICES.
-    guard = check_gpus(selected, ssh_host)
+    guard = check_gpus(selected, ssh_host, request["probe_gpu_uuids"])
     command = (prefix + f"( .venv/bin/python worker.py --job {path} >/dev/null 2>&1; "
                f"rc=$?; cat {path}/worker_result.json; exit $rc )")
     result = _ssh(ssh_host, command)
@@ -122,5 +136,5 @@ def dispatch(directory: Path, request: dict, *, ssh_host="lab-09-dyy", remote_wo
         raise WorkerError("invalid_output_manifest", job=job)
     _receive(ssh_host, prefix + f"cd {path}/output && tar -cf - -- *.png",
              directory / "output", hashes, conditions["size"])
-    return dict(job=job, gpu_free_mib=guard, output_sha256=hashes,
+    return dict(job=job, initial_admission=initial, gpu_free_mib=guard, output_sha256=hashes,
                 request_sha256=sha256_file(request_file), provenance=payload.get("provenance"))

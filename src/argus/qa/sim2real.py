@@ -219,12 +219,16 @@ class EpisodeAudit:
         return scores, pairs
 
     def run(self, candidate=None, *, promote=False):
+        ablation = False
         if candidate is not None:
             problems = verify_enhancement(self.source, candidate)
             if problems:
                 return {"passed": False, "failures": [{"code": "provenance", "errors": problems}]}
             if self._source_hashes() != self.hashes:
                 raise ValueError("source changed after calibration")
+            provenance = json.loads((Path(candidate) / "enhance_provenance.json").read_text("utf8"))
+            ablation = (provenance["backend"] == "cosmos_transfer"
+                        and provenance["options"].get("composite_mode") != "none")
             frames, pairs = self._measure_all(Path(candidate))
         else:
             frames, pairs = self.reference, self.pairs
@@ -243,7 +247,10 @@ class EpisodeAudit:
         street_gain = regimes.get("street", {}).get("pooled_miou_gain")
         conserved = (candidate is not None and not failures
                      and all(f["edge_source"] == "published" for f in self.reference))
-        eligible = conserved and street_gain is not None and street_gain >= LIMITS["promotion_miou_gain"]
+        eligible = (conserved and not ablation and street_gain is not None
+                    and street_gain >= LIMITS["promotion_miou_gain"])
+        if promote and ablation:
+            failures.append({"code": "composite_ablation"})
         if promote and (not conserved or (street_gain is not None and not eligible)):
             failures.append({"code": "promotion"})
         return {

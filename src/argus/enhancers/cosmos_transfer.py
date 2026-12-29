@@ -37,6 +37,13 @@ class CosmosOptions(BaseModel):
     ssh_host: str = Field(default="lab-09-dyy", pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
     remote_workdir: str = Field(default=WORKDIR, pattern=r"^/root/argus-m12c(/[A-Za-z0-9_-]+)*$")
     allowed_gpu_uuids: list[str] = Field(default_factory=lambda: list(GPU_UUIDS))
+    probe_gpu_uuids: list[str] = Field(default_factory=list)
+    composite_mode: Literal["none", "lock_blend"] = "none"
+    guardrail_mode: Literal["full", "synthetic_qwen_only"] = "full"
+    guidance: int = Field(default=3, ge=0, le=7)
+    num_steps: int = Field(default=35, ge=1, le=100)
+    guided_steps: int = Field(default=0, ge=0, le=99)
+    visual_blur: Literal["none", "very_low", "low", "medium"] = "none"
     num_gpus: int = 1
     preset: Literal["daylight_natural", "overcast_wet"] = "daylight_natural"
     width: int = 1280
@@ -45,7 +52,13 @@ class CosmosOptions(BaseModel):
     world_dir: str | None = None
 
     def model_post_init(self, context):
-        select_gpus(self.allowed_gpu_uuids, self.num_gpus)
+        if self.visual_blur != "none" and not self.guided_steps:
+            raise ValueError("native visual preprocessing requires a guided lock")
+        if self.guided_steps >= self.num_steps:
+            raise ValueError("leave at least one unguided denoising step")
+        selected = select_gpus(self.allowed_gpu_uuids, self.num_gpus)
+        if not set(self.probe_gpu_uuids) <= set(selected):
+            raise ValueError("probe requires an explicitly selected device")
         if (self.width, self.height) not in ((1280, 720), (832, 480)):
             raise ValueError("unsupported inference size")
         if self.max_retries and not self.world_dir:
@@ -65,7 +78,11 @@ def _request(cfg, seed, controls, attempt):
     return dict(schema="argus_cosmos/1", seed=seed, preset=cfg.preset, attempt=attempt,
                 prompt=PRESETS[cfg.preset] + PRESERVE, num_gpus=cfg.num_gpus,
                 gpu_uuids=select_gpus(cfg.allowed_gpu_uuids, cfg.num_gpus),
-                control_weights=_weights(controls, attempt))
+                probe_gpu_uuids=cfg.probe_gpu_uuids, composite_mode=cfg.composite_mode,
+                guidance=cfg.guidance, num_steps=cfg.num_steps, guardrail_mode=cfg.guardrail_mode,
+                control_weights=_weights(controls, attempt),
+                **({"visual_blur": cfg.visual_blur} if cfg.visual_blur != "none" else {}),
+                **({"guided_steps": cfg.guided_steps} if cfg.guided_steps else {}))
 
 
 class _Inference(BaseModel):
@@ -80,6 +97,15 @@ class _Inference(BaseModel):
     prompt: str
     control_weights: dict[str, float]
     elapsed_s: float = Field(gt=0)
+    upstream_commit: str | None = None
+    spec_sha256: str | None = None
+    peak_mib: dict[str, dict[str, float]] | None = None
+    inference_s: float | None = None
+    guidance: int | None = None
+    num_steps: int | None = None
+    guided_steps: int = 0
+    visual_blur: str = "none"
+    guardrails: dict
 
 
 def _validated_execution(payload, request, size):
@@ -88,6 +114,11 @@ def _validated_execution(payload, request, size):
     except ValidationError:
         raise WorkerError("invalid_inference_provenance") from None
     if (info["model_id"] != MODEL or info["size"] != list(size)
+            or info["guardrails"].get("mode") != request["guardrail_mode"]
+            or info["guardrails"].get("qwen3guard") is not True
+            or info["guided_steps"] != request.get("guided_steps", 0)
+            or info["visual_blur"] != request.get("visual_blur", "none")
+            or any(info[k] != request[k] for k in ("guidance", "num_steps"))
             or any(info[k] != request[k] for k in ("gpu_uuids", "num_gpus", "seed", "prompt", "control_weights"))
             or any(not re.fullmatch(r"[a-zA-Z0-9_./@-]+", name) or not re.fullmatch("[0-9a-f]{64}", digest)
                    for name, digest in info["checkpoints"].items())):
@@ -107,6 +138,7 @@ def verify_execution(manifest):
         request = _request(cfg, manifest.seed, history[0]["control_weights"], i)
         _validated_execution(record, request, [cfg.width, cfg.height])
         if (record["attempt"] != i or record["preset"] != cfg.preset
+                or record["composite_mode"] != cfg.composite_mode
                 or record["request_sha256"] != fingerprint(request)
                 or record["conditioning_sha256"] != history[0]["conditioning_sha256"]
                 or (i < len(history)-1 and record["audit"]["passed"] is not False)):
@@ -140,7 +172,8 @@ class CosmosTransfer:
         with tempfile.TemporaryDirectory(prefix="argus-cosmos-") as tmp:
             directory = Path(tmp)
             inputs = directory / "input"
-            packed = pack_conditions(_native_inputs(frames, directory), inputs,
+            blend = cfg.composite_mode == "lock_blend"
+            packed = pack_conditions(_native_inputs(frames, directory) if blend else frames, inputs,
                                      width=cfg.width, height=cfg.height)
             receipt = dispatch(directory, request, ssh_host=cfg.ssh_host, remote_workdir=cfg.remote_workdir)
             info = _validated_execution(receipt.pop("provenance"), request, packed["size"])
@@ -149,7 +182,8 @@ class CosmosTransfer:
                 conditioning_sha256=sha256_file(inputs / "conditioning.json"),
                 source_size=packed["source_size"], resampling=packed["resampling"],
                 depth_range=packed["depth_range"], lock_policy=packed["lock_policy"],
-                composite="native RGB = source * (lock / 255) + restored Cosmos * (1 - lock / 255)",
+                composite_mode=cfg.composite_mode,
+                composite="source * lock/255 + restored * (1 - lock/255)" if blend else "restored",
             )
             for i in range(packed["frame_count"]):
                 filename = f"frame_{i:04d}.png"
@@ -161,6 +195,9 @@ class CosmosTransfer:
                         if not ImageChops.difference(image, visual).getbbox():
                             raise WorkerError("worker_returned_input", frame=i)
                     restored = restore_rgb(image, packed["source_size"])
+                if not blend:
+                    yield EnhancedFrame(i, restored, retries=self.attempt)
+                    continue
                 with Image.open(directory / f"source_{i}.png") as original, \
                         Image.open(directory / f"lock_{i}.png") as lock:
                     rgb = Image.composite(original, restored, lock)

@@ -78,6 +78,19 @@ def test_aerial_gain_cannot_promote_an_unchanged_street_score(world_pkg, tmp_pat
     assert not result["passed"] and result["failures"] == [{"code": "promotion"}]
 
 
+def test_lock_ablation_ineligible_even_with_gain(world_pkg, tmp_path, monkeypatch):
+    session, dst = make_pair(world_pkg, tmp_path, ["street_bridge"], [(10, 0)])
+    path = dst / "enhance_provenance.json"
+    info = json.loads(path.read_text())
+    info.update(backend="cosmos_transfer", options={"composite_mode": "lock_blend"})
+    path.write_text(json.dumps(info))
+    monkeypatch.setattr(audit, "verify_enhancement", lambda *_: [])
+    plain = session.run(dst)
+    assert plain["passed"] and plain["pooled_miou_gain"] >= .02 and not plain["promotion_eligible"]
+    promoted = session.run(dst, promote=True)
+    assert not promoted["passed"] and {"code": "composite_ablation"} in promoted["failures"]
+
+
 def test_overhead_only_certifies_conservation_without_gain_claim(world_pkg, tmp_path):
     session, dst = make_pair(world_pkg, tmp_path, ["aerial_nadir", "oblique_basin"], [(0, 12), (0, 18)])
     result = session.run(dst, promote=True)
