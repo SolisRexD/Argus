@@ -1,0 +1,4939 @@
+{
+  "milestone": "M12-A",
+  "baseline": "8923a85",
+  "local_only": true,
+  "runtime": {
+    "version": "5.8.3-58210709",
+    "rhi": "D3D12 SM5",
+    "host": "Windows RTX 5070",
+    "parallel_editors": 1,
+    "gi": "None (r.DynamicGlobalIlluminationMethod=0, no distance fields, no Lumen)",
+    "sky": "MOVABLE real-time SkyLight + SkyAtmosphere + volumetric clouds + calibrated HDRI ambient cubemap",
+    "direct": "one 30 degree movable sun, cascaded dynamic shadows, no fill lights",
+    "ao": "screen space ambient occlusion, screen space contact shadows",
+    "reflections": "SSR",
+    "tone_mapping": "UE ACES film curve, manual exposure, motion blur off",
+    "method": "Build each map, adjust sun RGB and intensity with one lighting-only editor pass, then capture all streams. Capture metadata and ARGUS_CAPTURE_SUN record the final values. RGB review JPEGs are direct encodes, without grading.",
+    "normal": "SCS_NORMAL, AA off. Sign-preserving float32 ENU. Empty GBuffer recognized independently before QA. Imported untextured opaque two-sided vehicle trim temporarily uses an opaque DefaultLit shader with unchanged source vertex normals, restored after capture.",
+    "editor_diagnostics": "LogAutomationTest condition messages during editor initialization counted separately from Python, shader and other errors.",
+    "calibration": {
+      "path": "build/m12_calibration.log",
+      "sha256": "007e7f63fedb93aa319f7b1a572c42d8671ff1c97e844f49542157b6abf189e6",
+      "duration": "Elapsed 41.5335449 s, exit 0",
+      "markers": [],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "CALIBRATED": [
+        "river_valley_town_800m_m12a sun=9.0 rgb=[255, 237, 214]",
+        "palimpsest_campus_800m_m12a sun=9.0 rgb=[255, 237, 214]",
+        "ridge_basin_town_800m_m12a sun=9.0 rgb=[255, 237, 214]"
+      ]
+    }
+  },
+  "shadow_validation": {
+    "log": {
+      "path": "build/m12_shadowtest.log",
+      "sha256": "d44541f3d43e724b482185ace7b218f7a645dbc9cc897e8f3724a11edf1fe493",
+      "duration": "Elapsed 40.9732862 s, exit 0",
+      "markers": [],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_PP": {
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "ambient_cubemap_intensity": 1.399999976158142,
+        "ambient_occlusion_intensity": 1.2999999523162842,
+        "ambient_occlusion_quality": 90.0,
+        "ambient_occlusion_radius": 100.0,
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.30000001192092896,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "cvars": {
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.ShadowQuality": 5,
+          "r.VolumetricCloud": 1
+        },
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "film_black_clip": 0.0,
+        "film_shoulder": 0.25999999046325684,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.550000011920929,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0
+      }
+    },
+    "method": "Same poses and exposure. Final 440m / six-cascade 0.25 bias vs r.ShadowQuality=0. Number of pixels changing >20 in any channel.",
+    "pixels": {
+      "facade_1": 625997,
+      "oblique_7": 205964,
+      "parking_10": 383348
+    },
+    "delta_script": {
+      "path": "build/river_valley_town_800m_m12a/ue5/m12sun.py",
+      "sha256": "2a7f4e94ff5f3b8f8a1f619bd9747490a230bef49d11583e7ab84b167f72bd83"
+    }
+  },
+  "radiometry": {
+    "rejected_first_take": {
+      "log": {
+        "path": "build/m12_towncap.log",
+        "sha256": "389b160a975d2f4f80602dfc050b973fd42c0209d88b38b89f7cc90ad1f3db6f",
+        "duration": "Elapsed 85.9953387 s, exit 0",
+        "markers": [
+          "ARGUS_UE5_CAPTURE_DONE frames=12 dir=E:\\Argus\\build\\river_valley_town_800m_m12a\\ue5\\episode"
+        ],
+        "editor_startup_automation_conditions": 13,
+        "python_errors": 0,
+        "other_errors": 0,
+        "material_compile_warnings": 0,
+        "DAYLIGHT_PP": {
+          "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+          "ambient_cubemap_intensity": 1.399999976158142,
+          "ambient_occlusion_intensity": 1.2999999523162842,
+          "ambient_occlusion_quality": 90.0,
+          "ambient_occlusion_radius": 100.0,
+          "auto_exposure_apply_physical_camera_exposure": false,
+          "auto_exposure_bias": -0.30000001192092896,
+          "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+          "cvars": {
+            "r.AmbientOcclusion.Method": 0,
+            "r.AmbientOcclusionLevels": -1,
+            "r.AmbientOcclusionMaxQuality": 100,
+            "r.ContactShadows": 1,
+            "r.DynamicGlobalIlluminationMethod": 0,
+            "r.GenerateMeshDistanceFields": 0,
+            "r.VolumetricCloud": 1
+          },
+          "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+          "film_black_clip": 0.0,
+          "film_shoulder": 0.25999999046325684,
+          "film_slope": 0.8799999952316284,
+          "film_toe": 0.550000011920929,
+          "film_white_clip": 0.03999999910593033,
+          "motion_blur_amount": 0.0,
+          "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+          "screen_space_reflection_quality": 80.0
+        },
+        "NORMAL": [
+          "vehicle_geometry_slots=274",
+          "SCS_NORMAL RTF_RGBA32F signed UE world AA=off"
+        ]
+      },
+      "report": {
+        "path": "build/m12_rejected_townqa.json",
+        "sha256": "859588dacc809f909b858212dc420ba1ae5297324db7b6cae3366e08f822e3ea"
+      },
+      "failures": [
+        {
+          "code": "episode.crushed_black",
+          "severity": "error",
+          "message": "frame 1: crushed black ratio 0.026424 (<0.0200)"
+        },
+        {
+          "code": "episode.crushed_black",
+          "severity": "error",
+          "message": "frame 9: crushed black ratio 0.026303 (<0.0200)"
+        }
+      ]
+    },
+    "single_stream_probe_discarded": "The first RGB-only probe skipped the material warm-up and rendered placeholder materials. It is excluded.",
+    "paired_probe": {
+      "path": "build/m12_radiometry2.log",
+      "sha256": "8d8815d5bbe60bc069e993a6fe196c1623720beb08bd36329a546170d3eb2281",
+      "duration": "Elapsed 56.1128132 s, exit 0",
+      "markers": [],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_PP": {
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "ambient_cubemap_intensity": 1.399999976158142,
+        "ambient_occlusion_intensity": 1.2999999523162842,
+        "ambient_occlusion_quality": 90.0,
+        "ambient_occlusion_radius": 100.0,
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.30000001192092896,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "cvars": {
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.VolumetricCloud": 1
+        },
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "film_black_clip": 0.0,
+        "film_shoulder": 0.25999999046325684,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.550000011920929,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0
+      }
+    },
+    "probe_frames": [
+      1,
+      7,
+      10,
+      3,
+      11
+    ],
+    "measurement": "Compare warmed RGB in the same UE session. Array entries are mean absolute change, mean signed change and count of pixels changing by >3 in any channel (8-bit). Camera and weather settings held constant. Small temporal variation possible.",
+    "test_profile": "Sun 10, ambient cube .32, EV bias -.9, film toe .32. SSAO test .8 vs 0 with contact disabled. Contact test r.ContactShadows 1 vs 0 with SSAO .8. Sun test direct 10 vs 0 with contact and SSAO.",
+    "ssao": [
+      [
+        3.8089,
+        -3.8041,
+        880190
+      ],
+      [
+        0.2094,
+        -0.2076,
+        42882
+      ],
+      [
+        1.7322,
+        -1.723,
+        376515
+      ],
+      [
+        1.3043,
+        -1.2975,
+        228063
+      ],
+      [
+        1.6866,
+        -1.6802,
+        367455
+      ]
+    ],
+    "contact": [
+      [
+        0.0103,
+        -0.0098,
+        2450
+      ],
+      [
+        0.2415,
+        -0.2255,
+        41400
+      ],
+      [
+        0.2895,
+        -0.2812,
+        40221
+      ],
+      [
+        0.1594,
+        -0.145,
+        26330
+      ],
+      [
+        0.1233,
+        -0.1135,
+        20266
+      ]
+    ],
+    "sun": [
+      [
+        28.8698,
+        28.2814,
+        1021016
+      ],
+      [
+        28.5959,
+        28.5793,
+        1799420
+      ],
+      [
+        59.3071,
+        59.2513,
+        1765464
+      ],
+      [
+        69.0682,
+        69.0572,
+        1988089
+      ],
+      [
+        74.5456,
+        74.503,
+        1901816
+      ]
+    ]
+  },
+  "wsl": {
+    "system": "Ubuntu-24.04 WSL2",
+    "runner": {
+      "path": "build/m12wsl.sh",
+      "sha256": "5b6ab9496f81144d4f5b108db6a9997c13b9b9c1ef8e02deea1d9ce0c654af38"
+    },
+    "log": {
+      "path": "build/m12_wsl.log",
+      "sha256": "1c598573f03dd91734a79a630dc212c74c13c10ce527e4e09836cff8a25af519"
+    },
+    "evidence": [
+      "palimpsest_campus_800m_m12a {'counts': {'lanelet': 426, 'area': 130, 'linestring': 1112, 'point': 26808}, 'lanelets': 426, 'areas': 130, 'stop_lines': 130}",
+      "river_valley_town_800m_m12a {'counts': {'lanelet': 590, 'area': 184, 'linestring': 1548, 'point': 30608}, 'lanelets': 590, 'areas': 184, 'stop_lines': 184}",
+      "ridge_basin_town_800m_m12a {'counts': {'lanelet': 520, 'area': 162, 'linestring': 1364, 'point': 27096}, 'lanelets': 520, 'areas': 162, 'stop_lines': 162}",
+      "Gazebo 8.15.0 / ros-jazzy-lanelet2\t1.2.3-1noble.20261105.161621",
+      "=== 1. WSL2 Lanelet2 RoutingGraph Verification ===",
+      "LANELET2_OK palimpsest_campus_800m_m12a    lanes=426 following_edges=592 areas=130 patrol_routed=4/4",
+      "LANELET2_OK river_valley_town_800m_m12a    lanes=590 following_edges=812 areas=184 patrol_routed=4/4",
+      "LANELET2_OK ridge_basin_town_800m_m12a     lanes=520 following_edges=716 areas=162 patrol_routed=4/4",
+      "=== 2. WSL2 Gazebo Harmonic 8.15 DART Physics Smoke (1:1 product1_rover) ===",
+      "GZ_PASS palimpsest_campus_800m_m12a (0 errors, 200 DART steps with 1:1 product1_rover in 17s)",
+      "GZ_PASS river_valley_town_800m_m12a (0 errors, 200 DART steps with 1:1 product1_rover in 21s)",
+      "GZ_PASS ridge_basin_town_800m_m12a (0 errors, 200 DART steps with 1:1 product1_rover in 13s)",
+      "696e80aacfd22beff6e4fa8f3d8d1b9ee18909e3b5d1418cdf2e9d06a05a0d52  /tmp/gz_palimpsest_campus_800m_m12a.log",
+      "1968449049accbabef2202bf1c927d0ca059dc259c6019f7aab58187a94bf738  /tmp/gz_ridge_basin_town_800m_m12a.log",
+      "a6756f1ecd1053971c1aa8e578622964809f0ed92f4bef7e4455d653e957f8d0  /tmp/gz_river_valley_town_800m_m12a.log",
+      "55c2e3ee2014e9fd45cbbbe9e1d88e9cedf2fa92b9d0b266c89619d2cd0a4ff9  product1_rover/model.sdf"
+    ]
+  },
+  "tests_final_collection": "293 tests collected in 0.28s",
+  "tests": {
+    "pytest": {
+      "path": "build/m12_tests.log",
+      "sha256": "0b999cdaecb024652479d26c805d63b3fe052fcacdf2bfbacfc6c5780bbdf128",
+      "summary": "291 passed in 1096.56s (0:18:16)"
+    },
+    "incremental": {
+      "path": "build/m12_incremental.log",
+      "sha256": "035cc2b2dcfa82b5cd9928fb7e954fd91808be1a602d82c1c771d0eeaa877a43",
+      "summary": "30 passed in 4.90s"
+    },
+    "affected": {
+      "path": "build/m12_affected.log",
+      "sha256": "5e027fb162c47539b3de3ef371498a4cdb33e223cf839afee561d10b31954131",
+      "summary": "50 passed in 15.34s"
+    }
+  },
+  "town": {
+    "world": "river_valley_town_800m_m12a",
+    "hash": "69ee3b74de781a28fb6404d84d695c56824269b1ecbd04519859899a59b5e566",
+    "manifest": {
+      "path": "build/river_valley_town_800m_m12a/ue5/ue_manifest.json",
+      "sha256": "bd3efca985a7d7c6e2a9d5c6e09b9ba9c90abe021d45bae963a6f1a09a7b7399"
+    },
+    "config": {
+      "path": "configs/generators/river_valley_town_800m_m12a.yaml",
+      "sha256": "9fec13e2ecd0f89d32c95f182aeeef70954a99f98e3cff287a3122e909991d0a"
+    },
+    "profile": {
+      "schema_version": "m12a/1.0",
+      "landform": "river_valley",
+      "glass_specular": 0.8,
+      "normal_space": "world_enu",
+      "min_facade_clearance_m": 4.0
+    },
+    "nodes": 51122,
+    "builder_before_lighting_delta": {
+      "path": "build/river_valley_town_800m_m12a/ue5/build_ue_scene.py",
+      "sha256": "6599f0193be6bf3b9fda83aaed8385b2c7f3f11008e7554efef543fee99dda7a"
+    },
+    "builder_with_calibrated_sun": {
+      "path": "src/argus/adapters/ue5/build_ue_scene.py",
+      "sha256": "acfd3f2646b44fb8a1f599377872668079e684147ebd4062a1e67e14f0a1c87b"
+    },
+    "validated": [
+      "[INFO   ] terrain.slope: max terrain slope 0.667",
+      "[INFO   ] gate1.dtm: DTM carve check done (worst intrusion 0.000 m)",
+      "[INFO   ] gate2.clearance: clearance checked for 590 lanes",
+      "[INFO   ] gate3.centerline: centerline elevation sampled at 1 m on all lanes",
+      "[INFO   ] gate4.topology: lane graph ok (590 lanes, 1 component(s))",
+      "[INFO   ] georef.roundtrip: georef round trip max error 2.60e-08 m"
+    ],
+    "build": {
+      "path": "build/m12_townbuild.log",
+      "sha256": "696c8b01a5d31caa8fe1e94a4a3f451ac79ccf7c5b5ce9bc68eccc3f0aeb9e9b",
+      "duration": "Elapsed 551.5458759 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE spawned=6708/6708 map=/Game/Argus/Maps/river_valley_town_800m_m12a"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_SUN": {
+        "elevation": 30.000000000000004,
+        "azimuth": 135.0,
+        "intensity": 5.5,
+        "cast_shadows": true,
+        "contact_shadow_length": 0.03500000014901161,
+        "skylight_realtime": true,
+        "cloud_material_loaded": true
+      },
+      "GLASS": [
+        "linear=[0.012, 0.016, 0.021] roughness=0.06 specular=0.800000011920929 blend=<BlendMode.BLEND_OPAQUE: 0>"
+      ],
+      "CANOPY": [
+        "unique_pairs=10 meshes=21"
+      ]
+    },
+    "actor_count": 6708,
+    "catalog": {
+      "asset_mode": "catalog",
+      "asset_geom_count": 2148,
+      "asset_ref_count": 57,
+      "asset_category_counts": {
+        "decal": 14,
+        "model_3d": 16,
+        "texture_pbr": 18,
+        "hdri": 1,
+        "vegetation_3d": 8
+      },
+      "asset_ids": [
+        "ambientcg_AsphaltDamage001",
+        "ambientcg_Leaking008",
+        "ambientcg_Leaking009",
+        "ambientcg_ManholeCover001",
+        "ambientcg_ManholeCover002",
+        "ambientcg_ManholeCover003",
+        "ambientcg_ManholeCover004",
+        "ambientcg_ManholeCover005",
+        "ambientcg_ManholeCover006",
+        "ambientcg_ManholeCover007",
+        "ambientcg_ManholeCover008",
+        "ambientcg_ManholeCover009",
+        "ambientcg_ManholeCover010",
+        "ambientcg_ManholeCover011",
+        "mcfletch_cargovan75",
+        "mcfletch_compact84",
+        "mcfletch_coupe72",
+        "mcfletch_evsedan24",
+        "mcfletch_fullvan75",
+        "mcfletch_hatch79",
+        "mcfletch_suv90",
+        "mcfletch_wagon79",
+        "polyhaven_asphalt_01",
+        "polyhaven_autumn_road",
+        "polyhaven_blue_plaster_weathered",
+        "polyhaven_brick_floor_003",
+        "polyhaven_brick_floor_02",
+        "polyhaven_brick_floor_04",
+        "polyhaven_brick_pavement",
+        "polyhaven_brick_pavement_02",
+        "polyhaven_brick_wall_001",
+        "polyhaven_brick_wall_003",
+        "polyhaven_brown_mud_leaves_01",
+        "polyhaven_brown_mud_rocks_01",
+        "polyhaven_brushed_concrete_03",
+        "polyhaven_clay_floor_001",
+        "polyhaven_clay_plaster",
+        "polyhaven_concrete_road_barrier",
+        "polyhaven_concrete_road_barrier_02",
+        "polyhaven_exterior_aircon_unit",
+        "polyhaven_fir_tree_01",
+        "polyhaven_island_tree_01",
+        "polyhaven_island_tree_02",
+        "polyhaven_island_tree_03",
+        "polyhaven_jacaranda_tree",
+        "polyhaven_leafy_grass",
+        "polyhaven_modular_chainlink_fence",
+        "polyhaven_modular_wooden_pier",
+        "polyhaven_painted_plaster_wall",
+        "polyhaven_searsia_burchellii",
+        "polyhaven_searsia_lucida",
+        "polyhaven_security_camera_01",
+        "polyhaven_shrub_02",
+        "polyhaven_street_lamp_01",
+        "polyhaven_street_lamp_02",
+        "polyhaven_white_plaster_02",
+        "polyhaven_wood_table_001"
+      ],
+      "license_policy": "license_tier==cc0"
+    },
+    "details": {
+      "bridge_rail": 10,
+      "rail_cap": 10,
+      "rail_post": 98,
+      "stop_line": 184,
+      "stone_boundary": 89,
+      "vegetation": 1418
+    },
+    "downpipes": 216,
+    "facade_buildings": 291,
+    "facade_instances": 44393,
+    "vehicles": {
+      "mcfletch_coupe72": 2,
+      "mcfletch_evsedan24": 2,
+      "mcfletch_fullvan75": 2,
+      "mcfletch_hatch79": 2,
+      "mcfletch_suv90": 2,
+      "mcfletch_wagon79": 2,
+      "mcfletch_cargovan75": 2,
+      "mcfletch_compact84": 1
+    },
+    "vehicle_glass_slots": {
+      "parking_0_car_0": 1,
+      "parking_0_car_3": 1,
+      "parking_0_car_2": 1,
+      "parking_1_car_1": 1,
+      "parking_1_car_2": 1,
+      "parking_1_car_3": 1,
+      "parking_1_car_4": 1,
+      "parking_2_car_1": 1,
+      "parking_2_car_0": 1,
+      "parking_2_car_2": 1,
+      "parking_2_car_3": 1,
+      "parking_3_car_1": 1,
+      "parking_3_car_2": 1,
+      "parking_3_car_0": 1,
+      "ego": 1
+    },
+    "procedural_obj_count": 35,
+    "ue_non_nanite_mesh_count": 43,
+    "all_obj_nanite_off": true,
+    "lanelet_cpp": {
+      "lanelet": 590,
+      "area": 184,
+      "linestring": 1548,
+      "point": 30608
+    },
+    "lanelet_log": {
+      "path": "build/river_valley_town_800m_m12a.lanelet.json",
+      "sha256": "3b5931492266bc923136de82a9a4df4d9d17fdcb354b588a71e9c24708a7dd55"
+    },
+    "terrain_grids": {
+      "ir": {
+        "samples": 146875,
+        "penetrations": 0,
+        "min_clearance_m": 0.11404634045428264,
+        "shape": [
+          513,
+          513
+        ],
+        "channel_samples": 2911,
+        "dry_samples": 0,
+        "min_channel_depth_m": 1.305274647821824
+      },
+      "preview": {
+        "samples": 146875,
+        "penetrations": 0,
+        "min_clearance_m": 0.2975616870521991,
+        "shape": [
+          257,
+          257
+        ],
+        "channel_samples": 2911,
+        "dry_samples": 0,
+        "min_channel_depth_m": 1.083414261956617
+      },
+      "gazebo": {
+        "samples": 146875,
+        "penetrations": 0,
+        "min_clearance_m": 0.3002535792028995,
+        "shape": [
+          129,
+          129
+        ],
+        "channel_samples": 2911,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.13097180859332447
+      }
+    },
+    "passed": true,
+    "report": {
+      "path": "build/m12_townqa.json",
+      "sha256": "69a59e057ce7df1073f2a02978619c56e51a9c3dd91c9c796931ee7cd5d6d7da"
+    },
+    "episode_qa": {
+      "path": "datasets/river_valley_town_800m_m12a_episode/episode_qa.json",
+      "sha256": "33d74526c4d296e0102a8896554a98d6c4876a65fa8aefba38b42e384ce76dcd"
+    },
+    "plan": {
+      "path": "build/river_valley_town_800m_m12a/ue5/capture_plan.json",
+      "sha256": "98e868ce3e5be767b7fea641626d49f1aa3570cd04195578950317e05389672e"
+    },
+    "same_poses_and_intrinsics_as_m11": true,
+    "capture": {
+      "path": "build/m12_town2cap.log",
+      "sha256": "b05be761605fd9a4aa73e448dd3ed13bf2f47c9291c9d68f6c95adc488f90c78",
+      "duration": "Elapsed 60.9591403 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=12 dir=E:\\Argus\\build\\river_valley_town_800m_m12a\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_PP": {
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_quality": 90.0,
+        "ambient_occlusion_radius": 100.0,
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "cvars": {
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.ShadowQuality": 5,
+          "r.VolumetricCloud": 1
+        },
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "film_black_clip": 0.0,
+        "film_shoulder": 0.25999999046325684,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0
+      },
+      "NORMAL": [
+        "vehicle_geometry_slots=274",
+        "SCS_NORMAL RTF_RGBA32F signed UE world AA=off"
+      ]
+    },
+    "capture_script": {
+      "path": "build/river_valley_town_800m_m12a/ue5/capture_ue_episode.py",
+      "sha256": "d0aa5c612c0f1f687fa181671a89cc04e2a99ce6515c0aabfca2a53f37ebedf6"
+    },
+    "episode": "datasets/river_valley_town_800m_m12a_episode",
+    "episode_meta": {
+      "schema_version": "argus_episode/1.1",
+      "world_hash": "69ee3b74de781a28fb6404d84d695c56824269b1ecbd04519859899a59b5e566",
+      "world_id": "river_valley_town_800m_m12a",
+      "seed": 42,
+      "sensors": {
+        "cam_front": {
+          "model": "pinhole",
+          "width": 1920,
+          "height": 1080,
+          "fx": 960.0,
+          "fy": 960.0,
+          "cx": 960.0,
+          "cy": 540.0
+        }
+      },
+      "depth": {
+        "format": "exr_float32",
+        "semantics": "z_buffer_meters",
+        "invalid": "nan",
+        "sky": "nan"
+      },
+      "streams": [
+        "rgb",
+        "semantic",
+        "instance",
+        "depth",
+        "normal",
+        "edge"
+      ],
+      "orthophoto_interface": "argus.datasets.orthophoto.publish_photographic_ortho",
+      "sun": {
+        "intensity": 9.0,
+        "cast_dynamic_shadows": true,
+        "cast_shadows": true,
+        "contact_shadow_length": 0.03500000014901161,
+        "dynamic_shadow_cascades": 6,
+        "dynamic_shadow_distance_movable_light": 44000.0,
+        "color_rgb": [
+          255,
+          237,
+          214
+        ],
+        "elevation": 30.000000000000004
+      },
+      "daylight": {
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_radius": 100.0,
+        "ambient_occlusion_quality": 90.0,
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_shoulder": 0.25999999046325684,
+        "film_black_clip": 0.0,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "cvars": {
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.ShadowQuality": 5,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.VolumetricCloud": 1
+        }
+      },
+      "normal": {
+        "source": "SCS_NORMAL",
+        "raw_encoding": "ue_world_signed",
+        "vehicle_geometry_slots": 274,
+        "raw_sky_sentinel": [
+          -0.57735026,
+          -0.57735026,
+          -0.57735026
+        ],
+        "format": "exr_float32",
+        "space": "world_ir",
+        "channels": [
+          "R",
+          "G",
+          "B"
+        ],
+        "components": [
+          "X",
+          "Y",
+          "Z"
+        ],
+        "axes": [
+          "east",
+          "north",
+          "up"
+        ],
+        "sky_sentinel": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "edge": {
+        "format": "png_uint8",
+        "values": [
+          0,
+          255
+        ],
+        "sources": [
+          "depth",
+          "normal",
+          "instance"
+        ],
+        "depth_absolute_m": 0.18,
+        "depth_relative": 0.03,
+        "normal_angle_deg": 35.0
+      },
+      "frame_count": 12,
+      "inspection_collage": "datasets\\river_valley_town_800m_m12a_episode\\inspection_collage.png"
+    },
+    "frames": {
+      "path": "datasets/river_valley_town_800m_m12a_episode/frames.jsonl",
+      "sha256": "193ef3c3b6a241cb3e34d736e64981609993e52ac81e927bb1695b5c4819eb61"
+    },
+    "minimum": {
+      "depth_alignment": 1.0,
+      "normal_alignment": 1.0,
+      "sem_vs_inst_parity": 0.9999855324074074
+    },
+    "per_frame": [
+      {
+        "frame": 0,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 85990,
+        "crushed_black_ratio": 0.0002760369100782619,
+        "rgb_mean": 129.24056503986625,
+        "rgb_sha256": "c9e434338c35caf14d3ad5663cf89f4415b2752bc96ba477a46b42fa5c1c4334",
+        "distinct_instances": 267,
+        "pose": {
+          "t_ir": [
+            87.90742223866643,
+            -132.93380813201975,
+            5.121916246903043
+          ],
+          "r_quat_ir": [
+            0.39711872887273636,
+            -0.022062753857386687,
+            0.009549850846089294,
+            0.9174523150657738
+          ],
+          "t": [
+            8790.742223866642,
+            13293.380813201975,
+            512.1916246903043
+          ],
+          "r_quat": [
+            0.39711872887273636,
+            0.022062753857386687,
+            0.009549850846089294,
+            -0.9174523150657738
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_2",
+            "target_instance": 48936
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 1,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999966242283951,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 93479,
+        "crushed_black_ratio": 0.005096555751753447,
+        "rgb_mean": 93.58480597350822,
+        "rgb_sha256": "cf77935352683a4496aa5bb69fba38550ee962c8c3a2afb803d14c839aeacca2",
+        "distinct_instances": 40,
+        "pose": {
+          "t_ir": [
+            89.68950075758494,
+            28.459645494360526,
+            5.1419223101814495
+          ],
+          "r_quat_ir": [
+            0.946872226732936,
+            0.006929143076071547,
+            -0.020446645700683684,
+            0.32088457098719075
+          ],
+          "t": [
+            8968.950075758494,
+            -2845.9645494360525,
+            514.192231018145
+          ],
+          "r_quat": [
+            0.946872226732936,
+            -0.006929143076071547,
+            -0.020446645700683684,
+            -0.32088457098719075
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_0",
+            "target_instance": 48919
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 2,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 82313,
+        "crushed_black_ratio": 0.00028905941753472407,
+        "rgb_mean": 139.79356240354937,
+        "rgb_sha256": "e484041d81c3e1de3356b0206b8f358507f9c0db912dd0bf9c0bfe9da57f7917",
+        "distinct_instances": 98,
+        "pose": {
+          "t_ir": [
+            146.9064755420679,
+            -90.67515517264167,
+            4.851560928742984
+          ],
+          "r_quat_ir": [
+            0.7665522112274578,
+            -0.00800229601049043,
+            -0.00955388539198042,
+            -0.6420610516101819
+          ],
+          "t": [
+            14690.647554206791,
+            9067.515517264166,
+            485.1560928742984
+          ],
+          "r_quat": [
+            0.7665522112274578,
+            0.00800229601049043,
+            -0.00955388539198042,
+            0.6420610516101819
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_1",
+            "target_instance": 48926
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 3,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 100371,
+        "crushed_black_ratio": 8.638281274398991e-06,
+        "rgb_mean": 144.86713670267488,
+        "rgb_sha256": "bd9eb7789b9b4f6963a5270cbb6a2f0a23e5c6706d13d39341677e767efa7898",
+        "distinct_instances": 522,
+        "pose": {
+          "t": [
+            8800.0,
+            9100.0,
+            550.0
+          ],
+          "r_quat": [
+            0.6137635964638593,
+            0.06182661115180104,
+            0.04830424262852207,
+            -0.7855815794386461
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "street_bridge"
+          },
+          "t_ir": [
+            88.0,
+            -91.0,
+            5.5
+          ],
+          "r_quat_ir": [
+            0.6137635964638593,
+            -0.06182661115180104,
+            0.04830424262852207,
+            0.7855815794386461
+          ]
+        }
+      },
+      {
+        "frame": 4,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 147002,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 132.93076244212963,
+        "rgb_sha256": "e5aacdab8a96c1fbe8fe4c07e81e7ef622138ae69edf5972e9765b26d3614e7a",
+        "distinct_instances": 391,
+        "pose": {
+          "t": [
+            0.0,
+            0.0,
+            12000.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.05,
+            "alt_agl": 120.0,
+            "overlap": [
+              0.8,
+              0.7
+            ],
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            0.0,
+            0.0,
+            120.0
+          ],
+          "r_quat_ir": [
+            0.5000000000000001,
+            -0.5000000000000001,
+            0.5000000000000001,
+            0.5000000000000001
+          ]
+        }
+      },
+      {
+        "frame": 5,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 134089,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 134.22321019804528,
+        "rgb_sha256": "475e3e62d2c62a22ebc02d541486e4afc533ddbff0cead69db523086fae1270b",
+        "distinct_instances": 259,
+        "pose": {
+          "t": [
+            4000.0,
+            0.0,
+            9500.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.05,
+            "alt_agl": 95.0,
+            "overlap": [
+              0.8,
+              0.7
+            ],
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "focus": "town_core_bridge_centroid"
+          },
+          "t_ir": [
+            40.0,
+            0.0,
+            95.0
+          ],
+          "r_quat_ir": [
+            0.5000000000000001,
+            -0.5000000000000001,
+            0.5000000000000001,
+            0.5000000000000001
+          ]
+        }
+      },
+      {
+        "frame": 6,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 210858,
+        "crushed_black_ratio": 2.4112654320987654e-06,
+        "rgb_mean": 125.59202739197531,
+        "rgb_sha256": "3718a35a6c437d3b91da76e53d9b43ac67bf5b2cd2ef99f2d6e756805a35d557",
+        "distinct_instances": 684,
+        "pose": {
+          "t": [
+            -9279.999999999989,
+            9219.99999999997,
+            5628.9242039631035
+          ],
+          "r_quat": [
+            0.868744778333885,
+            0.13037286354322108,
+            0.31619724048772413,
+            -0.3581964986946387
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.05,
+            "alt_agl": 53.24,
+            "overlap": [
+              0.8,
+              0.7
+            ],
+            "kind": "aerial_oblique_40deg",
+            "pitch_deg": -40.0,
+            "target": "world_center",
+            "frame_kind": "aerial_oblique_40deg"
+          },
+          "t_ir": [
+            -92.7999999999999,
+            -92.1999999999997,
+            56.289242039631034
+          ],
+          "r_quat_ir": [
+            0.8687447783338849,
+            -0.13037286354322106,
+            0.3161972404877241,
+            0.35819649869463865
+          ]
+        }
+      },
+      {
+        "frame": 7,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 232535,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 133.99760625643003,
+        "rgb_sha256": "c2a1041cc0788e84750752d58849588735035b24ca06491fa23168515bd42dfd",
+        "distinct_instances": 1326,
+        "pose": {
+          "t_ir": [
+            134.0,
+            78.0,
+            78.0
+          ],
+          "r_quat_ir": [
+            0.261318602793355,
+            0.3272856634035653,
+            0.09470024455429465,
+            -0.9031215566278848
+          ],
+          "t": [
+            13400.0,
+            -7800.0,
+            7800.0
+          ],
+          "r_quat": [
+            0.261318602793355,
+            -0.3272856634035653,
+            0.09470024455429465,
+            0.9031215566278848
+          ],
+          "meta": {
+            "frame_kind": "oblique_riverside",
+            "pitch_deg": -39.8404059505597
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 8,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 89062,
+        "crushed_black_ratio": 0.0004974551041966773,
+        "rgb_mean": 131.13581966949587,
+        "rgb_sha256": "d6b211a3a78fbeb8ee650368de838c62e7acee164dc8e9433183bb489995de70",
+        "distinct_instances": 354,
+        "pose": {
+          "t_ir": [
+            89.66873503373004,
+            -138.48518428914917,
+            5.471916246903042
+          ],
+          "r_quat_ir": [
+            0.4679837784962432,
+            0.003211333543324396,
+            -0.0017005790369143037,
+            0.8837295844500126
+          ],
+          "t": [
+            8966.873503373004,
+            13848.518428914918,
+            547.1916246903043
+          ],
+          "r_quat": [
+            0.4679837784962432,
+            -0.003211333543324396,
+            -0.0017005790369143037,
+            -0.8837295844500126
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_2",
+            "target_instance": 48935
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 9,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999889081790123,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 103086,
+        "crushed_black_ratio": 0.005177327621841532,
+        "rgb_mean": 95.25657134130658,
+        "rgb_sha256": "9e36740fe07c1e4c5509509f2ae47e8be32c761872e7260beae62dc80add8db7",
+        "distinct_instances": 25,
+        "pose": {
+          "t_ir": [
+            88.15537661064124,
+            27.83798392906614,
+            4.991922310181449
+          ],
+          "r_quat_ir": [
+            0.9626285567483392,
+            0.005248166134955907,
+            -0.018702398242664554,
+            0.27012763424870506
+          ],
+          "t": [
+            8815.537661064123,
+            -2783.798392906614,
+            499.1922310181449
+          ],
+          "r_quat": [
+            0.9626285567483392,
+            -0.005248166134955907,
+            -0.018702398242664554,
+            -0.27012763424870506
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_0",
+            "target_instance": 48919
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 10,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 83350,
+        "crushed_black_ratio": 2.677704362396938e-05,
+        "rgb_mean": 142.52466933513375,
+        "rgb_sha256": "142fd5833a51ed4722b6eddcc2fff1cdd62a0766955cc2012108038e8089106c",
+        "distinct_instances": 68,
+        "pose": {
+          "t_ir": [
+            145.6833315191405,
+            -96.41570555559076,
+            4.751560928742984
+          ],
+          "r_quat_ir": [
+            0.675890829916143,
+            0.022736193644425442,
+            0.020869252682737906,
+            -0.7363552986339507
+          ],
+          "t": [
+            14568.33315191405,
+            9641.570555559076,
+            475.15609287429845
+          ],
+          "r_quat": [
+            0.675890829916143,
+            -0.022736193644425442,
+            0.020869252682737906,
+            0.7363552986339507
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_1",
+            "target_instance": 48927
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 11,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999855324074074,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 96716,
+        "crushed_black_ratio": 0.0004583637549215566,
+        "rgb_mean": 140.64252877443417,
+        "rgb_sha256": "396a2b48d3fd7294f71ea662bafcc878c34106ce6798f4b0609a208f81107496",
+        "distinct_instances": 174,
+        "pose": {
+          "t_ir": [
+            222.14673434549516,
+            -66.36799231372525,
+            4.838880909336121
+          ],
+          "r_quat_ir": [
+            0.7445479915750942,
+            0.0037683884304999396,
+            -0.004203081050216277,
+            0.6675450708377791
+          ],
+          "t": [
+            22214.673434549517,
+            6636.799231372525,
+            483.8880909336121
+          ],
+          "r_quat": [
+            0.7445479915750942,
+            -0.0037683884304999396,
+            -0.004203081050216277,
+            -0.6675450708377791
+          ],
+          "meta": {
+            "frame_kind": "facade_vehicle",
+            "court": "parking_3",
+            "target_instance": 48945
+          },
+          "sensor_id": "cam_front"
+        }
+      }
+    ],
+    "metrics": {
+      "vehicle_mask_checks": [
+        {
+          "frame": 4,
+          "id": 48918,
+          "pixels": 534
+        },
+        {
+          "frame": 5,
+          "id": 48918,
+          "pixels": 840
+        },
+        {
+          "frame": 7,
+          "id": 48918,
+          "pixels": 731
+        },
+        {
+          "frame": 8,
+          "id": 48918,
+          "pixels": 129
+        },
+        {
+          "frame": 5,
+          "id": 48919,
+          "pixels": 979
+        },
+        {
+          "frame": 5,
+          "id": 48920,
+          "pixels": 1308
+        },
+        {
+          "frame": 7,
+          "id": 48920,
+          "pixels": 547
+        },
+        {
+          "frame": 2,
+          "id": 48926,
+          "pixels": 48857
+        },
+        {
+          "frame": 10,
+          "id": 48926,
+          "pixels": 133982
+        },
+        {
+          "frame": 2,
+          "id": 48927,
+          "pixels": 40989
+        },
+        {
+          "frame": 10,
+          "id": 48927,
+          "pixels": 121087
+        },
+        {
+          "frame": 0,
+          "id": 48935,
+          "pixels": 71531
+        },
+        {
+          "frame": 8,
+          "id": 48935,
+          "pixels": 33999
+        },
+        {
+          "frame": 0,
+          "id": 48936,
+          "pixels": 55498
+        },
+        {
+          "frame": 8,
+          "id": 48937,
+          "pixels": 73624
+        },
+        {
+          "frame": 7,
+          "id": 48938,
+          "pixels": 243
+        },
+        {
+          "frame": 11,
+          "id": 48945,
+          "pixels": 51023
+        }
+      ],
+      "frames": 12,
+      "bad_frames": 0,
+      "visibility_checks": 0,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": null,
+      "crushed_black_ratio": 0.005177327621841532,
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": true,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 2.0
+        },
+        "frames": 36
+      }
+    },
+    "asset_checks": [
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 21/21",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 0, failures 0"
+      }
+    ],
+    "gates": {
+      "gate_grounding": {
+        "min_error_m": -0.207780077525329,
+        "checked": 1584,
+        "worst_positive_error_m": 0.014410155799559066
+      },
+      "gate_road_continuity": {
+        "junctions": 60,
+        "crosswalks": 184,
+        "bridge_structures": {
+          "deck": 5,
+          "abutment": 10,
+          "wing_wall": 20,
+          "pier": 5
+        },
+        "sidewalk": {
+          "area_m2": 29570.16739077377,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "curb_border": {
+          "area_m2": 3316.4336504750577,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "abutment_clearance_m": {
+          "min": 0.04999870549329488,
+          "count": 10
+        },
+        "support_contacts": 15,
+        "min_embed_m": 0.6838728198827637
+      },
+      "gate_asset_sanity": {
+        "forbidden_hits": 0,
+        "tree_height_range_m": [
+          4.1,
+          13.7563605307529
+        ],
+        "tree_height_band_errors": 0
+      },
+      "gate_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 2.0
+        },
+        "frames": 36
+      },
+      "gate_junction_gapless": {
+        "junctions": 60,
+        "arms": 184,
+        "endpoint_checks": 1656,
+        "max_gap_m": 9.410656088411855e-06,
+        "max_z_step_m": 0.0,
+        "max_uncovered_width_m": 0.0,
+        "max_unpaved_area_m2": 0.0,
+        "failures": 0
+      },
+      "gate_vegetation_building_clearance": {
+        "vegetation_count": 1418,
+        "obstacle_count": 46788,
+        "violations": 0,
+        "min_anchor_clearance_m": 1.2999209827702318,
+        "min_canopy_clearance_m": 0.3521474253907065
+      },
+      "gate_facade_openings": {
+        "checked_buildings": 291,
+        "passed_buildings": 291,
+        "mounted_assets": 291,
+        "max_wall_contact_error_m": 4.596323321948148e-14,
+        "windows": 1897,
+        "doors": 291,
+        "min_window_recess_m": 0.16999999999997684,
+        "min_door_recess_m": 0.17999999999997662,
+        "opening_area_ratio_range": [
+          0.12478946618734778,
+          0.2648365713940123
+        ]
+      },
+      "gate_vehicle_real_assets": {
+        "vehicle_count": 15,
+        "photoreal_count": 15,
+        "grounded_count": 15,
+        "max_contact_error_m": 3.7257392873080164e-06,
+        "failures": []
+      },
+      "gate_all_side_facades": {
+        "buildings": 291,
+        "elevations": 1037,
+        "plinths": 1037,
+        "windows": 5487,
+        "eligible_elevations": 872,
+        "glazed_elevations": 872,
+        "blind_elevations": 165,
+        "wing_elevations": 0,
+        "stepped_elevations": 164,
+        "min_recess_m": 0.16499999999991527,
+        "failures": 0
+      },
+      "gate_glass_material_physical": {
+        "specular": 0.8,
+        "linear_rgb": [
+          0.012,
+          0.016,
+          0.021
+        ],
+        "roughness": 0.06,
+        "metallic": 0.12,
+        "buildings": 291,
+        "glazed_buildings": 291,
+        "panes": 7384,
+        "vehicle_override_targets": 15,
+        "invalid_nodes": []
+      }
+    },
+    "errors": []
+  },
+  "campus": {
+    "world": "palimpsest_campus_800m_m12a",
+    "hash": "f20dafa398102d3650f213fd373eba8755118dc40f8d0c15730efe4ac116dd2b",
+    "manifest": {
+      "path": "build/palimpsest_campus_800m_m12a/ue5/ue_manifest.json",
+      "sha256": "4f6d280e1b3084ca206a26310d405ce829476ed85d51a3059a5419aabef03e92"
+    },
+    "config": {
+      "path": "configs/generators/palimpsest_campus_800m_m12a.yaml",
+      "sha256": "a6d356e9a099ba5a9fe6ba69ceaa06715d03ab6f196e7369981197641e115992"
+    },
+    "profile": {
+      "schema_version": "m12a/1.0",
+      "landform": "river_valley",
+      "glass_specular": 0.8,
+      "normal_space": "world_enu",
+      "min_facade_clearance_m": 4.0
+    },
+    "nodes": 54334,
+    "builder_before_lighting_delta": {
+      "path": "build/palimpsest_campus_800m_m12a/ue5/build_ue_scene.py",
+      "sha256": "6599f0193be6bf3b9fda83aaed8385b2c7f3f11008e7554efef543fee99dda7a"
+    },
+    "builder_with_calibrated_sun": {
+      "path": "src/argus/adapters/ue5/build_ue_scene.py",
+      "sha256": "acfd3f2646b44fb8a1f599377872668079e684147ebd4062a1e67e14f0a1c87b"
+    },
+    "validated": [
+      "[INFO   ] terrain.slope: max terrain slope 0.663",
+      "[INFO   ] gate1.dtm: DTM carve check done (worst intrusion 0.000 m)",
+      "[INFO   ] gate2.clearance: clearance checked for 426 lanes",
+      "[INFO   ] gate3.centerline: centerline elevation sampled at 1 m on all lanes",
+      "[INFO   ] gate4.topology: lane graph ok (426 lanes, 1 component(s))",
+      "[INFO   ] georef.roundtrip: georef round trip max error 2.60e-08 m"
+    ],
+    "build": {
+      "path": "build/m12_campbuild.log",
+      "sha256": "bf490336b1e0960581970fde5f15683023c006666fe827d7b866f8975737e8ad",
+      "duration": "Elapsed 223.0563074 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE spawned=5434/5434 map=/Game/Argus/Maps/palimpsest_campus_800m_m12a"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_SUN": {
+        "elevation": 30.000000000000004,
+        "azimuth": 135.0,
+        "intensity": 5.5,
+        "cast_shadows": true,
+        "contact_shadow_length": 0.03500000014901161,
+        "skylight_realtime": true,
+        "cloud_material_loaded": true
+      },
+      "GLASS": [
+        "linear=[0.012, 0.016, 0.021] roughness=0.06 specular=0.800000011920929 blend=<BlendMode.BLEND_OPAQUE: 0>"
+      ],
+      "CANOPY": [
+        "unique_pairs=10 meshes=21"
+      ]
+    },
+    "actor_count": 5434,
+    "catalog": {
+      "asset_mode": "catalog",
+      "asset_geom_count": 1936,
+      "asset_ref_count": 57,
+      "asset_category_counts": {
+        "decal": 14,
+        "model_3d": 16,
+        "texture_pbr": 18,
+        "hdri": 1,
+        "vegetation_3d": 8
+      },
+      "asset_ids": [
+        "ambientcg_AsphaltDamage001",
+        "ambientcg_Leaking008",
+        "ambientcg_Leaking009",
+        "ambientcg_ManholeCover001",
+        "ambientcg_ManholeCover002",
+        "ambientcg_ManholeCover003",
+        "ambientcg_ManholeCover004",
+        "ambientcg_ManholeCover005",
+        "ambientcg_ManholeCover006",
+        "ambientcg_ManholeCover007",
+        "ambientcg_ManholeCover008",
+        "ambientcg_ManholeCover009",
+        "ambientcg_ManholeCover010",
+        "ambientcg_ManholeCover011",
+        "mcfletch_cargovan75",
+        "mcfletch_compact84",
+        "mcfletch_coupe72",
+        "mcfletch_evsedan24",
+        "mcfletch_fullvan75",
+        "mcfletch_hatch79",
+        "mcfletch_suv90",
+        "mcfletch_wagon79",
+        "polyhaven_asphalt_01",
+        "polyhaven_autumn_road",
+        "polyhaven_blue_plaster_weathered",
+        "polyhaven_brick_floor_003",
+        "polyhaven_brick_floor_02",
+        "polyhaven_brick_floor_04",
+        "polyhaven_brick_pavement",
+        "polyhaven_brick_pavement_02",
+        "polyhaven_brick_wall_001",
+        "polyhaven_brick_wall_003",
+        "polyhaven_brown_mud_leaves_01",
+        "polyhaven_brown_mud_rocks_01",
+        "polyhaven_brushed_concrete_03",
+        "polyhaven_clay_floor_001",
+        "polyhaven_clay_plaster",
+        "polyhaven_concrete_road_barrier",
+        "polyhaven_concrete_road_barrier_02",
+        "polyhaven_exterior_aircon_unit",
+        "polyhaven_fir_tree_01",
+        "polyhaven_island_tree_01",
+        "polyhaven_island_tree_02",
+        "polyhaven_island_tree_03",
+        "polyhaven_jacaranda_tree",
+        "polyhaven_leafy_grass",
+        "polyhaven_modular_chainlink_fence",
+        "polyhaven_modular_wooden_pier",
+        "polyhaven_painted_plaster_wall",
+        "polyhaven_searsia_burchellii",
+        "polyhaven_searsia_lucida",
+        "polyhaven_security_camera_01",
+        "polyhaven_shrub_02",
+        "polyhaven_street_lamp_01",
+        "polyhaven_street_lamp_02",
+        "polyhaven_white_plaster_02",
+        "polyhaven_wood_table_001"
+      ],
+      "license_policy": "license_tier==cc0"
+    },
+    "details": {
+      "bridge_rail": 12,
+      "rail_cap": 12,
+      "rail_post": 116,
+      "stop_line": 130,
+      "stone_boundary": 36,
+      "vegetation": 1441
+    },
+    "downpipes": 150,
+    "facade_buildings": 152,
+    "facade_instances": 48877,
+    "vehicles": {
+      "mcfletch_coupe72": 2,
+      "mcfletch_evsedan24": 2,
+      "mcfletch_fullvan75": 2,
+      "mcfletch_hatch79": 2,
+      "mcfletch_suv90": 2,
+      "mcfletch_wagon79": 2,
+      "mcfletch_cargovan75": 2,
+      "mcfletch_compact84": 1
+    },
+    "vehicle_glass_slots": {
+      "parking_0_car_0": 1,
+      "parking_0_car_3": 1,
+      "parking_0_car_2": 1,
+      "parking_1_car_1": 1,
+      "parking_1_car_2": 1,
+      "parking_1_car_3": 1,
+      "parking_1_car_4": 1,
+      "parking_2_car_1": 1,
+      "parking_2_car_0": 1,
+      "parking_2_car_2": 1,
+      "parking_2_car_3": 1,
+      "parking_3_car_1": 1,
+      "parking_3_car_2": 1,
+      "parking_3_car_0": 1,
+      "ego": 1
+    },
+    "procedural_obj_count": 39,
+    "ue_non_nanite_mesh_count": 47,
+    "all_obj_nanite_off": true,
+    "lanelet_cpp": {
+      "lanelet": 426,
+      "area": 130,
+      "linestring": 1112,
+      "point": 26808
+    },
+    "lanelet_log": {
+      "path": "build/palimpsest_campus_800m_m12a.lanelet.json",
+      "sha256": "7061a0d7e9d5bab9f71da09f956507a6a023cb8ef8424ae13545272b4c55dfd9"
+    },
+    "terrain_grids": {
+      "ir": {
+        "samples": 130660,
+        "penetrations": 0,
+        "min_clearance_m": 0.10857664020555946,
+        "shape": [
+          513,
+          513
+        ],
+        "channel_samples": 2886,
+        "dry_samples": 0,
+        "min_channel_depth_m": 1.3056614367016852
+      },
+      "preview": {
+        "samples": 130660,
+        "penetrations": 0,
+        "min_clearance_m": 0.29953532326253374,
+        "shape": [
+          257,
+          257
+        ],
+        "channel_samples": 2886,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.8831246601496705
+      },
+      "gazebo": {
+        "samples": 130660,
+        "penetrations": 0,
+        "min_clearance_m": 0.29995929092133977,
+        "shape": [
+          129,
+          129
+        ],
+        "channel_samples": 2886,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.09932842437441458
+      }
+    },
+    "passed": true,
+    "report": {
+      "path": "build/m12_campqa.json",
+      "sha256": "e3f967c8b2ba03f7c4f51e8e3712528238832616d753eb76c3a6a2ed694c39e8"
+    },
+    "episode_qa": {
+      "path": "datasets/palimpsest_campus_800m_m12a_episode/episode_qa.json",
+      "sha256": "c1be07ca5a2c899a73ad70b299ab9e762c698f5750aa3085c20af6193977e4b9"
+    },
+    "plan": {
+      "path": "build/palimpsest_campus_800m_m12a/ue5/capture_plan.json",
+      "sha256": "dc673fbeecafe0d8671277883444fd6cb31ff6ed2ee79552efe7d03a99858b4c"
+    },
+    "same_poses_and_intrinsics_as_m11": true,
+    "capture": {
+      "path": "build/m12_campcap.log",
+      "sha256": "5a3c8d992794a43a66e182a4e717af1cd68e66c51447f1066330fbd53abe8ce7",
+      "duration": "Elapsed 49.4260778 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=6 dir=E:\\Argus\\build\\palimpsest_campus_800m_m12a\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_PP": {
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_quality": 90.0,
+        "ambient_occlusion_radius": 100.0,
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "cvars": {
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.ShadowQuality": 5,
+          "r.VolumetricCloud": 1
+        },
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "film_black_clip": 0.0,
+        "film_shoulder": 0.25999999046325684,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0
+      },
+      "NORMAL": [
+        "vehicle_geometry_slots=274",
+        "SCS_NORMAL RTF_RGBA32F signed UE world AA=off"
+      ]
+    },
+    "capture_script": {
+      "path": "build/palimpsest_campus_800m_m12a/ue5/capture_ue_episode.py",
+      "sha256": "d0aa5c612c0f1f687fa181671a89cc04e2a99ce6515c0aabfca2a53f37ebedf6"
+    },
+    "episode": "datasets/palimpsest_campus_800m_m12a_episode",
+    "episode_meta": {
+      "schema_version": "argus_episode/1.1",
+      "world_hash": "f20dafa398102d3650f213fd373eba8755118dc40f8d0c15730efe4ac116dd2b",
+      "world_id": "palimpsest_campus_800m_m12a",
+      "seed": 42,
+      "sensors": {
+        "cam_front": {
+          "model": "pinhole",
+          "width": 1920,
+          "height": 1080,
+          "fx": 960.0,
+          "fy": 960.0,
+          "cx": 960.0,
+          "cy": 540.0
+        }
+      },
+      "depth": {
+        "format": "exr_float32",
+        "semantics": "z_buffer_meters",
+        "invalid": "nan",
+        "sky": "nan"
+      },
+      "streams": [
+        "rgb",
+        "semantic",
+        "instance",
+        "depth",
+        "normal",
+        "edge"
+      ],
+      "orthophoto_interface": "argus.datasets.orthophoto.publish_photographic_ortho",
+      "sun": {
+        "intensity": 9.0,
+        "cast_dynamic_shadows": true,
+        "cast_shadows": true,
+        "contact_shadow_length": 0.03500000014901161,
+        "dynamic_shadow_cascades": 6,
+        "dynamic_shadow_distance_movable_light": 44000.0,
+        "color_rgb": [
+          255,
+          237,
+          214
+        ],
+        "elevation": 30.000000000000004
+      },
+      "daylight": {
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_radius": 100.0,
+        "ambient_occlusion_quality": 90.0,
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_shoulder": 0.25999999046325684,
+        "film_black_clip": 0.0,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "cvars": {
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.ShadowQuality": 5,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.VolumetricCloud": 1
+        }
+      },
+      "normal": {
+        "source": "SCS_NORMAL",
+        "raw_encoding": "ue_world_signed",
+        "vehicle_geometry_slots": 274,
+        "raw_sky_sentinel": [
+          -0.57735026,
+          -0.57735026,
+          -0.57735026
+        ],
+        "format": "exr_float32",
+        "space": "world_ir",
+        "channels": [
+          "R",
+          "G",
+          "B"
+        ],
+        "components": [
+          "X",
+          "Y",
+          "Z"
+        ],
+        "axes": [
+          "east",
+          "north",
+          "up"
+        ],
+        "sky_sentinel": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "edge": {
+        "format": "png_uint8",
+        "values": [
+          0,
+          255
+        ],
+        "sources": [
+          "depth",
+          "normal",
+          "instance"
+        ],
+        "depth_absolute_m": 0.18,
+        "depth_relative": 0.03,
+        "normal_angle_deg": 35.0
+      },
+      "frame_count": 6,
+      "inspection_collage": "datasets\\palimpsest_campus_800m_m12a_episode\\inspection_collage.png"
+    },
+    "frames": {
+      "path": "datasets/palimpsest_campus_800m_m12a_episode/frames.jsonl",
+      "sha256": "2ef6d5bbfad63aa4aca3865d3ea38c378f9df8b26ddcfe9641b4053397a8f331"
+    },
+    "minimum": {
+      "depth_alignment": 1.0,
+      "normal_alignment": 1.0,
+      "sem_vs_inst_parity": 0.9999995177469135
+    },
+    "per_frame": [
+      {
+        "frame": 0,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 137465,
+        "crushed_black_ratio": 0.003457418296072109,
+        "rgb_mean": 115.49608748070987,
+        "rgb_sha256": "c9e456289e52ff3137759329afc2e05a474267dab6f46f4d39c45a4976473e95",
+        "distinct_instances": 172,
+        "pose": {
+          "t": [
+            -17426.02,
+            -4531.6,
+            840.0
+          ],
+          "r_quat": [
+            1.0,
+            -0.0,
+            0.0,
+            -0.0
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "street_bridge",
+            "visibility": {
+              "building": 0.3
+            }
+          },
+          "t_ir": [
+            -174.2602,
+            45.316,
+            8.4
+          ],
+          "r_quat_ir": [
+            1,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "frame": 1,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 119007,
+        "crushed_black_ratio": 6.866528420561133e-06,
+        "rgb_mean": 147.98326421039096,
+        "rgb_sha256": "20f49114d3ae25e7b7c940e2d78d8b92954c912615529c204c9a2a45bb41c51b",
+        "distinct_instances": 228,
+        "pose": {
+          "t": [
+            8359.71,
+            9735.0,
+            780.0
+          ],
+          "r_quat": [
+            0.0,
+            -0.0,
+            0.0,
+            -1.0
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "street_bridge",
+            "visibility": {
+              "building": 0.3
+            }
+          },
+          "t_ir": [
+            83.5971,
+            -97.35,
+            7.8
+          ],
+          "r_quat_ir": [
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "frame": 2,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 239497,
+        "crushed_black_ratio": 1.0609567901234568e-05,
+        "rgb_mean": 130.39786426183127,
+        "rgb_sha256": "12d905b543539b69abebfe65ad89aaf09a37beed90f7dab744f1e1ab6989fb73",
+        "distinct_instances": 960,
+        "pose": {
+          "t": [
+            -16000.0,
+            14000.0,
+            7000.0
+          ],
+          "r_quat": [
+            0.868744778333885,
+            0.13037286354322108,
+            0.31619724048772413,
+            -0.3581964986946387
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 67.0,
+            "kind": "aerial_oblique_40deg",
+            "pitch_deg": -40.0,
+            "frame_kind": "aerial_oblique_40deg"
+          },
+          "t_ir": [
+            -160.0,
+            -140.0,
+            70.0
+          ],
+          "r_quat_ir": [
+            0.8687447783338849,
+            -0.13037286354322106,
+            0.3161972404877241,
+            0.35819649869463865
+          ]
+        }
+      },
+      {
+        "frame": 3,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 66964,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 149.54965165252057,
+        "rgb_sha256": "23824fbdd5c963684fe297c69129c1f122b219381e51463f90653a74f5a93b87",
+        "distinct_instances": 167,
+        "pose": {
+          "t": [
+            16000.0,
+            -13000.0,
+            7000.0
+          ],
+          "r_quat": [
+            0.5884628401629852,
+            0.26665228113102074,
+            0.2141829577910765,
+            -0.7326211212535454
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 67.0,
+            "kind": "aerial_oblique_40deg",
+            "pitch_deg": -40.0,
+            "frame_kind": "aerial_oblique_40deg"
+          },
+          "t_ir": [
+            160.0,
+            130.0,
+            70.0
+          ],
+          "r_quat_ir": [
+            0.5884628401629852,
+            -0.26665228113102074,
+            0.2141829577910765,
+            0.7326211212535454
+          ]
+        }
+      },
+      {
+        "frame": 4,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 76825,
+        "crushed_black_ratio": 0.00012490354938271604,
+        "rgb_mean": 126.78617107124485,
+        "rgb_sha256": "c6d5a04005bac47c015bb1fee1ce70f043f56cae004696334e8862ff4fbfa714",
+        "distinct_instances": 65,
+        "pose": {
+          "t": [
+            -150.33665203525038,
+            -2391.746303053378,
+            2900.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "junction_closeup"
+          },
+          "t_ir": [
+            -1.503366520352504,
+            23.91746303053378,
+            29
+          ],
+          "r_quat_ir": [
+            0.5000000000000001,
+            -0.5000000000000001,
+            0.5000000000000001,
+            0.5000000000000001
+          ]
+        }
+      },
+      {
+        "frame": 5,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 140662,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 138.5252840470679,
+        "rgb_sha256": "19813ec1d15621b82f07c03233566576dd1915b52e76d03cde84ee5ac885e085",
+        "distinct_instances": 271,
+        "pose": {
+          "t": [
+            6000.0,
+            -4000.0,
+            10500.0
+          ],
+          "r_quat": [
+            0.5,
+            0.5,
+            0.5,
+            -0.5
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "gsd_m": 0.1,
+            "alt_agl": 105.0,
+            "kind": "aerial_nadir",
+            "frame_kind": "aerial_nadir",
+            "focus": "campus_core_bridge"
+          },
+          "t_ir": [
+            60.0,
+            40.0,
+            105.0
+          ],
+          "r_quat_ir": [
+            0.5,
+            -0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    ],
+    "metrics": {
+      "vehicle_mask_checks": [
+        {
+          "frame": 5,
+          "id": 52380,
+          "pixels": 671
+        },
+        {
+          "frame": 2,
+          "id": 52381,
+          "pixels": 86
+        },
+        {
+          "frame": 5,
+          "id": 52381,
+          "pixels": 667
+        },
+        {
+          "frame": 5,
+          "id": 52382,
+          "pixels": 705
+        },
+        {
+          "frame": 5,
+          "id": 52383,
+          "pixels": 935
+        },
+        {
+          "frame": 2,
+          "id": 52390,
+          "pixels": 222
+        },
+        {
+          "frame": 2,
+          "id": 52391,
+          "pixels": 253
+        }
+      ],
+      "frames": 6,
+      "bad_frames": 0,
+      "visibility_checks": 2,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": 0.8940851658950617,
+      "crushed_black_ratio": 0.003457418296072109,
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": true,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 2.0
+        },
+        "frames": 18
+      }
+    },
+    "asset_checks": [
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 15/15",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 2, failures 0, median rendered/claimed 0.89"
+      }
+    ],
+    "gates": {
+      "gate_grounding": {
+        "min_error_m": -0.20352569636006024,
+        "checked": 1622,
+        "worst_positive_error_m": 0.021541613296711226
+      },
+      "gate_road_continuity": {
+        "junctions": 42,
+        "crosswalks": 130,
+        "bridge_structures": {
+          "deck": 6,
+          "abutment": 12,
+          "wing_wall": 24,
+          "pier": 6
+        },
+        "sidewalk": {
+          "area_m2": 44430.49220847488,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "curb_border": {
+          "area_m2": 3042.9993957238044,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "abutment_clearance_m": {
+          "min": 0.04999728753543087,
+          "count": 12
+        },
+        "support_contacts": 18,
+        "min_embed_m": 0.9728399890876283
+      },
+      "gate_asset_sanity": {
+        "forbidden_hits": 0,
+        "tree_height_range_m": [
+          4.1,
+          13.77666715795801
+        ],
+        "tree_height_band_errors": 0
+      },
+      "gate_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 2.0
+        },
+        "frames": 18
+      },
+      "gate_junction_gapless": {
+        "junctions": 42,
+        "arms": 130,
+        "endpoint_checks": 1170,
+        "max_gap_m": 9.181707384362492e-06,
+        "max_z_step_m": 0.0,
+        "max_uncovered_width_m": 0.0,
+        "max_unpaved_area_m2": 0.0,
+        "failures": 0
+      },
+      "gate_vegetation_building_clearance": {
+        "vegetation_count": 1441,
+        "obstacle_count": 50464,
+        "violations": 0,
+        "min_anchor_clearance_m": 1.2999957217298634,
+        "min_canopy_clearance_m": 0.3509936963461522
+      },
+      "gate_facade_openings": {
+        "checked_buildings": 152,
+        "passed_buildings": 152,
+        "mounted_assets": 152,
+        "max_wall_contact_error_m": 4.063416270128073e-14,
+        "windows": 2535,
+        "doors": 152,
+        "min_window_recess_m": 0.16999999999996795,
+        "min_door_recess_m": 0.1799999999999713,
+        "opening_area_ratio_range": [
+          0.15864181120036241,
+          0.2618948706665052
+        ]
+      },
+      "gate_vehicle_real_assets": {
+        "vehicle_count": 15,
+        "photoreal_count": 15,
+        "grounded_count": 15,
+        "max_contact_error_m": 7.09078659344442e-07,
+        "failures": []
+      },
+      "gate_all_side_facades": {
+        "buildings": 152,
+        "elevations": 778,
+        "plinths": 778,
+        "windows": 6882,
+        "eligible_elevations": 771,
+        "glazed_elevations": 771,
+        "blind_elevations": 7,
+        "wing_elevations": 174,
+        "stepped_elevations": 148,
+        "min_recess_m": 0.16499999999991585,
+        "failures": 0
+      },
+      "gate_glass_material_physical": {
+        "specular": 0.8,
+        "linear_rgb": [
+          0.012,
+          0.016,
+          0.021
+        ],
+        "roughness": 0.06,
+        "metallic": 0.12,
+        "buildings": 152,
+        "glazed_buildings": 152,
+        "panes": 9417,
+        "vehicle_override_targets": 15,
+        "invalid_nodes": []
+      }
+    },
+    "errors": []
+  },
+  "ridge_overview": {
+    "qa": {
+      "path": "build/m12_overview_ridgeqa.json",
+      "sha256": "08db56da23a41460c9a53d24733edf0113ff44f41d255d400424f3a2ca844ded"
+    },
+    "log": {
+      "path": "build/m12_ridgecap.log",
+      "sha256": "572329ff64e9f0476e868a2fc5b53dce49d0061ceeacce0b498cdbb930d594e3",
+      "duration": "Elapsed 46.7139894 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=5 dir=E:\\Argus\\build\\ridge_basin_town_800m_m12a\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_PP": {
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_quality": 90.0,
+        "ambient_occlusion_radius": 100.0,
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "cvars": {
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.ShadowQuality": 5,
+          "r.VolumetricCloud": 1
+        },
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "film_black_clip": 0.0,
+        "film_shoulder": 0.25999999046325684,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0
+      },
+      "NORMAL": [
+        "vehicle_geometry_slots=274",
+        "SCS_NORMAL RTF_RGBA32F signed UE world AA=off"
+      ]
+    },
+    "superseded_by": "Tighter aerial views to keep the terrain boundary out of frame"
+  },
+  "ridge_basin": {
+    "world": "ridge_basin_town_800m_m12a",
+    "hash": "bad791a9117d487a0ec31a5c548d43f1e113e79225bb92c62e5600a5c4cecae2",
+    "manifest": {
+      "path": "build/ridge_basin_town_800m_m12a/ue5/ue_manifest.json",
+      "sha256": "993ab3662681c0243a2c2f71079b083ce3a51084366ee231576c9d414763db9c"
+    },
+    "config": {
+      "path": "configs/generators/ridge_basin_town_800m_m12a.yaml",
+      "sha256": "9ac34066e0bfc8c8793a151736e79580eb6de2180a74729132165cb32115f4ca"
+    },
+    "profile": {
+      "schema_version": "m12a/1.0",
+      "landform": "ridge_basin",
+      "glass_specular": 0.8,
+      "normal_space": "world_enu",
+      "min_facade_clearance_m": 4.0
+    },
+    "nodes": 38740,
+    "builder_before_lighting_delta": {
+      "path": "build/ridge_basin_town_800m_m12a/ue5/build_ue_scene.py",
+      "sha256": "6599f0193be6bf3b9fda83aaed8385b2c7f3f11008e7554efef543fee99dda7a"
+    },
+    "builder_with_calibrated_sun": {
+      "path": "src/argus/adapters/ue5/build_ue_scene.py",
+      "sha256": "acfd3f2646b44fb8a1f599377872668079e684147ebd4062a1e67e14f0a1c87b"
+    },
+    "validated": [
+      "[INFO   ] terrain.slope: max terrain slope 1.302",
+      "[INFO   ] gate1.dtm: DTM carve check done (worst intrusion 0.000 m)",
+      "[INFO   ] gate2.clearance: clearance checked for 520 lanes",
+      "[INFO   ] gate3.centerline: centerline elevation sampled at 1 m on all lanes",
+      "[INFO   ] gate4.topology: lane graph ok (520 lanes, 1 component(s))",
+      "[INFO   ] georef.roundtrip: georef round trip max error 2.60e-08 m"
+    ],
+    "build": {
+      "path": "build/m12_ridgebuild.log",
+      "sha256": "da66597ffd540d03b90182ce129ff808a5262c3768757c2004d9cde8477234e1",
+      "duration": "Elapsed 215.6460684 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_BUILD_DONE spawned=5999/5999 map=/Game/Argus/Maps/ridge_basin_town_800m_m12a"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_SUN": {
+        "elevation": 30.000000000000004,
+        "azimuth": 135.0,
+        "intensity": 5.5,
+        "cast_shadows": true,
+        "contact_shadow_length": 0.03500000014901161,
+        "skylight_realtime": true,
+        "cloud_material_loaded": true
+      },
+      "GLASS": [
+        "linear=[0.012, 0.016, 0.021] roughness=0.06 specular=0.800000011920929 blend=<BlendMode.BLEND_OPAQUE: 0>"
+      ],
+      "CANOPY": [
+        "unique_pairs=10 meshes=21"
+      ]
+    },
+    "actor_count": 5999,
+    "catalog": {
+      "asset_mode": "catalog",
+      "asset_geom_count": 1991,
+      "asset_ref_count": 57,
+      "asset_category_counts": {
+        "decal": 14,
+        "model_3d": 16,
+        "texture_pbr": 18,
+        "hdri": 1,
+        "vegetation_3d": 8
+      },
+      "asset_ids": [
+        "ambientcg_AsphaltDamage001",
+        "ambientcg_Leaking008",
+        "ambientcg_Leaking009",
+        "ambientcg_ManholeCover001",
+        "ambientcg_ManholeCover002",
+        "ambientcg_ManholeCover003",
+        "ambientcg_ManholeCover004",
+        "ambientcg_ManholeCover005",
+        "ambientcg_ManholeCover006",
+        "ambientcg_ManholeCover007",
+        "ambientcg_ManholeCover008",
+        "ambientcg_ManholeCover009",
+        "ambientcg_ManholeCover010",
+        "ambientcg_ManholeCover011",
+        "mcfletch_cargovan75",
+        "mcfletch_compact84",
+        "mcfletch_coupe72",
+        "mcfletch_evsedan24",
+        "mcfletch_fullvan75",
+        "mcfletch_hatch79",
+        "mcfletch_suv90",
+        "mcfletch_wagon79",
+        "polyhaven_asphalt_01",
+        "polyhaven_autumn_road",
+        "polyhaven_blue_plaster_weathered",
+        "polyhaven_brick_floor_003",
+        "polyhaven_brick_floor_02",
+        "polyhaven_brick_floor_04",
+        "polyhaven_brick_pavement",
+        "polyhaven_brick_pavement_02",
+        "polyhaven_brick_wall_001",
+        "polyhaven_brick_wall_003",
+        "polyhaven_brown_mud_leaves_01",
+        "polyhaven_brown_mud_rocks_01",
+        "polyhaven_brushed_concrete_03",
+        "polyhaven_clay_floor_001",
+        "polyhaven_clay_plaster",
+        "polyhaven_concrete_road_barrier",
+        "polyhaven_concrete_road_barrier_02",
+        "polyhaven_exterior_aircon_unit",
+        "polyhaven_fir_tree_01",
+        "polyhaven_island_tree_01",
+        "polyhaven_island_tree_02",
+        "polyhaven_island_tree_03",
+        "polyhaven_jacaranda_tree",
+        "polyhaven_leafy_grass",
+        "polyhaven_modular_chainlink_fence",
+        "polyhaven_modular_wooden_pier",
+        "polyhaven_painted_plaster_wall",
+        "polyhaven_searsia_burchellii",
+        "polyhaven_searsia_lucida",
+        "polyhaven_security_camera_01",
+        "polyhaven_shrub_02",
+        "polyhaven_street_lamp_01",
+        "polyhaven_street_lamp_02",
+        "polyhaven_white_plaster_02",
+        "polyhaven_wood_table_001"
+      ],
+      "license_policy": "license_tier==cc0"
+    },
+    "details": {
+      "bridge_rail": 14,
+      "rail_cap": 14,
+      "rail_post": 120,
+      "stop_line": 162,
+      "stone_boundary": 69,
+      "vegetation": 1405
+    },
+    "downpipes": 149,
+    "facade_buildings": 215,
+    "facade_instances": 32721,
+    "vehicles": {
+      "mcfletch_coupe72": 2,
+      "mcfletch_evsedan24": 2,
+      "mcfletch_fullvan75": 2,
+      "mcfletch_hatch79": 2,
+      "mcfletch_suv90": 2,
+      "mcfletch_wagon79": 2,
+      "mcfletch_cargovan75": 2,
+      "mcfletch_compact84": 1
+    },
+    "vehicle_glass_slots": {
+      "parking_0_car_0": 1,
+      "parking_0_car_3": 1,
+      "parking_0_car_2": 1,
+      "parking_1_car_1": 1,
+      "parking_1_car_2": 1,
+      "parking_1_car_3": 1,
+      "parking_1_car_4": 1,
+      "parking_2_car_1": 1,
+      "parking_2_car_0": 1,
+      "parking_2_car_2": 1,
+      "parking_2_car_3": 1,
+      "parking_3_car_1": 1,
+      "parking_3_car_2": 1,
+      "parking_3_car_0": 1,
+      "ego": 1
+    },
+    "procedural_obj_count": 43,
+    "ue_non_nanite_mesh_count": 51,
+    "all_obj_nanite_off": true,
+    "lanelet_cpp": {
+      "lanelet": 520,
+      "area": 162,
+      "linestring": 1364,
+      "point": 27096
+    },
+    "lanelet_log": {
+      "path": "build/ridge_basin_town_800m_m12a.lanelet.json",
+      "sha256": "d304837f4f04458986dc90c3d690b4d9b1327c45c45d20433c847141cfdac7d0"
+    },
+    "terrain_grids": {
+      "ir": {
+        "samples": 127912,
+        "penetrations": 0,
+        "min_clearance_m": 0.09818747559808916,
+        "shape": [
+          513,
+          513
+        ],
+        "channel_samples": 3590,
+        "dry_samples": 0,
+        "min_channel_depth_m": 1.1999996449492487
+      },
+      "preview": {
+        "samples": 127912,
+        "penetrations": 0,
+        "min_clearance_m": 0.2973209365745699,
+        "shape": [
+          257,
+          257
+        ],
+        "channel_samples": 3590,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.6726335343080176
+      },
+      "gazebo": {
+        "samples": 127912,
+        "penetrations": 0,
+        "min_clearance_m": 0.3006538941173118,
+        "shape": [
+          129,
+          129
+        ],
+        "channel_samples": 3590,
+        "dry_samples": 0,
+        "min_channel_depth_m": 0.10796636146301708
+      }
+    },
+    "passed": true,
+    "report": {
+      "path": "build/m12_ridgeqa.json",
+      "sha256": "640acc4329138fbd7d4a40d0835913bbd89b8bc701817b76f7b97789f52203b2"
+    },
+    "episode_qa": {
+      "path": "datasets/ridge_basin_town_800m_m12a_episode/episode_qa.json",
+      "sha256": "8c6cd8dbbded1e107f66cbfcaad527801f49754dc494889cda70c9b79d0378fd"
+    },
+    "plan": {
+      "path": "build/ridge_basin_town_800m_m12a/ue5/capture_plan.json",
+      "sha256": "c4ab38cb38207acb310a27b6a071939d93eacad353ea5506ee3a133594abaab2"
+    },
+    "same_poses_and_intrinsics_as_m11": false,
+    "capture": {
+      "path": "build/m12_ridge2cap.log",
+      "sha256": "9651aaa8918bbe2cccf8ab1e183d9668b1981d4618908d6c006217905e0ca84c",
+      "duration": "Elapsed 45.4316009 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=5 dir=E:\\Argus\\build\\ridge_basin_town_800m_m12a\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_PP": {
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_quality": 90.0,
+        "ambient_occlusion_radius": 100.0,
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "cvars": {
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.ShadowQuality": 5,
+          "r.VolumetricCloud": 1
+        },
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "film_black_clip": 0.0,
+        "film_shoulder": 0.25999999046325684,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0
+      },
+      "NORMAL": [
+        "vehicle_geometry_slots=274",
+        "SCS_NORMAL RTF_RGBA32F signed UE world AA=off"
+      ]
+    },
+    "capture_script": {
+      "path": "build/ridge_basin_town_800m_m12a/ue5/capture_ue_episode.py",
+      "sha256": "d0aa5c612c0f1f687fa181671a89cc04e2a99ce6515c0aabfca2a53f37ebedf6"
+    },
+    "episode": "datasets/ridge_basin_town_800m_m12a_episode",
+    "episode_meta": {
+      "schema_version": "argus_episode/1.1",
+      "world_hash": "bad791a9117d487a0ec31a5c548d43f1e113e79225bb92c62e5600a5c4cecae2",
+      "world_id": "ridge_basin_town_800m_m12a",
+      "seed": 42,
+      "sensors": {
+        "cam_front": {
+          "model": "pinhole",
+          "width": 1920,
+          "height": 1080,
+          "fx": 960.0,
+          "fy": 960.0,
+          "cx": 960.0,
+          "cy": 540.0
+        }
+      },
+      "depth": {
+        "format": "exr_float32",
+        "semantics": "z_buffer_meters",
+        "invalid": "nan",
+        "sky": "nan"
+      },
+      "streams": [
+        "rgb",
+        "semantic",
+        "instance",
+        "depth",
+        "normal",
+        "edge"
+      ],
+      "orthophoto_interface": "argus.datasets.orthophoto.publish_photographic_ortho",
+      "sun": {
+        "intensity": 9.0,
+        "cast_dynamic_shadows": true,
+        "cast_shadows": true,
+        "contact_shadow_length": 0.03500000014901161,
+        "dynamic_shadow_cascades": 6,
+        "dynamic_shadow_distance_movable_light": 44000.0,
+        "color_rgb": [
+          255,
+          237,
+          214
+        ],
+        "elevation": 30.000000000000004
+      },
+      "daylight": {
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_radius": 100.0,
+        "ambient_occlusion_quality": 90.0,
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_shoulder": 0.25999999046325684,
+        "film_black_clip": 0.0,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "cvars": {
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.ShadowQuality": 5,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.VolumetricCloud": 1
+        }
+      },
+      "normal": {
+        "source": "SCS_NORMAL",
+        "raw_encoding": "ue_world_signed",
+        "vehicle_geometry_slots": 274,
+        "raw_sky_sentinel": [
+          -0.57735026,
+          -0.57735026,
+          -0.57735026
+        ],
+        "format": "exr_float32",
+        "space": "world_ir",
+        "channels": [
+          "R",
+          "G",
+          "B"
+        ],
+        "components": [
+          "X",
+          "Y",
+          "Z"
+        ],
+        "axes": [
+          "east",
+          "north",
+          "up"
+        ],
+        "sky_sentinel": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "edge": {
+        "format": "png_uint8",
+        "values": [
+          0,
+          255
+        ],
+        "sources": [
+          "depth",
+          "normal",
+          "instance"
+        ],
+        "depth_absolute_m": 0.18,
+        "depth_relative": 0.03,
+        "normal_angle_deg": 35.0
+      },
+      "frame_count": 5,
+      "inspection_collage": "datasets\\ridge_basin_town_800m_m12a_episode\\inspection_collage.png"
+    },
+    "frames": {
+      "path": "datasets/ridge_basin_town_800m_m12a_episode/frames.jsonl",
+      "sha256": "33a14ddd993cc9063e489e574d322e93020a2803f3be0e135d02c3d8133a9c5f"
+    },
+    "minimum": {
+      "depth_alignment": 1.0,
+      "normal_alignment": 1.0,
+      "sem_vs_inst_parity": 1.0
+    },
+    "per_frame": [
+      {
+        "frame": 0,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 219811,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 136.16990387088478,
+        "rgb_sha256": "197285a75c4ebb3975cba29b2f803574034a31954c5e5967ec16dccf8f3c8fd2",
+        "distinct_instances": 1636,
+        "pose": {
+          "t_ir": [
+            130.0,
+            120.0,
+            146.0
+          ],
+          "r_quat_ir": [
+            0.27835088557438764,
+            0.4195702285192278,
+            0.13690184460566654,
+            -0.8530764870653997
+          ],
+          "t": [
+            13000.0,
+            -12000.0,
+            14600.0
+          ],
+          "r_quat": [
+            0.27835088557438764,
+            -0.4195702285192278,
+            0.13690184460566654,
+            0.8530764870653997
+          ],
+          "meta": {
+            "frame_kind": "oblique_basin"
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 1,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 214444,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 130.32563078703703,
+        "rgb_sha256": "4049fcfd5638a9b1953dfede44ae8d1610ba1f996f342fb554de262fa28a262e",
+        "distinct_instances": 1210,
+        "pose": {
+          "t_ir": [
+            -90.0,
+            -105.0,
+            123.0
+          ],
+          "r_quat_ir": [
+            0.848700797311622,
+            -0.1475789564950705,
+            0.39960975722259134,
+            0.3134317312828183
+          ],
+          "t": [
+            -9000.0,
+            10500.0,
+            12300.0
+          ],
+          "r_quat": [
+            0.848700797311622,
+            0.1475789564950705,
+            0.39960975722259134,
+            -0.3134317312828183
+          ],
+          "meta": {
+            "frame_kind": "oblique_basin"
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 2,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 241741,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 133.43915943287038,
+        "rgb_sha256": "13796abc48f2375c01907ceb0df66847ed2a391299bfad429f11eedd6f959aaf",
+        "distinct_instances": 2021,
+        "pose": {
+          "t_ir": [
+            5.0,
+            170.0,
+            156.0
+          ],
+          "r_quat_ir": [
+            0.6395767936067536,
+            0.3015651257683888,
+            0.3015651257683888,
+            -0.6395767936067536
+          ],
+          "t": [
+            500.0,
+            -17000.0,
+            15600.0
+          ],
+          "r_quat": [
+            0.6395767936067536,
+            -0.3015651257683888,
+            0.3015651257683888,
+            0.6395767936067536
+          ],
+          "meta": {
+            "frame_kind": "oblique_basin"
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 3,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 141798,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 128.7516261574074,
+        "rgb_sha256": "33c104df5391a617f20e1dfaaf8a0f32007868b4efd588b233659a02517b1f33",
+        "distinct_instances": 507,
+        "pose": {
+          "t_ir": [
+            50.0,
+            70.0,
+            106.0
+          ],
+          "r_quat_ir": [
+            0.829900668690253,
+            -0.16863124974194763,
+            0.40215748596578804,
+            0.34799100304406827
+          ],
+          "t": [
+            5000.0,
+            -7000.0,
+            10600.0
+          ],
+          "r_quat": [
+            0.829900668690253,
+            0.16863124974194763,
+            0.40215748596578804,
+            -0.34799100304406827
+          ],
+          "meta": {
+            "frame_kind": "oblique_basin"
+          },
+          "sensor_id": "cam_front"
+        }
+      },
+      {
+        "frame": 4,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 241273,
+        "crushed_black_ratio": 0.0,
+        "rgb_mean": 127.7196768904321,
+        "rgb_sha256": "6597d02d009f2de02bab3db3d979a754ff5a85bab671c67ca1ddeb536c2f5f30",
+        "distinct_instances": 1269,
+        "pose": {
+          "t_ir": [
+            -125.0,
+            45.0,
+            90.0
+          ],
+          "r_quat_ir": [
+            0.9062582795174353,
+            0.08529833195563115,
+            0.3503301613941432,
+            -0.22065562170322936
+          ],
+          "t": [
+            -12500.0,
+            -4500.0,
+            9000.0
+          ],
+          "r_quat": [
+            0.9062582795174353,
+            -0.08529833195563115,
+            0.3503301613941432,
+            0.22065562170322936
+          ],
+          "meta": {
+            "frame_kind": "oblique_basin"
+          },
+          "sensor_id": "cam_front"
+        }
+      }
+    ],
+    "metrics": {
+      "vehicle_mask_checks": [
+        {
+          "frame": 1,
+          "id": 36679,
+          "pixels": 371
+        },
+        {
+          "frame": 1,
+          "id": 36680,
+          "pixels": 421
+        },
+        {
+          "frame": 0,
+          "id": 36681,
+          "pixels": 149
+        },
+        {
+          "frame": 1,
+          "id": 36681,
+          "pixels": 528
+        },
+        {
+          "frame": 2,
+          "id": 36681,
+          "pixels": 120
+        },
+        {
+          "frame": 4,
+          "id": 36681,
+          "pixels": 115
+        },
+        {
+          "frame": 1,
+          "id": 36687,
+          "pixels": 246
+        },
+        {
+          "frame": 2,
+          "id": 36687,
+          "pixels": 123
+        },
+        {
+          "frame": 4,
+          "id": 36687,
+          "pixels": 641
+        },
+        {
+          "frame": 0,
+          "id": 36688,
+          "pixels": 101
+        },
+        {
+          "frame": 1,
+          "id": 36688,
+          "pixels": 376
+        },
+        {
+          "frame": 2,
+          "id": 36688,
+          "pixels": 193
+        },
+        {
+          "frame": 4,
+          "id": 36688,
+          "pixels": 973
+        },
+        {
+          "frame": 0,
+          "id": 36689,
+          "pixels": 103
+        },
+        {
+          "frame": 1,
+          "id": 36689,
+          "pixels": 353
+        },
+        {
+          "frame": 2,
+          "id": 36689,
+          "pixels": 193
+        },
+        {
+          "frame": 4,
+          "id": 36689,
+          "pixels": 1092
+        },
+        {
+          "frame": 0,
+          "id": 36690,
+          "pixels": 112
+        },
+        {
+          "frame": 1,
+          "id": 36690,
+          "pixels": 384
+        },
+        {
+          "frame": 4,
+          "id": 36690,
+          "pixels": 997
+        }
+      ],
+      "frames": 5,
+      "bad_frames": 0,
+      "visibility_checks": 0,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": null,
+      "crushed_black_ratio": 0.0,
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": true,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 2.0
+        },
+        "frames": 15
+      }
+    },
+    "asset_checks": [
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 8/8",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 0, failures 0"
+      }
+    ],
+    "gates": {
+      "gate_grounding": {
+        "min_error_m": -0.21426763372183366,
+        "checked": 1558,
+        "worst_positive_error_m": 0.02596267741894387
+      },
+      "gate_road_continuity": {
+        "junctions": 53,
+        "crosswalks": 162,
+        "bridge_structures": {
+          "deck": 7,
+          "abutment": 14,
+          "wing_wall": 28,
+          "pier": 7
+        },
+        "sidewalk": {
+          "area_m2": 25973.704825750574,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "curb_border": {
+          "area_m2": 2820.083398478548,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "abutment_clearance_m": {
+          "min": 0.049998926366485286,
+          "count": 14
+        },
+        "support_contacts": 21,
+        "min_embed_m": 0.9822820398420862
+      },
+      "gate_asset_sanity": {
+        "forbidden_hits": 0,
+        "tree_height_range_m": [
+          4.1,
+          13.76761805326285
+        ],
+        "tree_height_band_errors": 0
+      },
+      "gate_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 2.0
+        },
+        "frames": 15
+      },
+      "gate_junction_gapless": {
+        "junctions": 53,
+        "arms": 162,
+        "endpoint_checks": 1458,
+        "max_gap_m": 9.172579534327862e-06,
+        "max_z_step_m": 0.0,
+        "max_uncovered_width_m": 0.0,
+        "max_unpaved_area_m2": 0.0,
+        "failures": 0
+      },
+      "gate_vegetation_building_clearance": {
+        "vegetation_count": 1405,
+        "obstacle_count": 34676,
+        "violations": 0,
+        "min_anchor_clearance_m": 1.2999773497963891,
+        "min_canopy_clearance_m": 0.35307771857929
+      },
+      "gate_facade_openings": {
+        "checked_buildings": 215,
+        "passed_buildings": 215,
+        "mounted_assets": 215,
+        "max_wall_contact_error_m": 2.8144153674247718e-14,
+        "windows": 1460,
+        "doors": 215,
+        "min_window_recess_m": 0.16999999999996884,
+        "min_door_recess_m": 0.17999999999998018,
+        "opening_area_ratio_range": [
+          0.1263809037544773,
+          0.26524828410836426
+        ]
+      },
+      "gate_vehicle_real_assets": {
+        "vehicle_count": 15,
+        "photoreal_count": 15,
+        "grounded_count": 15,
+        "max_contact_error_m": 3.0526929384322443e-06,
+        "failures": []
+      },
+      "gate_all_side_facades": {
+        "buildings": 215,
+        "elevations": 781,
+        "plinths": 781,
+        "windows": 3878,
+        "eligible_elevations": 629,
+        "glazed_elevations": 629,
+        "blind_elevations": 152,
+        "wing_elevations": 0,
+        "stepped_elevations": 136,
+        "min_recess_m": 0.1649999999999522,
+        "failures": 0
+      },
+      "gate_glass_material_physical": {
+        "specular": 0.8,
+        "linear_rgb": [
+          0.012,
+          0.016,
+          0.021
+        ],
+        "roughness": 0.06,
+        "metallic": 0.12,
+        "buildings": 215,
+        "glazed_buildings": 215,
+        "panes": 5338,
+        "vehicle_override_targets": 15,
+        "invalid_nodes": []
+      }
+    },
+    "errors": []
+  },
+  "drive": {
+    "passed": true,
+    "report": {
+      "path": "build/m12_driveqa.json",
+      "sha256": "69a59e057ce7df1073f2a02978619c56e51a9c3dd91c9c796931ee7cd5d6d7da"
+    },
+    "episode_qa": {
+      "path": "datasets/river_valley_town_800m_m12a_drive_episode/episode_qa.json",
+      "sha256": "46997128ef648c2413dd9e90fac31aa21c7683803e82602ea29c79fdae18d299"
+    },
+    "plan": {
+      "path": "build/river_valley_town_800m_m12a_drive/ue5/capture_plan.json",
+      "sha256": "c712b8d9e9c605c749adce1dc2f6a7f146aad25ea314617be16d6aa69bacb955"
+    },
+    "same_poses_and_intrinsics_as_m11": false,
+    "capture": {
+      "path": "build/m12_drivecap.log",
+      "sha256": "6c077093013fdd7efbb1b25bb3acbfdd95155fa78d0df5b6a8340be02c62c493",
+      "duration": "Elapsed 89.2494185 s, exit 0",
+      "markers": [
+        "ARGUS_UE5_CAPTURE_DONE frames=25 dir=E:\\Argus\\build\\river_valley_town_800m_m12a_drive\\ue5\\episode"
+      ],
+      "editor_startup_automation_conditions": 13,
+      "python_errors": 0,
+      "other_errors": 0,
+      "material_compile_warnings": 0,
+      "DAYLIGHT_PP": {
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_quality": 90.0,
+        "ambient_occlusion_radius": 100.0,
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "cvars": {
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.ShadowQuality": 5,
+          "r.VolumetricCloud": 1
+        },
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "film_black_clip": 0.0,
+        "film_shoulder": 0.25999999046325684,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0
+      },
+      "NORMAL": [
+        "vehicle_geometry_slots=274",
+        "SCS_NORMAL RTF_RGBA32F signed UE world AA=off"
+      ]
+    },
+    "capture_script": {
+      "path": "build/river_valley_town_800m_m12a_drive/ue5/capture_ue_episode.py",
+      "sha256": "d0aa5c612c0f1f687fa181671a89cc04e2a99ce6515c0aabfca2a53f37ebedf6"
+    },
+    "episode": "datasets/river_valley_town_800m_m12a_drive_episode",
+    "episode_meta": {
+      "schema_version": "argus_episode/1.1",
+      "world_hash": "69ee3b74de781a28fb6404d84d695c56824269b1ecbd04519859899a59b5e566",
+      "world_id": "river_valley_town_800m_m12a",
+      "seed": 42,
+      "sensors": {
+        "cam_front": {
+          "model": "pinhole",
+          "width": 1920,
+          "height": 1080,
+          "fx": 960.0,
+          "fy": 960.0,
+          "cx": 960.0,
+          "cy": 540.0
+        }
+      },
+      "depth": {
+        "format": "exr_float32",
+        "semantics": "z_buffer_meters",
+        "invalid": "nan",
+        "sky": "nan"
+      },
+      "streams": [
+        "rgb",
+        "semantic",
+        "instance",
+        "depth",
+        "normal",
+        "edge"
+      ],
+      "orthophoto_interface": "argus.datasets.orthophoto.publish_photographic_ortho",
+      "video": {
+        "kind": "trajectory_video",
+        "sensor_id": "cam_front",
+        "constraints": [],
+        "lane_id": null,
+        "start_s_m": null,
+        "fps": 12,
+        "speed_mps": 6.0,
+        "camera_height_m": 1.85,
+        "pitch_deg": -5.0,
+        "frame_count": 25
+      },
+      "sun": {
+        "intensity": 9.0,
+        "cast_dynamic_shadows": true,
+        "cast_shadows": true,
+        "contact_shadow_length": 0.03500000014901161,
+        "dynamic_shadow_cascades": 6,
+        "dynamic_shadow_distance_movable_light": 44000.0,
+        "color_rgb": [
+          255,
+          237,
+          214
+        ],
+        "elevation": 30.000000000000004
+      },
+      "daylight": {
+        "ambient_cubemap_intensity": 0.3799999952316284,
+        "ambient_occlusion_intensity": 0.9200000166893005,
+        "ambient_occlusion_radius": 100.0,
+        "ambient_occlusion_quality": 90.0,
+        "dynamic_global_illumination_method": "<DynamicGlobalIlluminationMethod.NONE: 0>",
+        "reflection_method": "<ReflectionMethod.SCREEN_SPACE: 2>",
+        "screen_space_reflection_quality": 80.0,
+        "auto_exposure_method": "<AutoExposureMethod.AEM_MANUAL: 2>",
+        "auto_exposure_apply_physical_camera_exposure": false,
+        "auto_exposure_bias": -0.7400000095367432,
+        "film_slope": 0.8799999952316284,
+        "film_toe": 0.4050000011920929,
+        "film_shoulder": 0.25999999046325684,
+        "film_black_clip": 0.0,
+        "film_white_clip": 0.03999999910593033,
+        "motion_blur_amount": 0.0,
+        "ambient_cubemap": "/Game/Argus/HDRI/polyhaven_autumn_road/autumn_road_1k.autumn_road_1k",
+        "cvars": {
+          "r.DynamicGlobalIlluminationMethod": 0,
+          "r.GenerateMeshDistanceFields": 0,
+          "r.ShadowQuality": 5,
+          "r.Shadow.Virtual.Enable": 0,
+          "r.AmbientOcclusion.Method": 0,
+          "r.AmbientOcclusionLevels": -1,
+          "r.AmbientOcclusionMaxQuality": 100,
+          "r.ContactShadows": 1,
+          "r.VolumetricCloud": 1
+        }
+      },
+      "normal": {
+        "source": "SCS_NORMAL",
+        "raw_encoding": "ue_world_signed",
+        "vehicle_geometry_slots": 274,
+        "raw_sky_sentinel": [
+          -0.57735026,
+          -0.57735026,
+          -0.57735026
+        ],
+        "format": "exr_float32",
+        "space": "world_ir",
+        "channels": [
+          "R",
+          "G",
+          "B"
+        ],
+        "components": [
+          "X",
+          "Y",
+          "Z"
+        ],
+        "axes": [
+          "east",
+          "north",
+          "up"
+        ],
+        "sky_sentinel": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "edge": {
+        "format": "png_uint8",
+        "values": [
+          0,
+          255
+        ],
+        "sources": [
+          "depth",
+          "normal",
+          "instance"
+        ],
+        "depth_absolute_m": 0.18,
+        "depth_relative": 0.03,
+        "normal_angle_deg": 35.0
+      },
+      "frame_count": 25,
+      "inspection_collage": "datasets\\river_valley_town_800m_m12a_drive_episode\\inspection_collage.png"
+    },
+    "frames": {
+      "path": "datasets/river_valley_town_800m_m12a_drive_episode/frames.jsonl",
+      "sha256": "4f350812e497b1bcadee2a6d612011de4539e3d6ece2fe2be7a62448d11caffe"
+    },
+    "minimum": {
+      "depth_alignment": 1.0,
+      "normal_alignment": 1.0,
+      "sem_vs_inst_parity": 0.999994212962963
+    },
+    "per_frame": [
+      {
+        "frame": 0,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 93647,
+        "crushed_black_ratio": 0.003375024137830859,
+        "rgb_mean": 123.45203430426955,
+        "rgb_sha256": "db1a8809e1075e5c37d6415dc29066ee31337d14c11abc2059de343cbb6d8c72",
+        "distinct_instances": 158,
+        "pose": {
+          "t": [
+            8770.487795132785,
+            -4150.714598812825,
+            514.2098395025755
+          ],
+          "r_quat": [
+            0.6944985346525119,
+            -0.03260575774200275,
+            0.03153575400452634,
+            0.7180627731242929
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 30.03539070013308,
+            "timestamp_s": 0.0
+          },
+          "t_ir": [
+            87.70487795132784,
+            41.50714598812825,
+            5.142098395025755
+          ],
+          "r_quat_ir": [
+            0.6944985346525118,
+            0.03260575774200274,
+            0.03153575400452633,
+            -0.7180627731242928
+          ]
+        }
+      },
+      {
+        "frame": 1,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999985532407407,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 96323,
+        "crushed_black_ratio": 0.004589555530889707,
+        "rgb_mean": 122.60430700231481,
+        "rgb_sha256": "e8fcbbc7dc3cb14a8271e5bd31957ef19b739b35367371c341e12d735775ce1e",
+        "distinct_instances": 152,
+        "pose": {
+          "t": [
+            8768.820068597783,
+            -4100.7424683714835,
+            514.0354842065811
+          ],
+          "r_quat": [
+            0.6943120074435907,
+            -0.03261204687671663,
+            0.03152543956532245,
+            0.7182432995708177
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 30.53539070013308,
+            "timestamp_s": 0.08333333333333333
+          },
+          "t_ir": [
+            87.68820068597783,
+            41.00742468371484,
+            5.140354842065811
+          ],
+          "r_quat_ir": [
+            0.6943120074435907,
+            0.03261204687671663,
+            0.03152543956532245,
+            -0.7182432995708177
+          ]
+        }
+      },
+      {
+        "frame": 2,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999990354938272,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 96301,
+        "crushed_black_ratio": 0.006691594015616184,
+        "rgb_mean": 121.74166843492799,
+        "rgb_sha256": "5e39c4b0c9a444b055ead18e90f082623d547ec9163d3391622e4770ef376caa",
+        "distinct_instances": 146,
+        "pose": {
+          "t": [
+            8767.10040255776,
+            -4050.7721061937496,
+            513.8616592498452
+          ],
+          "r_quat": [
+            0.6939422312386186,
+            -0.032624498510544234,
+            0.03150499423150899,
+            0.7186009025453389
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 31.03539070013308,
+            "timestamp_s": 0.16666666666666666
+          },
+          "t_ir": [
+            87.6710040255776,
+            40.507721061937495,
+            5.138616592498451
+          ],
+          "r_quat_ir": [
+            0.6939422312386185,
+            0.03262449851054423,
+            0.03150499423150898,
+            -0.7186009025453388
+          ]
+        }
+      },
+      {
+        "frame": 3,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999985532407407,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 98143,
+        "crushed_black_ratio": 0.007804055244436513,
+        "rgb_mean": 121.72959056712963,
+        "rgb_sha256": "63c9923f67fec98acbae1387a0488cc719266ec2c4de2070fb90dbf360083037",
+        "distinct_instances": 145,
+        "pose": {
+          "t": [
+            8765.329749888782,
+            -4000.803521813254,
+            513.6883553701452
+          ],
+          "r_quat": [
+            0.6935780237282426,
+            -0.03263672632105613,
+            0.03148484482805559,
+            0.7189527617600638
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 31.53539070013308,
+            "timestamp_s": 0.25
+          },
+          "t_ir": [
+            87.65329749888782,
+            40.00803521813254,
+            5.136883553701452
+          ],
+          "r_quat_ir": [
+            0.6935780237282426,
+            0.03263672632105613,
+            0.03148484482805559,
+            -0.7189527617600638
+          ]
+        }
+      },
+      {
+        "frame": 4,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999990354938272,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 98440,
+        "crushed_black_ratio": 0.005985065727832827,
+        "rgb_mean": 122.27364406507202,
+        "rgb_sha256": "a92ffa6bf1676af3d1771627ad1d15b10327edb63ce7fefe80674b5caa6c4af9",
+        "distinct_instances": 147,
+        "pose": {
+          "t": [
+            8763.508760582537,
+            -3950.836736078193,
+            513.5155704737912
+          ],
+          "r_quat": [
+            0.6932240476164284,
+            -0.03264855282818057,
+            0.03146522758628734,
+            0.7192943981830141
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 32.03539070013308,
+            "timestamp_s": 0.3333333333333333
+          },
+          "t_ir": [
+            87.63508760582538,
+            39.50836736078193,
+            5.135155704737912
+          ],
+          "r_quat_ir": [
+            0.6932240476164284,
+            0.03264855282818057,
+            0.03146522758628734,
+            -0.7192943981830141
+          ]
+        }
+      },
+      {
+        "frame": 5,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 97261,
+        "crushed_black_ratio": 0.0047848410244655,
+        "rgb_mean": 122.37288660622428,
+        "rgb_sha256": "9b7dab69cbd955b22916d74f86a14cc3f99ae3c4a8afb5b5d50c22b6a45a6d3b",
+        "distinct_instances": 156,
+        "pose": {
+          "t": [
+            8761.639681827402,
+            -3900.8717308077353,
+            513.3432882616299
+          ],
+          "r_quat": [
+            0.6928833668162255,
+            -0.03265987936996808,
+            0.03144631381256216,
+            0.7196228884746184
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 32.53539070013308,
+            "timestamp_s": 0.4166666666666667
+          },
+          "t_ir": [
+            87.61639681827403,
+            39.00871730807735,
+            5.133432882616299
+          ],
+          "r_quat_ir": [
+            0.6928833668162254,
+            0.03265987936996807,
+            0.03144631381256215,
+            -0.7196228884746183
+          ]
+        }
+      },
+      {
+        "frame": 6,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999980709876544,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 96535,
+        "crushed_black_ratio": 0.005020068937366774,
+        "rgb_mean": 122.35619357638889,
+        "rgb_sha256": "6515b4441bf8a76030eb39a23b12fb5a4a11da67f298f1a71c9985e3ab7cdb4c",
+        "distinct_instances": 172,
+        "pose": {
+          "t": [
+            8759.724010616272,
+            -3850.9084865553737,
+            513.1714972770751
+          ],
+          "r_quat": [
+            0.6925508453550818,
+            -0.0326708846264965,
+            0.0314278241927258,
+            0.7199432142622049
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 33.03539070013308,
+            "timestamp_s": 0.5
+          },
+          "t_ir": [
+            87.59724010616272,
+            38.50908486555374,
+            5.131714972770752
+          ],
+          "r_quat_ir": [
+            0.6925508453550817,
+            0.03267088462649649,
+            0.031427824192725794,
+            -0.7199432142622048
+          ]
+        }
+      },
+      {
+        "frame": 7,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999975887345679,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 97609,
+        "crushed_black_ratio": 0.004704997559155094,
+        "rgb_mean": 122.43144611625515,
+        "rgb_sha256": "8a60c1cb931e192f9498a4afa797ab7e265fb868f7453195eae7c5c28a5ac4ed",
+        "distinct_instances": 168,
+        "pose": {
+          "t": [
+            8757.762561650323,
+            -3800.9470101279126,
+            513.0001943816304
+          ],
+          "r_quat": [
+            0.6922289702504768,
+            -0.03268147731841481,
+            0.03140988680194733,
+            0.7202530061008696
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 33.53539070013308,
+            "timestamp_s": 0.5833333333333334
+          },
+          "t_ir": [
+            87.57762561650323,
+            38.00947010127913,
+            5.130001943816304
+          ],
+          "r_quat_ir": [
+            0.6922289702504768,
+            0.03268147731841481,
+            0.03140988680194733,
+            -0.7202530061008696
+          ]
+        }
+      },
+      {
+        "frame": 8,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999980709876544,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 98037,
+        "crushed_black_ratio": 0.004505360615512016,
+        "rgb_mean": 122.62078189300412,
+        "rgb_sha256": "b932a25bccdbdb24311ef59925b2785c0534773dd1f82fd5eab116d50e0f34d0",
+        "distinct_instances": 163,
+        "pose": {
+          "t": [
+            8755.757519642504,
+            -3750.9872679954915,
+            512.8293637402053
+          ],
+          "r_quat": [
+            0.6919199490052365,
+            -0.032691589926580555,
+            0.031392627725857186,
+            0.7205501696905838
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 34.03539070013308,
+            "timestamp_s": 0.6666666666666666
+          },
+          "t_ir": [
+            87.55757519642503,
+            37.50987267995492,
+            5.128293637402052
+          ],
+          "r_quat_ir": [
+            0.6919199490052363,
+            0.03269158992658055,
+            0.03139262772585718,
+            -0.7205501696905837
+          ]
+        }
+      },
+      {
+        "frame": 9,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999971064814814,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 100038,
+        "crushed_black_ratio": 0.003577711417153355,
+        "rgb_mean": 123.37079475308641,
+        "rgb_sha256": "b35ba5002e56ea04dd0adecd468535c70996efa2f2962deebcab1559b445bafd",
+        "distinct_instances": 159,
+        "pose": {
+          "t": [
+            8753.710307653595,
+            -3701.0292321863844,
+            512.6589946562927
+          ],
+          "r_quat": [
+            0.6916193061083108,
+            -0.0327013717397779,
+            0.031375798090599594,
+            0.7208390354293902
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 34.53539070013308,
+            "timestamp_s": 0.75
+          },
+          "t_ir": [
+            87.53710307653596,
+            37.010292321863844,
+            5.126589946562928
+          ],
+          "r_quat_ir": [
+            0.6916193061083107,
+            0.03270137173977789,
+            0.03137579809059959,
+            -0.7208390354293901
+          ]
+        }
+      },
+      {
+        "frame": 10,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999956597222223,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 102103,
+        "crushed_black_ratio": 0.003767632214101709,
+        "rgb_mean": 123.93246254501028,
+        "rgb_sha256": "0bc8bfd9318c63e2785706714b92308c3706d1b653ab38942646c8e63d00da0d",
+        "distinct_instances": 165,
+        "pose": {
+          "t": [
+            8751.6218637391,
+            -3651.072896390189,
+            512.4890843841544
+          ],
+          "r_quat": [
+            0.6913295822530162,
+            -0.03271072468397603,
+            0.03135952385705964,
+            0.7211171870479706
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 35.03539070013308,
+            "timestamp_s": 0.8333333333333334
+          },
+          "t_ir": [
+            87.51621863739099,
+            36.51072896390189,
+            5.124890843841543
+          ],
+          "r_quat_ir": [
+            0.6913295822530162,
+            0.03271072468397603,
+            0.03135952385705964,
+            -0.7211171870479706
+          ]
+        }
+      },
+      {
+        "frame": 11,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999946952160493,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 104338,
+        "crushed_black_ratio": 0.0030491756349960383,
+        "rgb_mean": 124.62210342721194,
+        "rgb_sha256": "a1181741febb710fca1e8da3555258b78042b0e122eef88681a0638aa1fe540f",
+        "distinct_instances": 177,
+        "pose": {
+          "t": [
+            8749.494312768811,
+            -3601.118213821379,
+            512.3196191406325
+          ],
+          "r_quat": [
+            0.6910522830714633,
+            -0.032719608127026574,
+            0.031343895612889916,
+            0.721383205732945
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 35.53539070013308,
+            "timestamp_s": 0.9166666666666666
+          },
+          "t_ir": [
+            87.4949431276881,
+            36.01118213821379,
+            5.1231961914063255
+          ],
+          "r_quat_ir": [
+            0.6910522830714632,
+            0.03271960812702657,
+            0.03134389561288991,
+            -0.7213832057329449
+          ]
+        }
+      },
+      {
+        "frame": 12,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999951774691358,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 106849,
+        "crushed_black_ratio": 0.0029217848548899377,
+        "rgb_mean": 125.61888229809671,
+        "rgb_sha256": "fa64a1d1884e259188eafd49f4bca8b81d70dc0ccbca328dc74e8ae596f67871",
+        "distinct_instances": 181,
+        "pose": {
+          "t": [
+            8747.329006185955,
+            -3551.165149645079,
+            512.1505896648392
+          ],
+          "r_quat": [
+            0.6907835758420557,
+            -0.03272814800694942,
+            0.03132869894527913,
+            0.7216407917359539
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 36.03539070013308,
+            "timestamp_s": 1.0
+          },
+          "t_ir": [
+            87.47329006185954,
+            35.51165149645079,
+            5.121505896648392
+          ],
+          "r_quat_ir": [
+            0.6907835758420557,
+            0.03272814800694942,
+            0.03132869894527913,
+            -0.7216407917359539
+          ]
+        }
+      },
+      {
+        "frame": 13,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999951774691358,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 109506,
+        "crushed_black_ratio": 0.004015129277040546,
+        "rgb_mean": 126.07815055941359,
+        "rgb_sha256": "39e8401d4afd8aa6ad91dfadece1ba35058f777708819ca2c7277c78d46fee0b",
+        "distinct_instances": 174,
+        "pose": {
+          "t": [
+            8745.12700250948,
+            -3501.2136844229376,
+            511.98199378804804
+          ],
+          "r_quat": [
+            0.6905260521764718,
+            -0.032736242386815585,
+            0.03131406032723184,
+            0.7218874838406543
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 36.53539070013308,
+            "timestamp_s": 1.0833333333333333
+          },
+          "t_ir": [
+            87.4512700250948,
+            35.012136844229374,
+            5.1198199378804805
+          ],
+          "r_quat_ir": [
+            0.6905260521764718,
+            0.032736242386815585,
+            0.03131406032723184,
+            -0.7218874838406543
+          ]
+        }
+      },
+      {
+        "frame": 14,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.999994212962963,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 110856,
+        "crushed_black_ratio": 0.004931884846537637,
+        "rgb_mean": 126.10700360082305,
+        "rgb_sha256": "4d45dbd8e57b4f59e369a0f73f8b04540f7aa4efc612cf2364ba13854efcadb4",
+        "distinct_instances": 171,
+        "pose": {
+          "t": [
+            8742.890368419467,
+            -3451.263760127592,
+            511.8138196643958
+          ],
+          "r_quat": [
+            0.6902805308753994,
+            -0.03274387766257959,
+            0.03130003650115379,
+            0.7221225206881595
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 37.03539070013308,
+            "timestamp_s": 1.1666666666666667
+          },
+          "t_ir": [
+            87.42890368419467,
+            34.51263760127592,
+            5.118138196643958
+          ],
+          "r_quat_ir": [
+            0.6902805308753994,
+            0.03274387766257959,
+            0.03130003650115379,
+            -0.7221225206881595
+          ]
+        }
+      },
+      {
+        "frame": 15,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999951774691358,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 112001,
+        "crushed_black_ratio": 0.005795143616694655,
+        "rgb_mean": 126.54710632073045,
+        "rgb_sha256": "7375cb74978aa244aeb378284609625147af8add9531dd9409000c583f8a2fa7",
+        "distinct_instances": 166,
+        "pose": {
+          "t": [
+            8740.620385595197,
+            -3401.3153366048223,
+            511.6460593829295
+          ],
+          "r_quat": [
+            0.6900438080899429,
+            -0.03275115581690755,
+            0.031286445470164084,
+            0.722348989782106
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 37.53539070013308,
+            "timestamp_s": 1.25
+          },
+          "t_ir": [
+            87.40620385595197,
+            34.01315336604822,
+            5.116460593829295
+          ],
+          "r_quat_ir": [
+            0.6900438080899429,
+            0.03275115581690755,
+            0.031286445470164084,
+            -0.722348989782106
+          ]
+        }
+      },
+      {
+        "frame": 16,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999990354938272,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 109009,
+        "crushed_black_ratio": 0.006409000603525515,
+        "rgb_mean": 126.57417325745885,
+        "rgb_sha256": "e6a454e39154f4e5504b7c92f00ffb5ddabd44bc774928d374bd52f367b8a682",
+        "distinct_instances": 165,
+        "pose": {
+          "t": [
+            8738.318230199784,
+            -3351.3683814865326,
+            511.47871163078077
+          ],
+          "r_quat": [
+            0.6898185255313063,
+            -0.03275797051815937,
+            0.031273413669743524,
+            0.7225643852272177
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 38.03539070013308,
+            "timestamp_s": 1.3333333333333333
+          },
+          "t_ir": [
+            87.38318230199785,
+            33.513683814865324,
+            5.114787116307808
+          ],
+          "r_quat_ir": [
+            0.6898185255313063,
+            0.03275797051815937,
+            0.031273413669743524,
+            -0.7225643852272177
+          ]
+        }
+      },
+      {
+        "frame": 17,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999985532407407,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 107041,
+        "crushed_black_ratio": 0.006579141032056754,
+        "rgb_mean": 126.33121302726337,
+        "rgb_sha256": "6182bf3e94ca9cb0c1fc73a9759674640f704dedf87c1333ff8fa2b6d26224c9",
+        "distinct_instances": 174,
+        "pose": {
+          "t": [
+            8735.985912424087,
+            -3301.42282740784,
+            511.3117665638547
+          ],
+          "r_quat": [
+            0.6896048303420454,
+            -0.032764335480557745,
+            0.03126096576547476,
+            0.7227685855852106
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 38.53539070013308,
+            "timestamp_s": 1.4166666666666667
+          },
+          "t_ir": [
+            87.35985912424087,
+            33.0142282740784,
+            5.113117665638547
+          ],
+          "r_quat_ir": [
+            0.6896048303420454,
+            0.032764335480557745,
+            0.03126096576547476,
+            -0.7227685855852106
+          ]
+        }
+      },
+      {
+        "frame": 18,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 1.0,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 109190,
+        "crushed_black_ratio": 0.006308106196936661,
+        "rgb_mean": 125.92646685313785,
+        "rgb_sha256": "0505ec0ce40787c497a1286a91dc1b5f49850060eace899b0bd34ec7ac756aea",
+        "distinct_instances": 175,
+        "pose": {
+          "t": [
+            8733.624646050857,
+            -3251.478630309969,
+            511.14521759607834
+          ],
+          "r_quat": [
+            0.6894001334865538,
+            -0.032770328908065645,
+            0.03124895091061849,
+            0.7229640824819479
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 39.03539070013308,
+            "timestamp_s": 1.5
+          },
+          "t_ir": [
+            87.33624646050858,
+            32.51478630309969,
+            5.111452175960784
+          ],
+          "r_quat_ir": [
+            0.6894001334865538,
+            0.032770328908065645,
+            0.03124895091061849,
+            -0.7229640824819479
+          ]
+        }
+      },
+      {
+        "frame": 19,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999985532407407,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 113031,
+        "crushed_black_ratio": 0.005510788511157107,
+        "rgb_mean": 125.49959104938272,
+        "rgb_sha256": "bda037969fe152ffe39c0298734ccfe26164b84a455aba3df1b73276192ef5bd",
+        "distinct_instances": 171,
+        "pose": {
+          "t": [
+            8731.235722169295,
+            -3201.5357452928747,
+            510.9790645041269
+          ],
+          "r_quat": [
+            0.6892071259791523,
+            -0.03277584001986043,
+            0.031237495413747315,
+            0.723148325512011
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 39.53539070013308,
+            "timestamp_s": 1.5833333333333333
+          },
+          "t_ir": [
+            87.31235722169295,
+            32.01535745292875,
+            5.109790645041269
+          ],
+          "r_quat_ir": [
+            0.6892071259791523,
+            0.03277584001986043,
+            0.031237495413747315,
+            -0.723148325512011
+          ]
+        }
+      },
+      {
+        "frame": 20,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 115411,
+        "crushed_black_ratio": 0.004588460396716788,
+        "rgb_mean": 125.0472299382716,
+        "rgb_sha256": "e706f16772571dcd6aa91aed8ab4ada7b3f9ac16dc3bda0077080465b153b586",
+        "distinct_instances": 171,
+        "pose": {
+          "t": [
+            8728.821096217183,
+            -3151.594097453832,
+            510.8132994378014
+          ],
+          "r_quat": [
+            0.6890252984655805,
+            -0.03278091030478148,
+            0.031226593751031668,
+            0.7233218162316936
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 40.03539070013308,
+            "timestamp_s": 1.6666666666666667
+          },
+          "t_ir": [
+            87.28821096217183,
+            31.51594097453832,
+            5.108132994378014
+          ],
+          "r_quat_ir": [
+            0.6890252984655804,
+            0.032780910304781474,
+            0.031226593751031664,
+            -0.7233218162316934
+          ]
+        }
+      },
+      {
+        "frame": 21,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999995177469135,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 118621,
+        "crushed_black_ratio": 0.00334608356515573,
+        "rgb_mean": 124.55994261188272,
+        "rgb_sha256": "c4f827c060d045e4b27a545bc72b3de461516c26887ee6a82bbaf7538a86f2ea",
+        "distinct_instances": 164,
+        "pose": {
+          "t": [
+            8726.381915952607,
+            -3101.6536401208027,
+            510.64791702863556
+          ],
+          "r_quat": [
+            0.6888526625735519,
+            -0.032785594879138874,
+            0.03121612547719906,
+            0.7234864667317151
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 40.53539070013308,
+            "timestamp_s": 1.75
+          },
+          "t_ir": [
+            87.26381915952607,
+            31.01653640120803,
+            5.106479170286356
+          ],
+          "r_quat_ir": [
+            0.6888526625735519,
+            0.032785594879138874,
+            0.03121612547719906,
+            -0.7234864667317151
+          ]
+        }
+      },
+      {
+        "frame": 22,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999990354938272,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 119874,
+        "crushed_black_ratio": 0.0031663899513064415,
+        "rgb_mean": 124.30193174511317,
+        "rgb_sha256": "c3a9a589acda40604107ff6d41dc6d5a9a8ffb3c5abfdff97e506acfa26eebef",
+        "distinct_instances": 177,
+        "pose": {
+          "t": [
+            8723.919584772875,
+            -3051.7143164513714,
+            510.4829181549571
+          ],
+          "r_quat": [
+            0.688691944990665,
+            -0.0327897792714433,
+            0.031206216348230148,
+            0.7236396944208717
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 41.03539070013308,
+            "timestamp_s": 1.8333333333333333
+          },
+          "t_ir": [
+            87.23919584772875,
+            30.517143164513715,
+            5.1048291815495705
+          ],
+          "r_quat_ir": [
+            0.6886919449906649,
+            0.032789779271443296,
+            0.031206216348230145,
+            -0.7236396944208716
+          ]
+        }
+      },
+      {
+        "frame": 23,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999990354938272,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 124432,
+        "crushed_black_ratio": 0.0033002190647916604,
+        "rgb_mean": 124.43948720421811,
+        "rgb_sha256": "ece48713355e956f2cf3c143be5374ad7abeb4e1ffe46b06cbebedcb9627ee26",
+        "distinct_instances": 177,
+        "pose": {
+          "t": [
+            8721.436001573464,
+            -3001.776045885636,
+            510.3182967986859
+          ],
+          "r_quat": [
+            0.6885419376702636,
+            -0.03279353506018808,
+            0.031196829318402713,
+            0.7237826621079104
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 41.53539070013308,
+            "timestamp_s": 1.9166666666666667
+          },
+          "t_ir": [
+            87.21436001573464,
+            30.01776045885636,
+            5.103182967986859
+          ],
+          "r_quat_ir": [
+            0.6885419376702635,
+            0.032793535060188075,
+            0.03119682931840271,
+            -0.7237826621079103
+          ]
+        }
+      },
+      {
+        "frame": 24,
+        "depth_alignment": 1.0,
+        "sem_vs_inst_parity": 0.9999975887345679,
+        "normal_alignment": 1.0,
+        "non_unit_normals": 0,
+        "min_normal_length": 0.9999998807907104,
+        "max_normal_length": 1.0000001192092896,
+        "edge_pixels": 130363,
+        "crushed_black_ratio": 0.003116956069758162,
+        "rgb_mean": 125.02879501028806,
+        "rgb_sha256": "d166c14b213ffc157882a6b564db92bab2190ff407e835a5b9afc27917cb65c2",
+        "distinct_instances": 179,
+        "pose": {
+          "t": [
+            8718.932234132315,
+            -2951.838781116265,
+            510.1540486580564
+          ],
+          "r_quat": [
+            0.6884688567001152,
+            -0.03279533642145012,
+            0.03119223071896391,
+            0.7238522943293163
+          ],
+          "sensor_id": "cam_front",
+          "meta": {
+            "frame_kind": "trajectory_video",
+            "lane": "t74_bwd",
+            "s": 42.03539070013308,
+            "timestamp_s": 2.0
+          },
+          "t_ir": [
+            87.18932234132315,
+            29.51838781116265,
+            5.101540486580564
+          ],
+          "r_quat_ir": [
+            0.6884688567001152,
+            0.03279533642145012,
+            0.03119223071896391,
+            -0.7238522943293163
+          ]
+        }
+      }
+    ],
+    "metrics": {
+      "gate_video_continuity": {
+        "frames": 25,
+        "lane": "t74_bwd",
+        "fps": 12,
+        "elapsed_s": 2.0,
+        "distance_m": 12.000061745705205,
+        "max_lane_deviation_m": 0.0005867356717665978,
+        "min_clearance_m": 2.157122299272351,
+        "min_speed_mps": 6.000029475022078,
+        "max_speed_mps": 6.0000316175493555,
+        "max_rotation_step_deg": 0.05901046847966504,
+        "max_acceleration_mps2": 0.07484011519382067,
+        "distinct_rgb_frames": 25,
+        "checked_streams": [
+          "rgb",
+          "semantic",
+          "instance",
+          "depth",
+          "normal",
+          "edge"
+        ],
+        "violations": 0
+      },
+      "vehicle_mask_checks": [
+        {
+          "frame": 0,
+          "id": 48919,
+          "pixels": 24102
+        }
+      ],
+      "frames": 25,
+      "bad_frames": 0,
+      "visibility_checks": 0,
+      "visibility_failures": 0,
+      "median_rendered_over_claimed": null,
+      "crushed_black_ratio": 0.007804055244436513,
+      "crushed_black_max": 0.02,
+      "crushed_black_hard": true,
+      "m10_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 1.0
+        },
+        "frames": 75
+      }
+    },
+    "asset_checks": [
+      {
+        "code": "episode.asset_masks",
+        "severity": "info",
+        "message": "glTF asset ids present in masks (oracle-visible scope): 5/5",
+        "context": {
+          "missing_instance_ids": []
+        }
+      },
+      {
+        "code": "episode.visibility_crosscheck",
+        "severity": "info",
+        "message": "visibility cross-checks 0, failures 0"
+      }
+    ],
+    "gates": {
+      "gate_grounding": {
+        "min_error_m": -0.207780077525329,
+        "checked": 1584,
+        "worst_positive_error_m": 0.014410155799559066
+      },
+      "gate_road_continuity": {
+        "junctions": 60,
+        "crosswalks": 184,
+        "bridge_structures": {
+          "deck": 5,
+          "abutment": 10,
+          "wing_wall": 20,
+          "pier": 5
+        },
+        "sidewalk": {
+          "area_m2": 29570.16739077377,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "curb_border": {
+          "area_m2": 3316.4336504750577,
+          "overlap_m2": 0.0,
+          "overlap_ratio": 0.0
+        },
+        "abutment_clearance_m": {
+          "min": 0.04999870549329488,
+          "count": 10
+        },
+        "support_contacts": 15,
+        "min_embed_m": 0.6838728198827637
+      },
+      "gate_asset_sanity": {
+        "forbidden_hits": 0,
+        "tree_height_range_m": [
+          4.1,
+          13.7563605307529
+        ],
+        "tree_height_band_errors": 0
+      },
+      "gate_visual_fidelity": {
+        "gradient_p75_median": 3.0,
+        "class_gradient_p75": {
+          "grass": 3.0,
+          "building": 6.0,
+          "road": 1.0
+        },
+        "frames": 75
+      },
+      "gate_junction_gapless": {
+        "junctions": 60,
+        "arms": 184,
+        "endpoint_checks": 1656,
+        "max_gap_m": 9.410656088411855e-06,
+        "max_z_step_m": 0.0,
+        "max_uncovered_width_m": 0.0,
+        "max_unpaved_area_m2": 0.0,
+        "failures": 0
+      },
+      "gate_vegetation_building_clearance": {
+        "vegetation_count": 1418,
+        "obstacle_count": 46788,
+        "violations": 0,
+        "min_anchor_clearance_m": 1.2999209827702318,
+        "min_canopy_clearance_m": 0.3521474253907065
+      },
+      "gate_facade_openings": {
+        "checked_buildings": 291,
+        "passed_buildings": 291,
+        "mounted_assets": 291,
+        "max_wall_contact_error_m": 4.596323321948148e-14,
+        "windows": 1897,
+        "doors": 291,
+        "min_window_recess_m": 0.16999999999997684,
+        "min_door_recess_m": 0.17999999999997662,
+        "opening_area_ratio_range": [
+          0.12478946618734778,
+          0.2648365713940123
+        ]
+      },
+      "gate_vehicle_real_assets": {
+        "vehicle_count": 15,
+        "photoreal_count": 15,
+        "grounded_count": 15,
+        "max_contact_error_m": 3.7257392873080164e-06,
+        "failures": []
+      },
+      "gate_all_side_facades": {
+        "buildings": 291,
+        "elevations": 1037,
+        "plinths": 1037,
+        "windows": 5487,
+        "eligible_elevations": 872,
+        "glazed_elevations": 872,
+        "blind_elevations": 165,
+        "wing_elevations": 0,
+        "stepped_elevations": 164,
+        "min_recess_m": 0.16499999999991527,
+        "failures": 0
+      },
+      "gate_glass_material_physical": {
+        "specular": 0.8,
+        "linear_rgb": [
+          0.012,
+          0.016,
+          0.021
+        ],
+        "roughness": 0.06,
+        "metallic": 0.12,
+        "buildings": 291,
+        "glazed_buildings": 291,
+        "panes": 7384,
+        "vehicle_override_targets": 15,
+        "invalid_nodes": []
+      }
+    },
+    "errors": []
+  },
+  "review": [
+    {
+      "path": ".agent-workbench/verification/m12a_campus_oblique.jpg",
+      "sha256": "0ae4174af67a26f8e87c9f3f960325a48599a208ca50947e3ed3dfe20326aa5e"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_campus_street.jpg",
+      "sha256": "335fd262deaa11064aed9cac1255115fc05a3b0eeb23c7c20b7706a9d424e046"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_drive_video_strip.jpg",
+      "sha256": "923dc47e4982be6d699447ac01dd405b6ce08568e87848f3a9ed4e7e5cd563dc"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_facade_vehicle_closeup.jpg",
+      "sha256": "beeb5217035a2f1ba9b5f9a59ebc2be1978673590387cdc8f9364d163dc78d17"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_multimodal_stack_collage.jpg",
+      "sha256": "2a18e16a352f1f6b5d02423b4774564f532eeda4487efc771ca590ae3b254679"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_ridge_basin_oblique.jpg",
+      "sha256": "4056f62351ed60bb377a2e86befd3f9f2942282c0e94cca90e8e92f48f1fe6a1"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_river_valley_bridge.jpg",
+      "sha256": "641f22c900bd2fae9da1ff72ca0da55fabbd59483a41c0c083c77493c5a935a9"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_river_valley_oblique.jpg",
+      "sha256": "0e453f9839ec8ac011112abbb967ef96048773003bf99a9f4f50d07ea7924226"
+    },
+    {
+      "path": ".agent-workbench/verification/m12a_river_valley_parking.jpg",
+      "sha256": "e761542f13af809fc70d9e7d3ca1a11935f9e03dcf0b6354456194d8347f0d62"
+    }
+  ],
+  "totals": {
+    "frames": 48,
+    "bad_frames": 0,
+    "minima": {
+      "depth_alignment": 1.0,
+      "normal_alignment": 1.0,
+      "sem_vs_inst_parity": 0.9999855324074074
+    },
+    "max_crushed_black": 0.007804055244436513,
+    "world_geometry": {
+      "buildings": 658,
+      "elevations": 2596,
+      "plinths": 2596,
+      "windows": 16247,
+      "eligible_elevations": 2272,
+      "glazed_elevations": 2272,
+      "blind_elevations": 324
+    }
+  }
+}

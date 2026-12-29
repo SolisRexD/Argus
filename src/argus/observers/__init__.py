@@ -2,4 +2,4 @@
 from .constraints import ConstraintUnion, constraint_schema
 from .episode import EpisodeWriter, validate_episode
 from .sampler import ObserverPose, ObserverSampler, SampleResult
-from .specs import AERIAL_PRESETS, AerialSpec, RobotTaskSpec, StreetViewSpec
+from .specs import AERIAL_PRESETS, AerialSpec, RobotTaskSpec, StreetViewSpec, TrajectoryVideoSpec

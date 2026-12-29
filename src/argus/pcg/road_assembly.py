@@ -302,7 +302,7 @@ def _graded_profile(xy, z, arc, normal, width, grade, spans):
     return np.minimum(np.maximum(rising, falling), ceiling)
 
 
-def _bridge_rails(scene, edge, points, widths, arc, spans):
+def _bridge_rails(scene, edge, points, widths, arc, spans, *, detailed=False):
     """Two swept parapets, measured from the finished sidewalk, not the bed."""
     for i, span in enumerate(spans):
         station = LineString(points[:, :2]).project(Point(span.center))
@@ -316,6 +316,24 @@ def _bridge_rails(scene, edge, points, widths, arc, spans):
             scene.add_mesh_node(f"rail_{edge.edge_id}_{i}_{name}", verts, faces, "fence",
                                 "concrete", fp_pts=fp, tags=["bridge_rail"])
             scene.nodes[-1].semantic.attributes = {"edge_id": edge.edge_id, "height_m": .95}
+            if detailed:
+                # Preserve the curved profile on each bank. The coping and
+                # joints use the exact same stations and normals as the wall.
+                scene.nodes[-1].tags.append("swept_profile")
+                scene.extra_materials["rail_steel"] = Material(
+                    id="rail_steel", base_color=(.095, .115, .135), roughness=.31, metallic=.72)
+                key = f"rail_{edge.edge_id}_{i}_{name}"
+                cap, triangles, outline = sweep_flank_strip(
+                    points[start:stop], outer - .19, outer + .03, side,
+                    edge.curb_height_m + 1.015, skirt_m=-edge.curb_height_m-.95)
+                scene.add_mesh_node(key+"_cap", cap, triangles, "fence", "rail_steel",
+                                    fp_pts=outline, tags=["rail_cap", "swept_profile"])
+                spine = .5 * (verts[:len(outer)] + verts[len(outer):2*len(outer)])
+                for j in range(0, len(spine), 2):
+                    x, y, z = spine[j]
+                    dx, dy = spine[min(j+1,len(spine)-1), :2] - spine[max(0,j-1), :2]
+                    scene.add_box(f"{key}_post_{j}", x, y, z+.09, .16, .24, 1.05,
+                                  "fence", yaw=math.atan2(dy, dx), mat="rail_steel", tags=["rail_post"])
 
 
 def _bridge_structure(scene, edge, points, widths, arc, spans, *, m11=False):
@@ -484,7 +502,7 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
             ir_nodes[-1].tags.append("bridge")
             if m10_enabled:
                 _bridge_structure(scene, e, pts_3d, w_prof, arc, spans[e.edge_id], m11=cfg.get("m11"))
-            _bridge_rails(scene, e, pts_3d, w_prof, arc, spans[e.edge_id])
+            _bridge_rails(scene, e, pts_3d, w_prof, arc, spans[e.edge_id], detailed=cfg.get("m12a"))
         for hi, hz in enumerate(e_haz):
             hazard_records.append({**hz, "edge_id": e.edge_id})
             tx, ty, tz = hz["t_enu"]
@@ -664,6 +682,15 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
                 tuple((p_c[:2] - d2 * 0.8 + r2 * (hw - 0.2)).tolist()),
             ]
             markings.append(Marking(kind="crosswalk", polyline=cpoly))
+            if cfg.get("m12a"):
+                # d2 points away from the junction. Right-hand incoming traffic
+                # occupies the negative r2 half of this arm.
+                mid = p_c[:2] + 1.95*d2 - .5*hw*r2
+                ends = [tuple(mid + sign*(hw*.5-.20)*r2) for sign in (-1, 1)]
+                bar = add_box(f"stop_{nid}_{ai}", *mid, p_c[2]+.018, .35, hw-.4, .015,
+                              "road_marking", yaw=yaw, mat="marking", tags=["stop_line"])
+                scene.nodes[-1].physics = Physics(collision="none")
+                markings.append(Marking(kind="stop_line", polyline=ends, node_ref=bar))
             lat = -hw + 0.35
             zk = 0
             while lat + 0.4 < hw - 0.2:

@@ -386,7 +386,7 @@ class _Forest:
                       height, radius, rng, parent=parent)
 
 
-def _woodland(scene, space, field, theme, stream):
+def _woodland(scene, space, field, theme, stream, *, dense=False):
     # Jittered seed rain. Sample every environmental value at the actual root,
     # not the nearest cell: QA can reconstruct each niche from the published maps.
     rng = np.random.default_rng(stream.seed)
@@ -420,6 +420,9 @@ def _woodland(scene, space, field, theme, stream):
     pine = round((.53 if village else .40)*budget)
     targets = dict(riparian=shore, broadleaf=budget-shore-pine, conifer=pine,
                    scree=budget//24, pebble=budget//32)
+    if dense:
+        targets["conifer"] += round(.32*budget)
+        targets["broadleaf"] += round(.12*budget)
     for kind, mask in masks.items():
         ids = np.flatnonzero(mask)
         if not ids.size:
@@ -477,7 +480,7 @@ def populate_ecology(scene: RoadScene, field: HydrologyField, graph: TensorGraph
     _plaza_life(scene, space, stream.derive("plaza").rng())
     _parking(scene, space, roads, graph, lots, theme, stream.derive("parking").rng())
     _avenues(scene, space, roads, theme, stream.derive("avenues").rng())
-    _woodland(scene, space, field, theme, stream.derive("ecology"))
+    _woodland(scene, space, field, theme, stream.derive("ecology"), dense=cfg.get("m12a", False))
     # M7 is opt-in.  Keeping this hook after the deterministic M6 placement
     # preserves proxy-mode geometry and hashes exactly.
     if cfg.get("asset_mode", "proxy") == "catalog":

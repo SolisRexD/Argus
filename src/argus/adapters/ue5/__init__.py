@@ -311,7 +311,7 @@ class UE5Adapter(EngineAdapter):
                 key = ("scree",)
             elif "pebble" in tags:
                 key = ("pebble",)
-            elif rec.get("semantic_class") == "fence":
+            elif rec.get("semantic_class") == "fence" and "swept_profile" not in tags:
                 key = ("fence", rec.get("material") or "default")
             else:
                 continue
@@ -508,6 +508,8 @@ class UE5Adapter(EngineAdapter):
         }
         if "m11" in world.extensions:
             manifest["vehicle_files"] = vehicle_paths
+        if "m12a" in world.extensions:
+            manifest["m12a"] = world.extensions["m12a"]
         if m7_mode:
             manifest.update({"mesh_dedup": mesh_dedup, "infra_batches": infra_batches,
                              "water_material": {"base_color": [0.03, 0.18, 0.24], "roughness": 0.06,
@@ -561,6 +563,12 @@ class UE5Adapter(EngineAdapter):
             "streams": ["rgb", "semantic", "instance", "depth"],
             "orthophoto_interface": "argus.datasets.orthophoto.publish_photographic_ortho",
         }
+        if "m12a" in world.extensions:
+            converted["episode_meta"]["streams"].append("normal")
+        if plan.get("spec", {}).get("kind") == "trajectory_video":
+            if "m12a" not in world.extensions:
+                raise ValueError("trajectory_video requires five-stream M12-A capture")
+            converted["episode_meta"]["video"] = {**plan["spec"], "frame_count": len(plan["poses"])}
         atomic_write(out / "capture_plan.json", json.dumps(converted, indent=2, ensure_ascii=False))
         base["files"].append(str(out / "capture_plan.json"))
         return base

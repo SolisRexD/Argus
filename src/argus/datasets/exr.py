@@ -37,7 +37,8 @@ def _channels(raw):
     return out
 
 
-def read_exr_float32(path, channel=None):
+def read_exr_float32(path, channel=None, *, require_float=False):
+    """Read a plane or a tuple of planes in channel order, decompressing once."""
     data, attrs, pos = _header(path)
     compression = attrs.get("compression", (None, b"\0"))[1][0]
     if compression not in (0, 2, 3):
@@ -46,21 +47,28 @@ def read_exr_float32(path, channel=None):
     width, height = x1 - x0 + 1, y1 - y0 + 1
     channels = _channels(attrs["channels"][1])
     channel = channel or ("Y" if any(c[0] == "Y" for c in channels) else "R")
-    if channel not in [c[0] for c in channels]:
-        raise ValueError(f"EXR has no {channel!r} channel")
+    multi = isinstance(channel, tuple)
+    requested = channel if multi else (channel,)
+    planes = {name: i for i, name in enumerate(requested)}
+    for name in planes:
+        if name not in dict(channels):
+            raise ValueError(f"EXR has no {name!r} channel")
+        if require_float and dict(channels)[name] != 2:
+            raise ValueError(f"EXR channel {name!r} is not float32")
     lines_per = 16 if compression == 3 else 1
     chunks = (height + lines_per - 1) // lines_per
     offsets = struct.unpack_from(f"<{chunks}Q", data, pos)
-    result = np.full((height, width), np.nan, np.float32)
+    result = np.full((height, width, len(requested)), np.nan, np.float32)
     for off in offsets:
         y, size = struct.unpack_from("<iI", data, off)
         payload = data[off + 8:off + 8 + size]
         nlines = min(lines_per, y1 - y + 1)
         row_bytes = sum(width * (2 if p == 1 else 4) for _, p in channels)
-        if compression in (2, 3):
-            raw = np.frombuffer(zlib.decompress(payload), dtype=np.uint8).astype(np.int64)
-            raw[1:] -= 128
-            pred = (np.cumsum(raw) & 255).astype(np.uint8)
+        # OpenEXR stores a raw chunk if lossless compression would expand it.
+        if compression in (2, 3) and size < row_bytes * nlines:
+            raw = np.frombuffer(zlib.decompress(payload), dtype=np.uint8).copy()
+            raw[1:] -= np.uint8(128)
+            pred = np.cumsum(raw, dtype=np.uint8)
             half = (len(pred) + 1) // 2
             decoded = np.empty(len(pred), dtype=np.uint8)
             decoded[0::2] = pred[:half]
@@ -74,7 +82,41 @@ def read_exr_float32(path, channel=None):
             for name, pixel in channels:
                 dt = {0: "<u4", 1: "<f2", 2: "<f4"}[pixel]
                 nbytes = width * (2 if pixel == 1 else 4)
-                if name == channel:
-                    result[yy] = np.frombuffer(payload[p:p + nbytes], dtype=dt).astype(np.float32)
+                if name in planes:
+                    result[yy, :, planes[name]] = np.frombuffer(payload, dtype=dt, count=width, offset=p)
                 p += nbytes
-    return result
+    return result if multi else result[..., 0]
+
+
+def write_exr_float32(path, image):
+    """Write spec-compliant uncompressed float R or RGB scanlines."""
+    a = np.asarray(image, dtype="<f4")
+    if a.ndim == 2:
+        a = a[..., None]
+        names = "R"
+    elif a.ndim == 3 and a.shape[2] == 3:
+        names = "BGR"  # OpenEXR packs scanline channels in alphabetical order.
+        a = a[..., ::-1]
+    else:
+        raise ValueError("EXR expects HxW or HxWx3")
+    h, w, channels = a.shape
+
+    def attr(name, typ, data):
+        return name.encode() + b"\0" + typ.encode() + b"\0" + struct.pack("<I", len(data)) + data
+
+    window = struct.pack("<4i", 0, 0, w - 1, h - 1)
+    ch = b"".join(name.encode()+b"\0"+struct.pack("<iB3xii", 2, 0, 1, 1) for name in names)
+    header = (struct.pack("<II", 20000630, 2) + attr("channels", "chlist", ch + b"\0")
+              + attr("compression", "compression", b"\0") + attr("lineOrder", "lineOrder", b"\0")
+              + attr("dataWindow", "box2i", window) + attr("displayWindow", "box2i", window)
+              + attr("pixelAspectRatio", "float", struct.pack("<f", 1.))
+              + attr("screenWindowCenter", "v2f", struct.pack("<2f", 0., 0.))
+              + attr("screenWindowWidth", "float", struct.pack("<f", 1.)) + b"\0")
+    size = w * channels * 4
+    offsets = len(header) + 8 * h + (8 + size) * np.arange(h, dtype="<u8")
+    with Path(path).open("wb") as out:
+        out.write(header)
+        out.write(offsets.tobytes())
+        for y, row in enumerate(a):
+            out.write(struct.pack("<iI", y, size))
+            out.write(row.T.tobytes())

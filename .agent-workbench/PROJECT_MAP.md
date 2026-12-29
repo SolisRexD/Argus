@@ -145,3 +145,10 @@ E:\Argus
 - pcg/parcel_architecture.py 生成街侧立面和插槽。pcg/palimpsest_assets.py 绑定室外挂件、贴花、写实车辆并约束树冠。pcg/road_assembly.py 和 spline_road.py 控制桥头净空和路拱。
 - assets/vehicle.py 解析 GLB 层级和 LOD，adapters/ue5/vehicle.py 生成 UE 车辆，crosswalk.py 贴合路面。adapters/ue5/__init__.py 在编译时组织立面实例，build_ue_scene.py 负责投影材质、非 Nanite 工程网格和四路标注。adapters/gazebo.py 与 preview/ 使用共享低细节车辆几何。
 - qa/foundation.py 独立检查路口、植被净距、门窗与实车。qa/episode.py 按帧核查车辆可见性。tests/test_m11_*.py 与 tests/test_ue5_m11_nanite_contract.py 覆盖负例和编辑器契约。复核数据见 verification/m11_facade_vehicles_decals.json 和 m11_*.png。
+
+## 2026-12-29 · M12-A 四面立面、日光和连续采集
+
+- 三份 `configs/generators/*_800m_m12a.yaml` 显式启用 catalog + M12-A。山脊盆地用 `landform: ridge_basin` 控制流域外围抬升，街区仍按 town 生成。地形、林地和路桥见 `pcg/hydrology.py`、`ecology_streetscape.py`、`road_assembly.py`。UE 的 `crosswalk.align_crosswalks` 同时拟合斑马线和停止线。
+- `pcg/parcel_architecture.py::_secondary_facades` 按楼体、侧翼和退台各自的外墙平面放置构件。建筑实体统一持有实例 ID。独立检查在 `qa/all_side_facades.py` 和 `qa/physical_glass.py`，通过 `run_foundation_gates` 接入。
+- `argus sample --kind trajectory_video --n 25` 调用 `observers/trajectory.py`。`UE5Adapter.compile_capture` 转换坐标并写入帧率和采集规格，`capture_ue_episode.py` 用同姿态输出五个缓冲。`datasets/exr.py` 处理多通道浮点 EXR，`datasets/controls.py` 定义 ENU 法线和几何边缘。`adapters/ue5/finalize.py` 输出 FlowEpisode 1.1。
+- `observers/episode.validate_episode` 校验元数据与路径，`qa/episode.py` 检查逐像素对齐并复算边缘，`qa/video.py` 检查帧间轨迹、净距、时钟和六份栅格摘要。复现实例见 `docs/rfc/RFC-0012a-3a-lighting-allside-facade-and-multimodal-video.md`。

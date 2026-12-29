@@ -23,8 +23,15 @@ from ..validators import Finding
 def _triangle_z_at_xy(verts, faces, x: float, y: float):
     """Return the highest triangle-interpolated Z covering an XY point."""
     best = None
-    for face in faces:
-        a, b, c = (verts[int(i)] for i in face)
+    # IR footprints use full precision. write_obj_mesh rounds each axis
+    # to 5 decimals, so a lane mouth can move by half an OBJ cell per axis.
+    radius = np.sqrt(2.) * 5e-6
+    xy = np.array([x, y])
+    tri = np.asarray(verts)[np.asarray(faces, dtype=int).reshape(-1, 3)]
+    close = ((tri[:, :, :2].min(axis=1) <= xy+radius) &
+             (tri[:, :, :2].max(axis=1) >= xy-radius)).all(axis=1)
+    boundary = None
+    for a, b, c in tri[close]:
         den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
         if abs(float(den)) < 1e-10:
             continue
@@ -34,7 +41,16 @@ def _triangle_z_at_xy(verts, faces, x: float, y: float):
         if u >= -1e-7 and v >= -1e-7 and w >= -1e-7:
             z = float(u * a[2] + v * b[2] + w * c[2])
             best = z if best is None else max(best, z)
-    return best
+        elif best is None:
+            # Project onto a real edge only when there is no covering
+            # triangle. Never extrapolate a plane over a gap.
+            for p, q in ((a, b), (b, c), (c, a)):
+                d = q[:2] - p[:2]
+                t = np.clip((xy - p[:2]) @ d / (d @ d), 0., 1.)
+                hit = p + t * (q - p)
+                if np.linalg.norm(hit[:2] - xy) <= radius:
+                    boundary = float(hit[2]) if boundary is None else max(boundary, float(hit[2]))
+    return best if best is not None else boundary
 
 
 def _support_context(world, world_dir):
@@ -709,6 +725,13 @@ def run_foundation_gates(world, world_dir, episode_dir=None) -> tuple[list[Findi
     if "m11" in world.extensions:
         for fn in (gate_junction_gapless, gate_vegetation_building_clearance,
                    gate_facade_openings, gate_vehicle_real_assets):
+            f, m = fn(world, world_dir)
+            findings.extend(f)
+            metrics[fn.__name__] = m
+    if "m12a" in world.extensions:
+        from .all_side_facades import gate_all_side_facades
+        from .physical_glass import gate_glass_material_physical
+        for fn in (gate_all_side_facades, gate_glass_material_physical):
             f, m = fn(world, world_dir)
             findings.extend(f)
             metrics[fn.__name__] = m

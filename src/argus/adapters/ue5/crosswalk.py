@@ -50,7 +50,8 @@ def align_crosswalks(world, world_dir, actors):
     tris = tris[np.cross(b-a, c-a)[:, 2] > 1e-9]
     tree = shapely.STRtree(shapely.polygons(tris[:, :, :2]))
     for rec in actors:
-        if rec["semantic_class"] != "crosswalk" or rec["kind"] != "primitive":
+        if rec["kind"] != "primitive" or (rec["semantic_class"] != "crosswalk"
+                                           and "stop_line" not in rec["tags"]):
             continue
         node = nodes[rec["id"]]
         center, q = world.world_pose(node)

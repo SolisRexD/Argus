@@ -1,0 +1,10 @@
+theme: campus
+extent_m: 800
+river_width_m: 16
+relief_m: 32
+tributaries: 1
+lake: true
+georef: nwpu_changan
+asset_mode: catalog
+catalog_path: catalog/catalog.json
+m12a: true

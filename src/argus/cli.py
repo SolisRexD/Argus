@@ -125,7 +125,7 @@ def sample(world_dir: Path, kind: str = "streetview", n: int = 6,
            out: Path = typer.Option(Path("plan.json")), preset: str = "survey",
            gsd: float = 0.05, level: int = 3):
     """Sample observer poses / robot tasks with Oracle prefiltering (deterministic)."""
-    from .observers import AerialSpec, ObserverSampler, RobotTaskSpec, StreetViewSpec
+    from .observers import AerialSpec, ObserverSampler, RobotTaskSpec, StreetViewSpec, TrajectoryVideoSpec
     from .oracles import Oracles
     from .pcg.seeds import SeedTree
     w = load_world(world_dir)
@@ -141,7 +141,7 @@ def sample(world_dir: Path, kind: str = "streetview", n: int = 6,
         _echo({"out": str(out), "episodes": str(ep_path), "poses": len(poses), "stats": stats})
         return
     spec = {"streetview": StreetViewSpec(), "aerial": AerialSpec(preset=preset, gsd_m=gsd),
-            "robot_task": RobotTaskSpec(level=level)}[kind]
+            "robot_task": RobotTaskSpec(level=level), "trajectory_video": TrajectoryVideoSpec()}[kind]
     sampler = ObserverSampler(w, Oracles(w, world_dir))
     res = sampler.sample(spec, SeedTree(w.meta.generator.seed).stream("observer").derive(kind), n)
     plan = {"spec": spec.model_dump(), "poses": [p.model_dump() for p in res.poses], "stats": res.stats}

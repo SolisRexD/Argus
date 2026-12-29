@@ -18,6 +18,10 @@ DEFAULTS = dict(theme="town", extent_m=800, river_width_m=18, relief_m=36,
 
 def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tuple[WorldSpec, dict, dict]:
     cfg = {**DEFAULTS, **config}
+    if cfg.get("m12a"):
+        if cfg.get("asset_mode") != "catalog":
+            raise ValueError("M12-A requires catalog assets")
+        cfg["m11"] = True
     if cfg.get("m11"):
         cfg["m10"] = True
     field = build_hydrology(cfg, seed)
@@ -67,5 +71,15 @@ def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tup
             "asset_category_counts": dict(getattr(scene, "_m9_catalog_category_counts", {})),
             "asset_ids": list(getattr(scene, "_m9_catalog_asset_ids", [])),
             "license_policy": "license_tier==cc0",
+        }
+    if cfg.get("m12a"):
+        glass = next(m for m in world.materials if m.id == "window_glass")
+        glass.base_color = (.012, .016, .021)
+        glass.roughness, glass.metallic = .06, .12
+        world.environment.sun_elevation_deg = 30.
+        world.extensions["m12a"] = {
+            "schema_version": "m12a/1.0", "landform": cfg.get("landform", "river_valley"),
+            "glass_specular": .8, "normal_space": "world_enu",
+            "min_facade_clearance_m": 4.,
         }
     return world, attachments, provenance

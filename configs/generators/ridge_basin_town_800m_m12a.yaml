@@ -1,0 +1,12 @@
+theme: town
+extent_m: 800
+river_width_m: 14
+relief_m: 48
+tributaries: 2
+lake: true
+georef: nwpu_changan
+asset_mode: catalog
+catalog_path: catalog/catalog.json
+landform: ridge_basin
+m12a: true
+shoulder_m: 34

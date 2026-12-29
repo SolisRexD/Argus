@@ -13,7 +13,7 @@ from shapely.geometry import Point, Polygon
 from ..pcg.seeds import SeedStream
 from ..utils import quat_from_yaw, quat_mul, quat_to_matrix
 from .constraints import Visibility
-from .specs import AerialSpec, RobotTaskSpec, StreetViewSpec
+from .specs import AerialSpec, RobotTaskSpec, StreetViewSpec, TrajectoryVideoSpec
 
 
 class ObserverPose(BaseModel):
@@ -127,6 +127,9 @@ class ObserverSampler:
 
     def sample(self, spec, stream: SeedStream, n: int, max_tries: int = 6000) -> SampleResult:
         rng = stream.rng()
+        if isinstance(spec, TrajectoryVideoSpec):
+            from .trajectory import sample_drive
+            return sample_drive(self.world, self.oracles, spec, rng, n, max_tries)
         gen = {"streetview": self._candidates_street, "aerial": self._candidates_aerial,
                "robot_task": self._candidates_robot}[spec.kind](spec, rng)
         ctx = {"world": self.world, "oracles": self.oracles, "intrinsics": self._intrinsics(spec.sensor_id)}

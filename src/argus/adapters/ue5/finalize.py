@@ -5,13 +5,13 @@ Decodes UE5 raw PNG/EXR exports (from capture_ue_episode.py) into:
   - semantic/frame_XXXX.png (single-channel uint8 stencil IDs)
   - instance/frame_XXXX.png (single-channel uint16 instance IDs decoded from RGB24 EXR)
   - depth/frame_XXXX.exr    (scanline float32 R32F z_buffer_meters, sky/far = NaN)
+  - normal/frame_XXXX.exr   (M12-A, float32 RGB unit vectors in IR world axes)
+  - edge/frame_XXXX.png     (M12-A, geometric discontinuities)
   - frames.jsonl + atomic meta.json
 """
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import struct
 import zlib
 from pathlib import Path
@@ -19,8 +19,42 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from ...datasets.exr import read_exr_float32
-from ...utils import atomic_write
+from ...datasets.controls import EDGE_CONTRACT, NORMAL_CONTRACT, geometric_edges
+from ...datasets.exr import read_exr_float32, write_exr_float32
+from ...ir.transforms import linear
+from ...utils import atomic_write, sha256_file
+
+
+def write_exr_r32(path: Path, depth_m: np.ndarray) -> None:
+    write_exr_float32(path, depth_m)
+
+
+def _read_normal(path, contract):
+    """Decode the raw GBuffer without consulting depth or semantic labels."""
+    if contract.get("raw_encoding") != "ue_world_signed":
+        raise ValueError("expected signed UE world normals")
+    raw = read_exr_float32(path, ("R", "G", "B"), require_float=True)
+    sentinel = np.asarray(contract["raw_sky_sentinel"], dtype=np.float32)
+    sky = np.all(np.abs(raw - sentinel) <= 1e-7, axis=2)
+    length = np.linalg.norm(raw, axis=2)
+    if not np.isfinite(length).all() or np.any(~sky & ((length < .95) | (length > 1.05))):
+        raise ValueError(f"invalid foreground normal length in {path}")
+    length[sky] = 1.
+    raw[sky] = 0.
+    raw /= length[..., None]
+    # The inverse of the orthogonal part is its transpose. Normals here
+    # are row vectors. Remove the centimetre scale before changing axes.
+    return raw @ (linear("ue5") / 100.).astype(np.float32)
+
+
+def _known_ids(src, dst):
+    for candidate in (dst / "world_spec.json", src.parent / "world_spec.json"):
+        if candidate.is_file():
+            spec = json.loads(candidate.read_text("utf-8"))
+            known = [int(n["semantic"]["instance_id"]) for n in spec.get("nodes", [])
+                     if n.get("semantic") and n["semantic"].get("instance_id") is not None]
+            if known:
+                return np.asarray(known, dtype=np.uint32)
 
 
 def _write_png_gray(path: Path, arr: np.ndarray) -> None:
@@ -33,29 +67,6 @@ def _write_png_gray(path: Path, arr: np.ndarray) -> None:
 
     ihdr = struct.pack(">IIBBBBB", w, h, bit_depth, 0, 0, 0, 0)
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
-
-
-def write_exr_r32(path: Path, depth_m: np.ndarray) -> None:
-    """Write canonical uncompressed scanline R32F EXR (readable by argus.datasets.exr)."""
-    h, w = depth_m.shape
-
-    def attr(name: str, typ: str, data: bytes) -> bytes:
-        return name.encode() + b"\0" + typ.encode() + b"\0" + struct.pack("<I", len(data)) + data
-
-    header = struct.pack("<II", 20000630, 2)
-    channel = b"R\0" + struct.pack("<iB3xii", 2, 0, 1, 1) + b"\0"
-    header += attr("channels", "chlist", channel)
-    header += attr("compression", "compression", b"\0")
-    header += attr("dataWindow", "box2i", struct.pack("<4i", 0, 0, w - 1, h - 1))
-    header += attr("lineOrder", "lineOrder", b"\0") + b"\0"
-    table_pos = len(header) + h * 8
-    offsets, chunks, pos = [], [], table_pos
-    for y in range(h):
-        payload = depth_m[y].astype("<f4").tobytes()
-        offsets.append(pos)
-        chunks.append(struct.pack("<iI", y, len(payload)) + payload)
-        pos += 8 + len(payload)
-    path.write_bytes(header + struct.pack(f"<{h}Q", *offsets) + b"".join(chunks))
 
 
 def _preview_tile(arr: np.ndarray, *, palette=False, palette_map=None, depth=False, size=(256, 192)) -> Image.Image:
@@ -132,12 +143,26 @@ def finalize_ue5_episode(raw_episode_dir, out_episode_dir=None, depth_unit_scale
     src = Path(raw_episode_dir)
     dst = Path(out_episode_dir) if out_episode_dir else src
     doc = json.loads((src / "raw_frames.json").read_text("utf-8"))
-    for sub in ("rgb", "semantic", "instance", "depth"):
+    meta = dict(doc["episode_meta"])
+    multimodal = ("normal" in meta or "video" in meta or "normal" in meta.get("streams", [])
+                  or any("normal" in f["raw_files"] for f in doc["frames"]))
+    streams = ["rgb", "semantic", "instance", "depth"]
+    if multimodal:
+        if "normal" not in meta or not doc["frames"] or any(
+                "normal" not in f["raw_files"] for f in doc["frames"]):
+            raise ValueError("incomplete normal stream")
+        streams.extend(["normal", "edge"])
+        meta.update(schema_version="argus_episode/1.1", streams=streams,
+                    normal={**meta["normal"], **NORMAL_CONTRACT}, edge=EDGE_CONTRACT)
+    for sub in streams:
         (dst / sub).mkdir(parents=True, exist_ok=True)
 
+    known_ids = _known_ids(src, dst)
     frames = []
     for fr in doc["frames"]:
         i = fr["frame_idx"]
+        if i != len(frames):
+            raise ValueError(f"nonsequential frame index {i}")
         rf = fr["raw_files"]
         rgb_out = dst / "rgb" / f"frame_{i:04d}.png"
         sem_out = dst / "semantic" / f"frame_{i:04d}.png"
@@ -162,10 +187,10 @@ def finalize_ue5_episode(raw_episode_dir, out_episode_dir=None, depth_unit_scale
         # 3. Instance (EXR RGB24 linear floats -> single-channel uint16 IDs)
         inst_p = src / rf["instance"]
         if inst_p.suffix.lower() == ".exr":
-            r = np.rint(np.clip(read_exr_float32(inst_p, "R"), 0.0, 1.0) * 255.0).astype(np.uint32)
-            g = np.rint(np.clip(read_exr_float32(inst_p, "G"), 0.0, 1.0) * 255.0).astype(np.uint32)
-            b = np.rint(np.clip(read_exr_float32(inst_p, "B"), 0.0, 1.0) * 255.0).astype(np.uint32)
-            ids = r + (g << 8) + (b << 16)
+            ia = read_exr_float32(inst_p, ("R", "G", "B"))
+            np.clip(ia, 0., 1., out=ia)
+            np.rint(ia * 255., out=ia)
+            ids = ia.astype(np.uint32) @ np.array([1, 256, 65536], dtype=np.uint32)
         else:
             ia = np.array(Image.open(inst_p))
             ids = ia[..., 0].astype(np.uint32) + (ia[..., 1].astype(np.uint32) << 8) + (ia[..., 2].astype(np.uint32) << 16)
@@ -173,20 +198,10 @@ def finalize_ue5_episode(raw_episode_dir, out_episode_dir=None, depth_unit_scale
         # authored instance IDs.  Keep exact IDs and clear only values that
         # cannot exist in the IR world, avoiding a misleading uint16 clamp to
         # 65535 while preserving valid IDs losslessly.
-        known_ids = None
-        for candidate in (dst / "world_spec.json", src.parent / "world_spec.json"):
-            if candidate is None or not candidate.is_file():
-                continue
-            try:
-                spec = json.loads(candidate.read_text("utf-8"))
-                known_ids = {int(n["semantic"]["instance_id"]) for n in spec.get("nodes", [])
-                             if n.get("semantic") and n["semantic"].get("instance_id") is not None}
-                if known_ids:
-                    break
-            except (OSError, ValueError, TypeError, KeyError):
-                pass
-        if known_ids:
-            ids[~np.isin(ids, np.fromiter(known_ids, dtype=np.uint32))] = 0
+        if known_ids is not None:
+            ids[~np.isin(ids, known_ids)] = 0
+        if multimodal and ids.max() > 65535:
+            raise ValueError(f"frame {i}: visible ID exceeds uint16")
         _write_png_gray(inst_out, np.clip(ids, 0, 65535).astype(np.uint16))
 
         # 4. Depth (UE SCS_SCENE_DEPTH in cm -> z_buffer_meters, sky/far -> NaN)
@@ -208,12 +223,28 @@ def finalize_ue5_episode(raw_episode_dir, out_episode_dir=None, depth_unit_scale
                 "depth": f"depth/frame_{i:04d}.exr",
             },
         })
+        if multimodal:
+            normal = _read_normal(src / rf["normal"], meta["normal"])
+            if rgb_arr.shape[:2] != d_m.shape or sem_u8.shape != d_m.shape:
+                raise ValueError(f"frame {i}: raster dimensions disagree")
+            edge = geometric_edges(d_m, normal, ids)
+            extra = {"normal": f"normal/frame_{i:04d}.exr", "edge": f"edge/frame_{i:04d}.png"}
+            write_exr_float32(dst / extra["normal"], normal)
+            _write_png_gray(dst / extra["edge"], edge)
+            frames[-1]["files"].update(extra)
+            if "timestamp_s" in frames[-1]["meta"]:
+                frames[-1]["timestamp_s"] = frames[-1]["meta"]["timestamp_s"]
+            if "video" in meta:
+                frames[-1]["sha256"] = {k: sha256_file(dst / rel)
+                                        for k, rel in frames[-1]["files"].items()}
 
     atomic_write(dst / "frames.jsonl",
                  "\n".join(json.dumps(fr, ensure_ascii=False, allow_nan=False) for fr in frames) + "\n")
-    meta = dict(doc["episode_meta"])
     meta["frame_count"] = len(frames)
     collage = write_inspection_collage(dst, frames, collage_path)
     meta["inspection_collage"] = str(collage)
-    atomic_write(dst / "meta.json", json.dumps(meta, indent=2, ensure_ascii=False, allow_nan=False))
+    published = json.dumps(meta, indent=2, ensure_ascii=False, allow_nan=False)
+    if multimodal:
+        atomic_write(dst / "episode_meta.json", published)
+    atomic_write(dst / "meta.json", published)
     return dst

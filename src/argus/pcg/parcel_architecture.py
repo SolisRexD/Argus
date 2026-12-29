@@ -16,7 +16,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 from ..ir.core import Material, Socket
 from ..ir.geometry import lane_polygon
-from ..utils import derived_seed
+from ..utils import derived_seed, quat_to_matrix
 from .causal_types import HydrologyField, LotParcel, TensorEdge, TensorGraph
 from .road_assembly import RoadScene
 
@@ -426,6 +426,121 @@ def _building(scene, p, index, kind, roof, wall, height, setback, rng, *, m11=Fa
                      height_m=height, roof=roof, kind=kind)
 
 
+def _secondary_facades(scene, sites):
+    """Build on the actual massing after all neighbours have been placed.
+
+    Coordinates in each elevation are tangent, outward and height above
+    grade. Each row has solid spandrels above and below the window openings.
+    A 19 cm envelope fits behind the 36 cm eave of a pitched roof.
+    """
+    masses, polygons = [], []
+    for n in scene.nodes:
+        if {"building_body", "wing_-1", "wing_1", "annex", "recess"}.isdisjoint(n.tags):
+            continue
+        origin = np.asarray(n.transform.t[:2])
+        axes = quat_to_matrix(n.transform.r_quat)[:2, :2]
+        w, d, h = n.geometry.size
+        corners = np.array([[-w, -d], [w, -d], [w, d], [-w, d]]) / 2
+        polygons.append(Polygon(origin + corners @ axes.T))
+        masses.append((n, origin, axes))
+    neighbours = STRtree(polygons)
+    scene_quads = {n.semantic.attributes["lot_id"] for n, _, _ in masses if "wing_1" in n.tags}
+    for n, origin, axes in masses:
+        lot = n.semantic.attributes["lot_id"]
+        owner = n.semantic.attributes["building_id"]
+        site = sites[lot]
+        w, d, h = n.geometry.size
+        principal = "building_body" in n.tags
+        elevated = "recess" in n.tags
+        grade = n.transform.t[2] - h/2 if elevated else site.grade
+        high = n.transform.t[2] + h/2 - grade
+        floors = max(1, round(high / 3.25))
+        storey = high / floors
+        # Trace only exterior faces. Wing roots abut the main hall. Its
+        # available rear span is the central 48% facing the courtyard.
+        faces = [("east", axes[:, 0], w/2, d),
+                 ("west", -axes[:, 0], w/2, d),
+                 ("rear", axes[:, 1], d/2, w)]
+        if elevated:
+            faces.append(("front", -axes[:, 1], d/2, w))
+        for side, normal, offset, length in faces:
+            tangent = np.array([-normal[1], normal[0]])
+            center = origin + offset*normal
+            if principal and side == "rear":
+                if lot in scene_quads:
+                    length *= .48
+                elif "homestead" in n.tags:
+                    center -= axes[:, 0] * (.18*w)
+                    length *= .64
+            if side in ("east", "west"):
+                front = _FACADE_DEPTH if principal else 0.
+                end = 0. if principal and lot in scene_quads else .21
+                center += (end-front)/2 * axes[:, 1]
+                length += front+end
+            label = f"{n.id}_{side}"
+            yaw = math.atan2(tangent[1], tangent[0])
+
+            def panel(role, x0, x1, y0, y1, z0, z1, mat):
+                pos = center + tangent*((x0+x1)/2) + normal*((y0+y1)/2)
+                scene.add_box(f"{label}_{role}_{len(scene.nodes)}", *pos, grade+z1,
+                              x1-x0, y1-y0, z1-z0, "building", yaw=yaw, mat=mat,
+                              tags=["facade_detail", f"secondary_{role}"])
+                node = scene.nodes[-1]
+                node.physics.collision = "none"
+                node.semantic.attributes.update(building_id=owner, lot_id=lot, elevation=label)
+
+            half = length/2
+            base = .14 if elevated else .72
+            footing = 0. if elevated else n.transform.t[2] - h/2 - grade
+            panel("plinth", -half, half, 0., .21, footing, base, "facade_plinth")
+            bays = max(1, round(length/4.55))
+            spacing = length/bays
+            openings = []
+            for col in range(bays):
+                mid = (col+.5)*spacing - half
+                r = min(1.04, spacing*.26)
+                a, b = center + tangent*(mid-r), center + tangent*(mid+r)
+                # Reserve 4 m of air outside the reveal, including the
+                # neighbour's own envelope and the sill on this elevation.
+                view = Polygon([a+.01*normal, b+.01*normal, b+4.50*normal, a+4.50*normal])
+                obstacles = neighbours.query(view, predicate="intersects")
+                if not any(masses[k][0].semantic.attributes["building_id"] != owner
+                           for k in obstacles):
+                    openings.append((mid-r, mid+r))
+            if not openings:
+                # A blind party wall still has its plinth and belt courses.
+                for j in range(1, floors):
+                    panel("course", -half, half, 0, .07, storey*j-.08, storey*j+.04,
+                          "facade_plinth")
+                continue
+            # Continuous vertical piers and jambs serve every floor. Each
+            # bay alternates individual panes and opaque infill between them.
+            # This keeps even the five-storey campus in the 16-bit ID budget.
+            left = -half
+            for a, b in openings:
+                panel("pier", left, a, 0, .19, base, high, n.material)
+                for edge in (a, b-.085):
+                    panel("jamb", edge, edge+.085, 0, .11, base, high, "facade_frame")
+                for j in range(floors):
+                    low = j*storey+.85 if j else base
+                    head = j*storey + min(storey-.20, .76 if elevated else 2.46)
+                    end = (j+1)*storey+.85 if j+1 < floors else high
+                    panel("glass", a+.085, b-.085, 0, .025, low, head, "window_glass")
+                    panel("apron", a+.085, b-.085, 0, .19, head, end, n.material)
+                left = b
+            panel("pier", left, half, 0, .19, base, high, n.material)
+            for j in range(floors):
+                low = j*storey+.85 if j else base
+                if j:
+                    panel("course", -half, half, .19, .25, j*storey, j*storey+.12,
+                          "facade_plinth")
+                panel("sill", -half, half, .19 if j else .21, .27, low-.09, low, "facade_frame")
+            if side == "east" and principal:
+                panel("downpipe", -half+.30, -half+.41, .27, .37, base, high, "balcony_metal")
+                for z in (base+.30, high-.40):
+                    panel("bracket", -half+.28, -half+.43, .19, .27, z, z+.05, "balcony_metal")
+
+
 def build_architecture(scene: RoadScene, field: HydrologyField, graph: TensorGraph,
                        cfg: dict, seed: int) -> list[LotParcel]:
     """Populate legal plots only; unbuildable blocks remain available for ecology."""
@@ -498,4 +613,20 @@ def build_architecture(scene: RoadScene, field: HydrologyField, graph: TensorGra
             height = {"town": 13., "campus": 22., "village": 7.5}[theme]
         lots.append(_building(scene, p, i, kind, roof, wall, height, setback, rng,
                               m11=m11_facade))
+    if cfg.get("m12a"):
+        _secondary_facades(scene, {lot.lot_id: p for lot, p in zip(lots, sites)})
+        # A short rear boundary is entirely inside an already reserved plot.
+        # Skip wings, deep annexes and narrow gardens. Leave the street and
+        # both access paths open. The stone footing extends into the soil.
+        for i, (lot, p) in enumerate(zip(lots, sites)):
+            if i % 3 or lot.kind not in ("streetwall", "townhouse", "residence"):
+                continue
+            y = p.inset+p.depth-.45
+            span = min(6., p.width*.56)
+            points = [p.xy(x, y) for x in np.linspace(-span/2, span/2, 7)]
+            z = [scene.terrain_z(*xy) for xy in points]
+            if np.ptp(z) <= .32:
+                scene.add_box(f"{lot.lot_id}_stone_boundary", *points[3], max(z)+.68,
+                              span, .20, np.ptp(z)+.88, "fence", yaw=p.yaw,
+                              mat="facade_plinth", tags=["stone_boundary"])
     return lots

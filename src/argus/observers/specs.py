@@ -2,6 +2,8 @@
 practice (decision #6): survey 0.80/0.70, mask_sparse 0.60/0.50."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from .constraints import ConstraintUnion
@@ -25,6 +27,17 @@ class StreetViewSpec(ObserverSpec):
     pitch_deg: tuple[float, float] = (-12.0, 4.0)
     yaw_jitter_deg: float = 8.0
     targets: list[dict] = Field(default_factory=lambda: [{"target_class": "building", "min_pixel_fraction": 0.02}])
+
+
+class TrajectoryVideoSpec(ObserverSpec):
+    """Fixed cadence, constant speed along one directed lane, in SI units."""
+    kind: Literal["trajectory_video"] = "trajectory_video"
+    lane_id: str | None = None
+    start_s_m: float | None = Field(None, ge=0)
+    fps: int = Field(12, ge=12, le=15)
+    speed_mps: float = Field(6., ge=1., le=15.)
+    camera_height_m: float = Field(1.85, ge=1., le=3.)
+    pitch_deg: float = Field(-5., ge=-20., le=5.)
 
 
 class AerialSpec(ObserverSpec):

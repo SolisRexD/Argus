@@ -3,15 +3,35 @@ visibility cross-check against real rendered semantic masks + 0 bad-frame check.
 from __future__ import annotations
 
 import json
+import struct
+import zlib
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
+from ..datasets.controls import geometric_edges
+from ..datasets.exr import read_exr_float32
 from ..ir.io import load_world, content_hash
 from ..oracles import Oracles
 from ..observers.episode import DEPTH_SEMANTICS, DEPTH_FORMATS, validate_episode
 from ..utils import atomic_write
+from .video import gate_video_continuity
+
+
+def normal_alignment(normal, depth, semantic):
+    """Evaluate the three masks independently, including raw vector magnitude."""
+    if normal.shape != (*depth.shape, 3) or semantic.shape != depth.shape:
+        raise ValueError("normal, depth and semantic grids disagree")
+    length = np.linalg.norm(normal, axis=-1)
+    sky = ~normal.any(axis=-1)
+    invalid = ~np.isfinite(length) | (~sky & ((length < .95) | (length > 1.05)))
+    agreement = (sky == np.isnan(depth)) & (sky == (semantic == 0))
+    foreground = length[~sky & ~invalid]
+    return {"normal_alignment": float(agreement.mean()),
+            "non_unit_normals": int(invalid.sum()),
+            "min_normal_length": float(foreground.min()) if foreground.size else None,
+            "max_normal_length": float(foreground.max()) if foreground.size else None}
 
 
 def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
@@ -30,7 +50,13 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
             item["context"] = context
         findings.append(item)
 
-    problems = validate_episode(ep)
+    def publish():
+        report = {"passed": not any(f["severity"] == "error" for f in findings),
+                  "metrics": metrics, "findings": findings}
+        atomic_write(ep / "episode_qa.json", json.dumps(report, indent=2, ensure_ascii=False))
+        return report
+
+    problems = validate_episode(ep, require_controls="m12a" in world.extensions)
     add("episode.integrity", not problems, f"episode integrity: {len(problems)} problem(s) " + "; ".join(problems[:3]))
     meta = json.loads((ep / "meta.json").read_text("utf-8")) if (ep / "meta.json").is_file() else {}
     if m10_strict:
@@ -41,6 +67,19 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
     crushed_black_hard = bool("m11" in world.extensions or crushed_black_hard or qa_cfg.get("crushed_black_hard", False))
     crushed_black_max = float(qa_cfg.get("crushed_black_max", crushed_black_max))
     frames = [json.loads(l) for l in (ep / "frames.jsonl").read_text("utf-8").splitlines() if l.strip()] if (ep / "frames.jsonl").is_file() else []
+    controls = "m12a" in world.extensions or "normal" in meta
+    if "m12a" in world.extensions:
+        crushed_black_hard = True
+        crushed_black_max = min(crushed_black_max, .02)
+    if "video" in meta or any(fr.get("meta", {}).get("frame_kind") == "trajectory_video"
+                              or (controls and "timestamp_s" in fr) for fr in frames):
+        vf, vm = gate_video_continuity(world, oracles, ep, meta, frames)
+        metrics["gate_video_continuity"] = vm
+        findings.extend(vars(f) for f in vf)
+    if problems:
+        if controls and any("normal" in p for p in problems):
+            add("episode.normal_alignment", False, "normal stream is incomplete")
+        return publish()
     add("episode.depth_semantics", meta.get("depth", {}).get("semantics") in DEPTH_SEMANTICS
         and meta.get("depth", {}).get("format") in DEPTH_FORMATS,
         f"depth protocol: {meta.get('depth', {})}")
@@ -50,7 +89,9 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
     ratios = []
     crushed_black_by_frame = []
     strict_frames = []
-    minimum = 0.995 if m10_strict else 0.99
+    minimum = 0.995 if m10_strict or controls else 0.99
+    known = {n.semantic.instance_id for n in world.nodes if n.semantic is not None}
+    valid_ids = {c.stencil for c in world.ontology.classes}
     for fr in frames:
         t = fr["t"]
         # penetration / wall-hug: camera must be clear of obstacles and above ground
@@ -72,13 +113,17 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
         rgb_path = ep / fr["files"].get("rgb", "")
         rgb = np.array(Image.open(rgb_path).convert("RGB")) if rgb_path.is_file() else None
         depth = (np.load(ep / fr["files"]["depth"]) if meta["depth"]["format"] == "npy_float32"
-                 else __import__("argus.datasets.exr", fromlist=["read_exr_float32"]).read_exr_float32(
-                     ep / fr["files"]["depth"]))
-        valid_ids = {c.stencil for c in world.ontology.classes}
+                 else read_exr_float32(ep / fr["files"]["depth"]))
+        if controls:
+            sensor = meta.get("sensors", {}).get(fr["sensor_id"], {})
+            expected = sensor.get("height"), sensor.get("width")
+            if (depth.shape != expected or sem.shape != expected or inst.shape != expected
+                    or rgb is None or rgb.shape[:2] != expected):
+                add("episode.integrity", False, f"frame {fr['frame_idx']}: inconsistent buffer sizes")
+                return publish()
         add_ok = set(np.unique(sem)) <= valid_ids | {0}
         if not add_ok:
             add("episode.semantic_ids", False, f"frame {fr['frame_idx']}: unknown semantic ids")
-        known = {n.semantic.instance_id for n in world.nodes if n.semantic is not None}
         unknown = set(int(v) for v in np.unique(inst)) - {0} - known
         if unknown:
             add("episode.instance_ids", False, f"frame {fr['frame_idx']}: unknown instance ids {sorted(unknown)[:5]}")
@@ -86,9 +131,23 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
         parity = float(((sem == 0) == (inst == 0)).mean())
         strict_frames.append({"frame": int(fr["frame_idx"]), "depth_alignment": align,
                               "sem_vs_inst_parity": parity})
+        if controls:
+            try:
+                normal = read_exr_float32(ep / fr["files"]["normal"], ("R", "G", "B"), require_float=True)
+                nm = normal_alignment(normal, depth, sem)
+                strict_frames[-1].update(nm)
+                add("episode.normal_alignment", nm["normal_alignment"] >= .995 and not nm["non_unit_normals"],
+                    f"frame {fr['frame_idx']}: normal foreground agreement {nm['normal_alignment']:.6f}, "
+                    f"{nm['non_unit_normals']} invalid normals", nm)
+                edge = np.asarray(Image.open(ep / fr["files"]["edge"]))
+                edge_ok = edge.dtype == np.uint8 and np.array_equal(edge, geometric_edges(depth, normal, inst))
+                strict_frames[-1]["edge_pixels"] = int(np.count_nonzero(edge))
+                add("episode.geometric_edge", edge_ok, f"frame {fr['frame_idx']}: geometry-derived edge match")
+            except (ValueError, OSError, struct.error, IndexError, KeyError, zlib.error) as exc:
+                add("episode.normal_alignment", False, f"frame {fr['frame_idx']}: {exc}")
         add("episode.depth_alignment", align >= minimum,
             f"frame {fr['frame_idx']}: depth-NaN vs semantic-background agreement {align:.6f} (>={minimum})")
-        if m10_strict:
+        if m10_strict or controls:
             add("episode.sem_inst_parity", parity >= minimum,
                 f"frame {fr['frame_idx']}: semantic/instance foreground parity {parity:.6f}")
         nan_ratio = float(np.isnan(depth).mean())
@@ -221,7 +280,4 @@ def qa_episode(world_dir, episode_dir, crushed_black_max: float = 0.02,
                     "crushed_black_ratio_by_frame": crushed_black_by_frame,
                     "crushed_black_max": float(crushed_black_max),
                     "crushed_black_hard": bool(crushed_black_hard)})
-    passed = not any(f["severity"] == "error" for f in findings)
-    report = {"passed": passed, "metrics": metrics, "findings": findings}
-    atomic_write(ep / "episode_qa.json", json.dumps(report, indent=2, ensure_ascii=False))
-    return report
+    return publish()

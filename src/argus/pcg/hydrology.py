@@ -265,7 +265,7 @@ def _bank_distance(axis, water, tile=8):
     return np.sqrt(result)
 
 
-def _terrain(x, y, dx, width, relief, main, floodplain, water, rng, *, m10=False):
+def _terrain(x, y, dx, width, relief, main, floodplain, water, rng, *, m10=False, basin=False):
     radius = x[0, -1]
     wet = shapely.intersects_xy(water, x, y)
     distance = _bank_distance(x[0], water)
@@ -282,6 +282,12 @@ def _terrain(x, y, dx, width, relief, main, floodplain, water, rng, *, m10=False
     axis = _local_mean(river[None, :], int(5.5 * width / dx))[0]
     shelf_width = max(.3 * radius, floodplain + 2.2 * width)
     upland = np.clip((np.abs(y - axis) - shelf_width) / (radius - shelf_width), 0., 1.)
+    if basin:
+        # A bowl with a tilted, asymmetric rim. Tributaries cut the rim at
+        # both ends, and the channel and lake stages remain authoritative.
+        r = np.hypot(.87*x, y - .45*axis + .18*x)
+        rim = np.clip((r/radius - .58)/.40, 0., 1.)
+        upland = np.maximum(.60*upland, rim)
     ramp = upland * upland * (3 - 2 * upland)
     ridge = _ridged(x.shape, rng)
     uplift = relief * ramp * (.5 + .58 * ridge)
@@ -320,7 +326,8 @@ def build_hydrology(cfg: dict, seed: int) -> HydrologyField:
     dx = axis[1] - axis[0]
     x, y = np.meshgrid(axis, axis)
     m10 = bool(cfg.get("m10", cfg.get("m10_3a", False)))
-    z, distance = _terrain(x, y, dx, width, relief, main, floodplain, water, rng, m10=m10)
+    z, distance = _terrain(x, y, dx, width, relief, main, floodplain, water, rng, m10=m10,
+                           basin=cfg.get("landform") == "ridge_basin")
     catchment = _catchment(z)
     log_area = np.log(catchment)
     moisture = np.clip(np.exp(-distance / 45.) + .35 * log_area / log_area.max(), 0., 1.)

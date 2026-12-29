@@ -5,6 +5,7 @@ Zero external Python dependencies inside UE5 (stdlib + unreal only):
 - semantic: RTF_RGBA8       + SCS_FINAL_COLOR_LDR + M_ArgusSemantic -> raw/sem_XXXX.png
 - instance: RTF_RGBA32F     + SCS_SCENE_COLOR_HDR + M_ArgusInstance -> raw/inst_XXXX.exr
 - depth:    RTF_RGBA32F     + SCS_SCENE_DEPTH                      -> raw/depth_XXXX.exr
+- normal:   RTF_RGBA32F     + SCS_NORMAL                           -> raw/normal_XXXX.exr
 
 Writes episode/raw_frames.json; if Argus/numpy/PIL are not in UE's embedded Python,
 finalize offline via `argus.adapters.ue5.finalize.finalize_ue5_episode(kit_dir)`.
@@ -70,6 +71,73 @@ def _refresh_sky_after_compilation() -> None:
         _finish_compilation()
 
 
+def _sun_profile():
+    suns = [a for a in EAA.get_all_level_actors() if isinstance(a, unreal.DirectionalLight)]
+    if len(suns) != 1:
+        raise RuntimeError(f"M12-A expects one directional sun, found {len(suns)}")
+    sun = suns[0]
+    light = sun.light_component
+    color = light.get_editor_property("light_color")
+    profile = {prop: light.get_editor_property(prop) for prop in (
+        "intensity", "cast_dynamic_shadows", "cast_shadows", "contact_shadow_length",
+        "dynamic_shadow_cascades", "dynamic_shadow_distance_movable_light")}
+    profile.update(color_rgb=[color.r, color.g, color.b], elevation=-sun.get_actor_rotation().pitch)
+    if not (profile["cast_shadows"] and profile["cast_dynamic_shadows"]
+            and profile["contact_shadow_length"] > 0 and 26 <= profile["elevation"] <= 34):
+        raise RuntimeError(f"Invalid directional light profile: {profile}")
+    P["episode_meta"]["sun"] = profile
+    unreal.log("ARGUS_CAPTURE_SUN " + json.dumps(profile))
+
+
+def _daylight_capture(comp):
+    """Apply the SM5 daylight profile to the photographic stream only."""
+    sky = M["environment"]["sky"]
+    path = f"/Game/Argus/HDRI/{sky['hdri_asset_id']}/{Path(sky['hdri_file']).stem}"
+    cube = EAL.load_asset(path)
+    if not isinstance(cube, unreal.TextureCube):
+        raise RuntimeError(f"Missing ambient HDRI cubemap {path}")
+    settings = comp.get_editor_property("post_process_settings")
+    # Realtime skylight alone does not reliably populate the diffuse cache
+    # during off-screen rendering. UE's ambient cube also receives SSAO.
+    settings.set_editor_property("ambient_cubemap", cube)
+    values = {
+        "ambient_cubemap_intensity": .38,
+        "ambient_occlusion_intensity": .92,
+        "ambient_occlusion_radius": 100.,
+        "ambient_occlusion_quality": 90.,
+        "dynamic_global_illumination_method": unreal.DynamicGlobalIlluminationMethod.NONE,
+        "reflection_method": unreal.ReflectionMethod.SCREEN_SPACE,
+        "screen_space_reflection_quality": 80.,
+        "auto_exposure_method": unreal.AutoExposureMethod.AEM_MANUAL,
+        "auto_exposure_apply_physical_camera_exposure": False,
+        "auto_exposure_bias": -.74,
+        # Calibrated UE film curve. A shallower toe preserves detail on
+        # shaded masonry without raising the sunlit pavement exposure.
+        "film_slope": .88, "film_toe": .405, "film_shoulder": .26,
+        "film_black_clip": 0., "film_white_clip": .04,
+        "motion_blur_amount": 0.,
+    }
+    for prop, value in values.items():
+        settings.set_editor_property("override_" + prop, True)
+        settings.set_editor_property(prop, value)
+    comp.set_editor_property("post_process_settings", settings)
+    comp.set_editor_property("post_process_blend_weight", 1.)
+    actual = comp.get_editor_property("post_process_settings")
+    profile = {k: actual.get_editor_property(k) for k in values}
+    for key in ("auto_exposure_method", "dynamic_global_illumination_method", "reflection_method"):
+        profile[key] = str(profile[key])
+    profile["ambient_cubemap"] = actual.get_editor_property("ambient_cubemap").get_path_name()
+    profile["cvars"] = {
+        k: unreal.SystemLibrary.get_console_variable_int_value(k)
+        for k in ("r.DynamicGlobalIlluminationMethod", "r.GenerateMeshDistanceFields",
+                  "r.ShadowQuality", "r.Shadow.Virtual.Enable",
+                  "r.AmbientOcclusion.Method", "r.AmbientOcclusionLevels",
+                  "r.AmbientOcclusionMaxQuality", "r.ContactShadows", "r.VolumetricCloud")
+    }
+    P["episode_meta"]["daylight"] = profile
+    unreal.log("ARGUS_DAYLIGHT_PP " + json.dumps(profile, sort_keys=True))
+
+
 def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_exposure=False):
     actor = EAA.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(), unreal.Rotator())
     actor.set_actor_label(f"ArgusCapture_{name}")
@@ -96,7 +164,9 @@ def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_ex
             except Exception:
                 pass
         comp.set_editor_property("show_flag_settings", sf)
-    if fixed_exposure:
+    if fixed_exposure and "m12a" in M:
+        _daylight_capture(comp)
+    elif fixed_exposure:
         nadir_grid = all("grid" in pose.get("meta", {}) for pose in P["poses"])
         pps = comp.get_editor_property("post_process_settings")
         try:
@@ -191,6 +261,49 @@ def _restore_materials(saved):
             comp.set_material(i, m)
 
 
+def _vehicle_normal_slots():
+    """Interchange can leave SM5 GBuffer normals empty on imported trim.
+
+    Use the source GLB to identify two-sided, opaque surfaces that depend
+    only on vertex normals. Keep mapped, masked and transparent materials.
+    """
+    eligible = set()
+    for rel in M.get("vehicle_files", {}).values():
+        with (ROOT / rel).open("rb") as stream:
+            header = stream.read(20)
+            if header[:4] != b"glTF" or header[16:20] != b"JSON":
+                raise ValueError(f"Expected GLB with JSON header: {rel}")
+            glb = json.loads(stream.read(int.from_bytes(header[12:16], "little")))
+        for mat in glb["materials"]:
+            if (mat.get("doubleSided") and mat.get("alphaMode", "OPAQUE") == "OPAQUE"
+                    and "normalTexture" not in mat):
+                eligible.add(mat["name"].replace(".", "_").lower())
+    slots = []
+    for actor in EAA.get_all_level_actors():
+        if "argus_semantic_class:vehicle" not in map(str, actor.tags):
+            continue
+        comp = actor.static_mesh_component
+        # The local glass override is opaque two-sided DefaultLit with no
+        # normal input. SCS_NORMAL reads only its interpolated mesh normals.
+        mats = [comp.get_material(i) for i in range(comp.get_num_materials())]
+        lit = next(m for m in mats if m and m.get_name() == "M_window_glass")
+        for slot, mat in enumerate(mats):
+            if mat and mat.get_name().lower() in eligible:
+                slots.append((comp, slot, mat, lit))
+    unreal.log(f"ARGUS_NORMAL vehicle_geometry_slots={len(slots)}")
+    return slots
+
+
+def _capture_normals(actor, slots):
+    try:
+        for comp, slot, _, lit in slots:
+            comp.set_material(slot, lit)
+        _capture_twice(actor.capture_component2d)
+    finally:
+        for comp, slot, original, _ in slots:
+            comp.set_material(slot, original)
+
+
 def main():
     has_argus = any(
         any(str(t).startswith("argus_instance_id:") for t in a.tags)
@@ -198,6 +311,8 @@ def main():
     )
     if not has_argus and EAL.does_asset_exist(MAP_PATH):
         LES.load_level(MAP_PATH)
+    if "m12a" in M:
+        _sun_profile()
     _finish_compilation()
     _refresh_sky_after_compilation()
     if P["episode_meta"]["world_hash"] != M["world_hash"]:
@@ -225,6 +340,17 @@ def main():
         "instance": capture_stream("instance", targets["instance"], unreal.SceneCaptureSource.SCS_SCENE_COLOR_HDR, pp=None, disable_aa=True),
         "depth": capture_stream("depth", targets["depth"], unreal.SceneCaptureSource.SCS_SCENE_DEPTH, pp=None, disable_aa=True),
     }
+    if "m12a" in M:
+        normal_slots = _vehicle_normal_slots()
+        targets["normal"] = make_rt("RT_ArgusNormal", unreal.TextureRenderTargetFormat.RTF_RGBA32F, False)
+        streams["normal"] = capture_stream("normal", targets["normal"],
+                                            unreal.SceneCaptureSource.SCS_NORMAL, disable_aa=True)
+        # SceneCapturePixelShader.usf writes float4(GBufferData.WorldNormal, 0).
+        # Finalize converts the signed UE-world vectors to IR ENU.
+        P["episode_meta"].setdefault("normal", {}).update(
+            source="SCS_NORMAL", raw_encoding="ue_world_signed", vehicle_geometry_slots=len(normal_slots),
+            raw_sky_sentinel=[-0.57735026] * 3)
+        unreal.log("ARGUS_NORMAL SCS_NORMAL RTF_RGBA32F signed UE world AA=off")
     _ = depth_pp
     fov = _fov_deg(P["intrinsics"])
     # Prime the render graph once at the first pose.  Without this discarded
@@ -242,12 +368,15 @@ def main():
         _capture_twice(streams["rgb"].capture_component2d)
         _capture_twice(streams["semantic"].capture_component2d)
         _capture_twice(streams["depth"].capture_component2d)
+        if "normal" in streams:
+            _capture_normals(streams["normal"], normal_slots)
         warm_saved = _swap_instance_materials(inst_mat) if inst_mat else []
         try:
             _finish_compilation()
             _capture_twice(streams["instance"].capture_component2d)
         finally:
             _restore_materials(warm_saved)
+        _finish_compilation()
     raw_frames = []
     for i, pose in enumerate(P["poses"]):
         t = pose["t"]
@@ -270,6 +399,10 @@ def main():
         _export_rt(targets["semantic"], sem_raw)
         _capture_twice(streams["depth"].capture_component2d)
         _export_rt(targets["depth"], depth_raw)
+        if "normal" in streams:
+            # Capture before swapping the GBuffer materials for unlit ID shaders.
+            _capture_normals(streams["normal"], normal_slots)
+            _export_rt(targets["normal"], ep / "raw" / f"normal_{i:04d}.exr")
 
         saved = _swap_instance_materials(inst_mat) if inst_mat else []
         try:
@@ -292,6 +425,10 @@ def main():
                 "depth": f"raw/depth_{i:04d}.exr",
             },
         })
+        if "normal" in streams:
+            raw_frames[-1]["raw_files"]["normal"] = f"raw/normal_{i:04d}.exr"
+        if "timestamp_s" in pose:
+            raw_frames[-1]["timestamp_s"] = pose["timestamp_s"]
         unreal.log(f"ARGUS_UE5_FRAME_DONE {i + 1}/{len(P['poses'])}")
 
     manifest = {"episode_meta": P["episode_meta"], "frames": raw_frames}
