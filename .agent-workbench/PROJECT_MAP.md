@@ -158,3 +158,10 @@ E:\Argus
 - `src/argus/enhancers/backends.py` 定义 `EpisodeEnhancer`、整段帧迭代器、进程内注册表和 `argus.enhancers` 插件入口。内置 `identity` 与 `dryrun_grade`。同目录 `episode.py` 负责派生目录原子发布、`rgb_cg`、来源清单和独立比对，`cli.py` 提供 `argus enhance`。
 - `argus qa WORLD DATASET --episode SOURCE --sim2real [--candidate DERIVED] [--promote]` 在 `DATASET/sim2real_qa.json` 记录门禁结果。总控 `qa/sim2real.py::EpisodeAudit` 从可信 CG 读取控制和位姿。几何边缘及遮挡重投影在 `sim2real_geometry.py`，公共标签、IoU 和相对逆深度残差在 `sim2real_perception.py`，冻结权重下载、哈希和推理在 `sim2real_models.py`。
 - 本机有权重时，用带 CUDA torch 和 Transformers 的 Python 从仓库根目录执行 `.agent-workbench/tools/m12b_calibrate.py`。它以本地六段真采集为输入，执行两代标定、四段 identity 和五段负例，输出 `verification/m12b_sim2real_baseline.json` 与 `m12b_audit_collage.jpg`。无网测试见 `tests/test_m12b_*.py`。具体参数和粗类表见 `docs/rfc/RFC-0012b-sim2real-anti-poisoning-qa-and-enhancer-contract.md`。
+
+## 2026-12-29 · M12-C 控制流、隔离推理与视角门禁
+
+- `enhancers/conditioning.py` 将一段 EnhanceFrame 编成 visual、depth、edge、seg、lock 五路无损 PNG 和 `conditioning.json`。锁定强度在源分辨率重算，模型返回图用 Lanczos 还原。`cosmos_transfer.py` 管理天气预设、分支权重、执行证据和合成，`episode.py` 负责保留真值、独立 QA、整段有限重试和原子发布。
+- `enhancers/remote_worker.py` 仅上传条件和请求。SSH 调度方及 Linux 工作区共用纯标准库 `gpu_guard.py`。独立的 `workers/cosmos_transfer/` 下，`worker.py` 校验输入和固定上游版本、组织视频或独立静帧、检查设备并调度任务；`checkpoints.py` 固定四个分支和 VAE/Reason 版本；`runtime.py` 对接模型和输出，`smoke.py` 使用无 GPU 的上游真实读取器检查输入。不将远端模型依赖引入核心环境。
+- `qa/sim2real.py` 按可信源 frame_kind 归类。报告同时提供 `regimes`、`promotion_scope`、`all_views_pooled_miou_gain`、坏帧和坏帧对。`--promote` 仅对街景池执行 +0.020 增益检查，纯俯拍只判守恒。
+- `tools/m12c_prepare.py` 从两段 M12-A 真采集创建远端 CPU 输入，`tools/m12c_replay.py` 对 M12-B 保存的测量值重放门禁。接口与运行说明见 `docs/rfc/RFC-0012c-world-model-sim2real-enhancer.md`。

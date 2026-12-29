@@ -1,0 +1,1175 @@
+{
+  "milestone": "M12-C",
+  "base": "571e9f4c5da3512fe5ca8eedab12f2d95c370e39",
+  "recorded_at": "2026-12-29T09:44:07.071334+00:00",
+  "status": "C1_complete_C2_blocked",
+  "milestone_accepted": false,
+  "phase_c1": {
+    "status": "complete",
+    "pytest": {
+      "command": "uv run --offline pytest -q -o addopts= --tb=short --durations=8",
+      "passed": 376,
+      "prior": 328,
+      "added": 48,
+      "failed": 0,
+      "seconds": 656.27,
+      "log_sha256": "6d1d92e83814a86cac16f986ee84b9a0dab4331d74419a99138631a3621ddf67",
+      "focused_followup": "tests/test_m12c_worker.py::test_cpu_preparation_separates_stills passed with RGB channel expansion"
+    },
+    "controls": {
+      "drive": {
+        "job": "e7f62f557e714e3aa36a5f31c8c7c4bf",
+        "manifest_sha256": "702fe4f08e4b85294efa58eadfc15b966b24e100d3851f01f94a4314061e80d9",
+        "files": 125,
+        "schema": "argus_conditions/1",
+        "frame_count": 25,
+        "fps": 12,
+        "temporal": true,
+        "source_size": [
+          1920,
+          1080
+        ],
+        "size": [
+          1280,
+          720
+        ],
+        "depth_range": [
+          0.0022938780020922422,
+          0.37837180495262146
+        ],
+        "depth_encoding": "inverse_meters_sequence_1_to_255_sky_0_flat_128",
+        "lock_policy": {
+          "default": 96,
+          "edge": 255,
+          "regions": {
+            "vehicles_and_markings": {
+              "stencils": [
+                6,
+                24,
+                25
+              ],
+              "value": 255
+            },
+            "road": {
+              "stencils": [
+                2,
+                12
+              ],
+              "value": 160
+            },
+            "sky": {
+              "stencils": [
+                0,
+                7
+              ],
+              "value": 64
+            },
+            "vegetation": {
+              "stencils": [
+                15,
+                16,
+                17,
+                18,
+                19
+              ],
+              "value": 32
+            },
+            "sidewalk": {
+              "stencils": [
+                3,
+                4
+              ],
+              "value": 32
+            }
+          }
+        },
+        "resampling": {
+          "visual": "lanczos",
+          "depth": "nearest",
+          "seg": "nearest",
+          "edge": "max_pool_nearest",
+          "lock": "max_pool_nearest",
+          "restore": "lanczos"
+        }
+      },
+      "town": {
+        "job": "cc74d30bff46418aba136027319d502c",
+        "manifest_sha256": "ee31372e1843e06353eedc2fa72138308fd5306e9ae6785810a249598acf2496",
+        "files": 60,
+        "schema": "argus_conditions/1",
+        "frame_count": 12,
+        "fps": 12,
+        "temporal": false,
+        "source_size": [
+          1920,
+          1080
+        ],
+        "size": [
+          1280,
+          720
+        ],
+        "depth_range": [
+          0.0017468970036134124,
+          0.38120657205581665
+        ],
+        "depth_encoding": "inverse_meters_sequence_1_to_255_sky_0_flat_128",
+        "lock_policy": {
+          "default": 96,
+          "edge": 255,
+          "regions": {
+            "vehicles_and_markings": {
+              "stencils": [
+                6,
+                24,
+                25
+              ],
+              "value": 255
+            },
+            "road": {
+              "stencils": [
+                2,
+                12
+              ],
+              "value": 160
+            },
+            "sky": {
+              "stencils": [
+                0,
+                7
+              ],
+              "value": 64
+            },
+            "vegetation": {
+              "stencils": [
+                15,
+                16,
+                17,
+                18,
+                19
+              ],
+              "value": 32
+            },
+            "sidewalk": {
+              "stencils": [
+                3,
+                4
+              ],
+              "value": 32
+            }
+          }
+        },
+        "resampling": {
+          "visual": "lanczos",
+          "depth": "nearest",
+          "seg": "nearest",
+          "edge": "max_pool_nearest",
+          "lock": "max_pool_nearest",
+          "restore": "lanczos"
+        }
+      }
+    },
+    "remote": {
+      "ssh_host": "lab-09-dyy",
+      "directory": "/root/argus-m12c",
+      "smoke": {
+        "upstream": "2ff49d0717af02057ae79bc75c00fbff9da1b4e7",
+        "python": "3.13.18",
+        "torch": "2.9.1+cu130",
+        "cuda_build": "13.0",
+        "arch": [
+          "sm_75",
+          "sm_80",
+          "sm_86",
+          "sm_90",
+          "sm_100",
+          "sm_120",
+          "compute_120"
+        ],
+        "cuda_initialized": false,
+        "flash_attn_extension_import": true,
+        "model_import": "requires_visible_gpu",
+        "jobs": [
+          {
+            "job": "e7f62f557e714e3aa36a5f31c8c7c4bf",
+            "decoded_frames": 25,
+            "mismatched_channels": {
+              "visual": 0,
+              "edge": 0,
+              "depth": 0,
+              "seg": 0,
+              "lock": 0
+            },
+            "size": [
+              1280,
+              720
+            ],
+            "samples": 1,
+            "branches": [
+              "edge",
+              "vis",
+              "depth",
+              "seg"
+            ],
+            "preset": "daylight_natural",
+            "raw_rgb_emitted": false
+          },
+          {
+            "job": "cc74d30bff46418aba136027319d502c",
+            "decoded_frames": 12,
+            "mismatched_channels": {
+              "visual": 0,
+              "edge": 0,
+              "depth": 0,
+              "seg": 0,
+              "lock": 0
+            },
+            "size": [
+              1280,
+              720
+            ],
+            "samples": 12,
+            "branches": [
+              "edge",
+              "vis",
+              "depth",
+              "seg"
+            ],
+            "preset": "daylight_natural",
+            "raw_rgb_emitted": false
+          }
+        ]
+      },
+      "deployment_sha256": {
+        "worker.py": "d23bbcd4868c51416c80b73cab5ac67249511af04ef3a248d04f6e04084f3292",
+        "runtime.py": "a4816a56c3c52ce0126fe46d9084566e9bcacb218b3db0da3b7086e058303ff2",
+        "checkpoints.py": "3571b04cb8d6bb25a233db54670965dbbdfc5b5ed8f4234ac12217fd62d11c51",
+        "smoke.py": "a2f1cc18429d9d7789c9966c6372073bec79c888267e280454b0f8a431249539",
+        "gpu_guard.py": "f1ea9abd04ba44f520a3be74445573e121959e18848c52317360c3f97489435f"
+      },
+      "upstream_repo": "https://github.com/nvidia-cosmos/cosmos-transfer2.5",
+      "uv_lock_sha256": "ae80c77cf94b9ae3111d3812a0afd3fa6d9d4fbc9400414cff6c9d451d5e3b47",
+      "release_wheels_verified_with_upstream_lock": {
+        "decord-0.6.0+cu130.torch29-cp313-cp313-linux_x86_64.whl": "2b738f292d4aebda8fd0add0a506e248850d665ac9feb0a466e4a4f44951cb1f",
+        "flash_attn-2.7.4.post1+cu130.torch29-cp313-cp313-linux_x86_64.whl": "cefb0ab568d8a14779c1d83c2bac07e88d1f55212c090f174c0e16e265e6f4cd",
+        "natten-0.21.0+cu130.torch29-cp313-cp313-linux_x86_64.whl": "74e63bfb03fa2ad540b7d34735b506cef2fa978865eb06cb9e47f2b41fa5dc0b",
+        "transformer_engine-2.8+cu130.torch29-cp313-cp313-linux_x86_64.whl": "eb49f0253662dec3359de72c5f60f9c678a7c2b69c26372609cc646e1a6834e4",
+        "xformers-0.0.33+cu130.torch29-cp39-abi3-linux_x86_64.whl": "7cfe92e3dd40bb228a097a7c045c96ed5731581de4ef50d8df8f960b987ce603"
+      },
+      "versions": {
+        "torch": "2.9.1+cu130",
+        "transformers": "4.51.3",
+        "flash-attn": "2.7.4.post1+cu130.torch29",
+        "cosmos-oss": "1.5.0",
+        "cosmos-transfer2": "1.5.0",
+        "huggingface-hub": "0.36.0",
+        "megatron-core": "0.14.0",
+        "nvidia-cudnn-cu13": "9.21.1.3",
+        "numpy": "2.3.4"
+      },
+      "uv_pip_check": [
+        "Checked 203 packages in 3ms",
+        "Found 3 incompatibilities",
+        "The package `megatron-core` requires `numpy<2.0.0`, but `2.3.4` is installed",
+        "The package `torch` requires `nvidia-cudnn-cu13==9.13.0.50 ; sys_platform == 'linux'`, but `9.21.1.3` is installed",
+        "The package `cosmos-transfer2` requires `cosmos-oss==0.1.0`, but `1.5.0` is installed"
+      ],
+      "model_access": {
+        "endpoint": "https://hf-mirror.com",
+        "method": "HEAD",
+        "weights_loaded": false,
+        "files": [
+          {
+            "repo": "nvidia/Cosmos-Transfer2.5-2B",
+            "filename": "general/edge/61f5694b-0ad5-4ecd-8ad7-c8545627d125_ema_bf16.pt",
+            "revision": "b67b64abda3801a9aceddbff2bdb86126c06db74",
+            "status": 200,
+            "bytes": 5526488249,
+            "commit": "b67b64abda3801a9aceddbff2bdb86126c06db74"
+          },
+          {
+            "repo": "nvidia/Cosmos-Transfer2.5-2B",
+            "filename": "general/depth/626e6618-bfcd-4d9a-a077-1409e2ce353f_ema_bf16.pt",
+            "revision": "dea7737ca29dd8d9086413c6dc5724b8250a0bb4",
+            "status": 200,
+            "bytes": 5526488249,
+            "commit": "dea7737ca29dd8d9086413c6dc5724b8250a0bb4"
+          },
+          {
+            "repo": "nvidia/Cosmos-Transfer2.5-2B",
+            "filename": "general/blur/ba2f44f2-c726-4fe7-949f-597069d9b91c_ema_bf16.pt",
+            "revision": "eb5325b77d358944da58a690157dd2b8071bbf85",
+            "status": 200,
+            "bytes": 5526488249,
+            "commit": "eb5325b77d358944da58a690157dd2b8071bbf85"
+          },
+          {
+            "repo": "nvidia/Cosmos-Transfer2.5-2B",
+            "filename": "general/seg/5136ef49-6d8d-42e8-8abf-7dac722a304a_ema_bf16.pt",
+            "revision": "23057a4167b89de89a4a397fdbf3887994d115eb",
+            "status": 200,
+            "bytes": 5526488249,
+            "commit": "23057a4167b89de89a4a397fdbf3887994d115eb"
+          },
+          {
+            "repo": "nvidia/Cosmos-Predict2.5-2B",
+            "filename": "tokenizer.pth",
+            "revision": "f176dc95b4a70f53ce01c4b302851595e7322b00",
+            "status": 403,
+            "error": "GatedRepoError"
+          },
+          {
+            "repo": "nvidia/Cosmos-Reason1-7B",
+            "filename": "model.safetensors.index.json",
+            "revision": "3210bec0495fdc7a8d3dbb8d58da5711eab4b423",
+            "status": 200,
+            "bytes": 57618,
+            "commit": "3210bec0495fdc7a8d3dbb8d58da5711eab4b423"
+          }
+        ]
+      },
+      "preparation": {
+        "e7f62f557e714e3aa36a5f31c8c7c4bf": {
+          "status": "prepared",
+          "frame_count": 25,
+          "samples": 1,
+          "conditions_sha256": "702fe4f08e4b85294efa58eadfc15b966b24e100d3851f01f94a4314061e80d9",
+          "schema": "argus_cosmos_result/1"
+        },
+        "cc74d30bff46418aba136027319d502c": {
+          "status": "prepared",
+          "frame_count": 12,
+          "samples": 12,
+          "conditions_sha256": "ee31372e1843e06353eedc2fa72138308fd5306e9ae6785810a249598acf2496",
+          "schema": "argus_cosmos_result/1"
+        }
+      },
+      "notes": [
+        "CUDA hidden throughout C1. Installed torch targets sm_120. A binary import does not establish kernel compatibility.",
+        "The full model import hits the upstream Qwen FlashAttention availability assertion without a visible GPU. Parser and media reader validated separately.",
+        "Kept upstream locked NumPy and cuDNN overrides and its workspace cosmos-oss version. pip check reports three metadata conflicts.",
+        "The pinned Predict tokenizer is not cached. The Hub metadata request returned GatedRepoError. No model weights were fetched for this run."
+      ]
+    },
+    "m12b_replay": {
+      "method": "Replay of stored M12-B judge outputs, no new neural inference",
+      "source_sha256": "f5920efe4985344304b32bd061317928184a348346bb53151f0425aeae83c3c5",
+      "limits_identical": true,
+      "judge_code_identical": true,
+      "limits": {
+        "edge_recall_min": 0.74,
+        "f1_min": 0.73,
+        "common_f1_min": 0.5,
+        "edge_drop": 0.05,
+        "vehicle_edge_drop": 0.15,
+        "hf_retained": 0.65,
+        "hf_min": 0.5,
+        "spearman_min": 0.9,
+        "flat_spearman_min": 0.4,
+        "spearman_drop": 0.03,
+        "excess_blob_max": 0.005,
+        "miou_drop": 0.005,
+        "vehicle_iou_drop": 0.08,
+        "fp_max": 0.02,
+        "fp_increase": 0.003,
+        "warp_l1_max": 0.025,
+        "warp_l1_increase": 0.008,
+        "warp_ssim_min": 0.9,
+        "warp_ssim_drop": 0.035,
+        "valid_min": 0.5,
+        "tile_l1_increase": 0.12,
+        "promotion_miou_gain": 0.02
+      },
+      "models": {
+        "segmenter": {
+          "id": "nvidia/segformer-b2-finetuned-cityscapes-1024-1024",
+          "revision": "d633b2072669ca68d8f8e309de9b52bfdbf6bf72",
+          "sha256": {
+            "config.json": "3bafe3a84c87270732bb383f6ef33801d1cd441907da8cedc2c8a4986276945d",
+            "pytorch_model.bin": "584d72ace8c17c5683c198e1a4c3eda2e1026bafc02711ac5e5a4dc097bd05fe"
+          }
+        },
+        "depth": {
+          "id": "depth-anything/Depth-Anything-V2-Small-hf",
+          "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
+          "sha256": {
+            "config.json": "c56698d3643dde1f83ea2212759e6b31a22b8f827246a36dd007ee8a22b3ff75",
+            "model.safetensors": "3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70"
+          }
+        },
+        "torch": "2.9.1+cu128",
+        "transformers": "5.27.1",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 5070",
+        "preprocessing": "fp32 ImageNet RGB, short side 864/518, round to 32/14, PIL bilinear/bicubic, bilinear output align_corners=False"
+      },
+      "episodes": {
+        "town_m11": {
+          "source_fingerprint": "6c2b4ab90ab6174704032ac54a0fdaca060d6c65188cc91ac0040a34137cba6a",
+          "summary": {
+            "frame_count": 12,
+            "per_class_iou": {
+              "road": 0.4366580609561535,
+              "sidewalk": 0.48992782232591997,
+              "building": 0.6639819588320469,
+              "vehicle": 0.8981826871569275,
+              "vegetation": 0.4368852374542187,
+              "sky": 0.981463733305698
+            },
+            "miou": 0.6511832500051608,
+            "mean_frame_miou": 0.5764920008965111,
+            "road_vehicle_fp_rate": 0.0008056240284719181,
+            "video_pairs": 0,
+            "edge_recall": 0.910665628135987,
+            "boundary_f1": 0.7028475551646479,
+            "common_edge_recall": 0.910665628135987,
+            "common_boundary_f1": 0.7028475551646479,
+            "high_frequency": 1.9808389544487,
+            "spearman": 0.9256668862033073,
+            "largest_blob_fraction": 0.01991549398601162,
+            "excess_blob_fraction": 0.0
+          },
+          "regimes": {
+            "street": {
+              "frame_indices": [
+                0,
+                1,
+                2,
+                3,
+                8,
+                9,
+                10,
+                11
+              ],
+              "frame_count": 8,
+              "per_class_iou": {
+                "road": 0.7164293651618474,
+                "sidewalk": 0.6229107743606538,
+                "building": 0.9599960767711827,
+                "vehicle": 0.9759772777079988,
+                "vegetation": 0.6457059022953106,
+                "sky": 0.982486803975012
+              },
+              "miou": 0.8172510333786676,
+              "mean_frame_miou": 0.7912139139247423,
+              "road_vehicle_fp_rate": 3.0126704310701004e-05,
+              "video_pairs": 0,
+              "edge_recall": 0.9201229902401226,
+              "boundary_f1": 0.6604790360101993,
+              "common_edge_recall": 0.9201229902401226,
+              "common_boundary_f1": 0.6604790360101993,
+              "high_frequency": 1.838341400027275,
+              "spearman": 0.9891869186360949,
+              "largest_blob_fraction": 0.02987203534630138,
+              "excess_blob_fraction": 0.0
+            },
+            "aerial": {
+              "frame_indices": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "frame_count": 4,
+              "per_class_iou": {
+                "road": 0.10578358765273892,
+                "sidewalk": 0.05622874536676303,
+                "building": 0.32170134368378356,
+                "vehicle": 0.0014689190091473593,
+                "vegetation": 0.38285501256159565,
+                "sky": 0.0
+              },
+              "miou": 0.14467293471233808,
+              "mean_frame_miou": 0.147048174840049,
+              "road_vehicle_fp_rate": 0.002978360027492554,
+              "video_pairs": 0,
+              "edge_recall": 0.8917509039277156,
+              "boundary_f1": 0.7875845934735453,
+              "common_edge_recall": 0.8917509039277156,
+              "common_boundary_f1": 0.7875845934735453,
+              "high_frequency": 2.2658340632915497,
+              "spearman": 0.798626821337732,
+              "largest_blob_fraction": 2.4112654320987654e-06,
+              "excess_blob_fraction": 0.0
+            }
+          }
+        },
+        "campus_m11": {
+          "source_fingerprint": "4e26f1a0f08dbf71931b82a6e2353165d76c0b37309171822fc3df7c58b33409",
+          "summary": {
+            "frame_count": 6,
+            "per_class_iou": {
+              "road": 0.17826540117024667,
+              "sidewalk": 0.21199400467233637,
+              "building": 0.3446598249308261,
+              "vehicle": 0.004642067945884934,
+              "vegetation": 0.42152454957548374,
+              "sky": 0.9943406135875567
+            },
+            "miou": 0.35923774364705574,
+            "mean_frame_miou": 0.30726695572798907,
+            "road_vehicle_fp_rate": 0.0017851737439750386,
+            "video_pairs": 0,
+            "edge_recall": 0.9082782834169523,
+            "boundary_f1": 0.7614735052909122,
+            "common_edge_recall": 0.9082782834169523,
+            "common_boundary_f1": 0.7614735052909122,
+            "high_frequency": 2.242863178253174,
+            "spearman": 0.8195958386691325,
+            "largest_blob_fraction": 0.004187265659364599,
+            "excess_blob_fraction": 0.0
+          },
+          "regimes": {
+            "street": {
+              "frame_indices": [
+                0,
+                1
+              ],
+              "frame_count": 2,
+              "per_class_iou": {
+                "road": 0.7585878278634917,
+                "sidewalk": 0.6257917942797361,
+                "building": 0.9229870158210584,
+                "vehicle": 0.00994263862332696,
+                "vegetation": 0.7294426423941076,
+                "sky": 0.9953088580812705
+              },
+              "miou": 0.6736767961771651,
+              "mean_frame_miou": 0.6729617176920989,
+              "road_vehicle_fp_rate": 0.0,
+              "video_pairs": 0,
+              "edge_recall": 0.9284551286487854,
+              "boundary_f1": 0.7694049051180812,
+              "common_edge_recall": 0.9284551286487854,
+              "common_boundary_f1": 0.7694049051180812,
+              "high_frequency": 2.545952558517456,
+              "spearman": 0.9779077973314378,
+              "largest_blob_fraction": 0.012545641499698737,
+              "excess_blob_fraction": 0.0
+            },
+            "aerial": {
+              "frame_indices": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "frame_count": 4,
+              "per_class_iou": {
+                "road": 0.059212867570718926,
+                "sidewalk": 0.03415795652188372,
+                "building": 0.18409062598000986,
+                "vehicle": 0.004412154989384289,
+                "vegetation": 0.3745523717308442,
+                "sky": 0.0
+              },
+              "miou": 0.1094043294654735,
+              "mean_frame_miou": 0.12441957474593413,
+              "road_vehicle_fp_rate": 0.002535610916865035,
+              "video_pairs": 0,
+              "edge_recall": 0.8981898608010356,
+              "boundary_f1": 0.7575078053773274,
+              "common_edge_recall": 0.8981898608010356,
+              "common_boundary_f1": 0.7575078053773274,
+              "high_frequency": 2.0913184881210327,
+              "spearman": 0.7404398593379801,
+              "largest_blob_fraction": 8.077739197530864e-06,
+              "excess_blob_fraction": 0.0
+            }
+          }
+        },
+        "town": {
+          "source_fingerprint": "d68608b4a04a8667cebf293a64af602e9f341f426a17931e033588b980bc19e3",
+          "summary": {
+            "frame_count": 12,
+            "per_class_iou": {
+              "road": 0.4314502278639121,
+              "sidewalk": 0.4082090563871983,
+              "building": 0.6878319640498505,
+              "vehicle": 0.9293711197546562,
+              "vegetation": 0.19080402307246314,
+              "sky": 0.9811707527873464
+            },
+            "miou": 0.6048061906525711,
+            "mean_frame_miou": 0.5303810621070523,
+            "road_vehicle_fp_rate": 2.2213343295681235e-05,
+            "video_pairs": 0,
+            "edge_recall": 0.847354771207968,
+            "boundary_f1": 0.8373868009622818,
+            "common_edge_recall": 0.8597571366521285,
+            "common_boundary_f1": 0.6090390023460892,
+            "high_frequency": 2.148310532172521,
+            "spearman": 0.9500672160628847,
+            "largest_blob_fraction": 0.016254507239052616,
+            "excess_blob_fraction": 0.0
+          },
+          "regimes": {
+            "street": {
+              "frame_indices": [
+                0,
+                1,
+                2,
+                3,
+                8,
+                9,
+                10,
+                11
+              ],
+              "frame_count": 8,
+              "per_class_iou": {
+                "road": 0.6996440728842854,
+                "sidewalk": 0.5282486893021732,
+                "building": 0.9563334854951272,
+                "vehicle": 0.953113403485355,
+                "vegetation": 0.4536297947015364,
+                "sky": 0.982984268284947
+              },
+              "miou": 0.7623256190255706,
+              "mean_frame_miou": 0.7398270784213528,
+              "road_vehicle_fp_rate": 3.0130193741058767e-05,
+              "video_pairs": 0,
+              "edge_recall": 0.8558336301343261,
+              "boundary_f1": 0.8142718148925643,
+              "common_edge_recall": 0.8760755777592562,
+              "common_boundary_f1": 0.5593917474301147,
+              "high_frequency": 1.9742165952920914,
+              "spearman": 0.9901426307419956,
+              "largest_blob_fraction": 0.02438079635240609,
+              "excess_blob_fraction": 0.0
+            },
+            "aerial": {
+              "frame_indices": [
+                4,
+                5,
+                6,
+                7
+              ],
+              "frame_count": 4,
+              "per_class_iou": {
+                "road": 0.1248754298203885,
+                "sidewalk": 0.032786289634024496,
+                "building": 0.3927338532201544,
+                "vehicle": 0.0,
+                "vegetation": 0.12015354347752888,
+                "sky": 0.0
+              },
+              "miou": 0.11175818602534938,
+              "mean_frame_miou": 0.11148902947845102,
+              "road_vehicle_fp_rate": 0.0,
+              "video_pairs": 0,
+              "edge_recall": 0.8303970533552518,
+              "boundary_f1": 0.8836167731017164,
+              "common_edge_recall": 0.8271202544378734,
+              "common_boundary_f1": 0.7083335121780385,
+              "high_frequency": 2.49649840593338,
+              "spearman": 0.8699163867046626,
+              "largest_blob_fraction": 1.9290123456790124e-06,
+              "excess_blob_fraction": 0.0
+            }
+          }
+        },
+        "campus": {
+          "source_fingerprint": "3f46ce726491cd0a1d448746e9a5c088431a2cb192560715127f65e0097701ff",
+          "summary": {
+            "frame_count": 6,
+            "per_class_iou": {
+              "road": 0.19403405555584682,
+              "sidewalk": 0.14350729623961603,
+              "building": 0.37458162319339194,
+              "vehicle": 0.004335633371462307,
+              "vegetation": 0.33126063766012054,
+              "sky": 0.9832056374959965
+            },
+            "miou": 0.3384874805860723,
+            "mean_frame_miou": 0.26159158937799676,
+            "road_vehicle_fp_rate": 0.0,
+            "video_pairs": 0,
+            "edge_recall": 0.849783887693564,
+            "boundary_f1": 0.8674089620146838,
+            "common_edge_recall": 0.8623990994307911,
+            "common_boundary_f1": 0.732470168109235,
+            "high_frequency": 2.2037606040636697,
+            "spearman": 0.8467516593971007,
+            "largest_blob_fraction": 0.00587125539486793,
+            "excess_blob_fraction": 0.0
+          },
+          "regimes": {
+            "street": {
+              "frame_indices": [
+                0,
+                1
+              ],
+              "frame_count": 2,
+              "per_class_iou": {
+                "road": 0.6062267551090832,
+                "sidewalk": 0.38876922505948447,
+                "building": 0.9260903396763418,
+                "vehicle": 0.0,
+                "vegetation": 0.5127916177140528,
+                "sky": 0.9957255510477709
+              },
+              "miou": 0.5716005814344555,
+              "mean_frame_miou": 0.5783435149470697,
+              "road_vehicle_fp_rate": 0.0,
+              "video_pairs": 0,
+              "edge_recall": 0.8955637325143768,
+              "boundary_f1": 0.8630485453878699,
+              "common_edge_recall": 0.9123073791905211,
+              "common_boundary_f1": 0.7202818135525775,
+              "high_frequency": 2.380328416824341,
+              "spearman": 0.9780515054239256,
+              "largest_blob_fraction": 0.017607496894480334,
+              "excess_blob_fraction": 0.0
+            },
+            "aerial": {
+              "frame_indices": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "frame_count": 4,
+              "per_class_iou": {
+                "road": 0.07567233716409778,
+                "sidewalk": 0.017942256279543392,
+                "building": 0.23536378169006453,
+                "vehicle": 0.004428948360346777,
+                "vegetation": 0.303010470553,
+                "sky": 0.0
+              },
+              "miou": 0.1060696323411754,
+              "mean_frame_miou": 0.10321562659346027,
+              "road_vehicle_fp_rate": 0.0,
+              "video_pairs": 0,
+              "edge_recall": 0.826893965283158,
+              "boundary_f1": 0.8695891703280908,
+              "common_edge_recall": 0.8374449595509261,
+              "common_boundary_f1": 0.7385643453875639,
+              "high_frequency": 2.1154766976833344,
+              "spearman": 0.7811017363836883,
+              "largest_blob_fraction": 3.134645061728395e-06,
+              "excess_blob_fraction": 0.0
+            }
+          }
+        },
+        "basin": {
+          "source_fingerprint": "68e023d67a8c510676aea4e31428ea8159278316f0059f69fdabd52bb86da3d7",
+          "summary": {
+            "frame_count": 5,
+            "per_class_iou": {
+              "road": 0.1654155151499313,
+              "sidewalk": 0.027901899991399047,
+              "building": 0.27709062705174714,
+              "vehicle": 0.002524882307905325,
+              "vegetation": 0.2620857793526515,
+              "sky": 0.0
+            },
+            "miou": 0.12250311730893905,
+            "mean_frame_miou": 0.12368652499812671,
+            "road_vehicle_fp_rate": 0.0015341703982348265,
+            "video_pairs": 0,
+            "edge_recall": 0.8208818006797142,
+            "boundary_f1": 0.8798672132001645,
+            "common_edge_recall": 0.8341886940182196,
+            "common_boundary_f1": 0.74731078040487,
+            "high_frequency": 2.6556480884552003,
+            "spearman": 0.9959501155167481,
+            "largest_blob_fraction": 0.0,
+            "excess_blob_fraction": 0.0
+          },
+          "regimes": {
+            "aerial": {
+              "frame_indices": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ],
+              "frame_count": 5,
+              "per_class_iou": {
+                "road": 0.1654155151499313,
+                "sidewalk": 0.027901899991399047,
+                "building": 0.27709062705174714,
+                "vehicle": 0.002524882307905325,
+                "vegetation": 0.2620857793526515,
+                "sky": 0.0
+              },
+              "miou": 0.12250311730893905,
+              "mean_frame_miou": 0.12368652499812671,
+              "road_vehicle_fp_rate": 0.0015341703982348265,
+              "video_pairs": 0,
+              "edge_recall": 0.8208818006797142,
+              "boundary_f1": 0.8798672132001645,
+              "common_edge_recall": 0.8341886940182196,
+              "common_boundary_f1": 0.74731078040487,
+              "high_frequency": 2.6556480884552003,
+              "spearman": 0.9959501155167481,
+              "largest_blob_fraction": 0.0,
+              "excess_blob_fraction": 0.0
+            }
+          }
+        },
+        "drive": {
+          "source_fingerprint": "095555d3cb2d2536d240be221b76306bc2471fa10329c59bf0551ba1d0cff432",
+          "summary": {
+            "frame_count": 25,
+            "per_class_iou": {
+              "road": 0.9123126622057789,
+              "sidewalk": 0.7906603650916185,
+              "building": 0.9285644591560432,
+              "vehicle": 0.9324882685597401,
+              "vegetation": 0.5960953924070556,
+              "sky": 0.96924236937403
+            },
+            "miou": 0.8548939194657111,
+            "mean_frame_miou": 0.8384128324352207,
+            "road_vehicle_fp_rate": 2.561691414221209e-06,
+            "video_pairs": 24,
+            "edge_recall": 0.8436006908860152,
+            "boundary_f1": 0.8048228055773125,
+            "common_edge_recall": 0.8704313597545871,
+            "common_boundary_f1": 0.6200126313154755,
+            "high_frequency": 2.0752071571350097,
+            "spearman": 0.9904329798767424,
+            "largest_blob_fraction": 0.02361314186378808,
+            "excess_blob_fraction": 0.0,
+            "warp_l1": 0.011872558006362964,
+            "warp_ssim": 0.9453785800114156,
+            "valid_ratio": 0.6570911096643518,
+            "warp_worst_tile_l1": 0.09294223021879701
+          },
+          "regimes": {
+            "street": {
+              "frame_indices": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24
+              ],
+              "frame_count": 25,
+              "per_class_iou": {
+                "road": 0.9123126622057789,
+                "sidewalk": 0.7906603650916185,
+                "building": 0.9285644591560432,
+                "vehicle": 0.9324882685597401,
+                "vegetation": 0.5960953924070556,
+                "sky": 0.96924236937403
+              },
+              "miou": 0.8548939194657111,
+              "mean_frame_miou": 0.8384128324352207,
+              "road_vehicle_fp_rate": 2.561691414221209e-06,
+              "video_pairs": 0,
+              "edge_recall": 0.8436006908860152,
+              "boundary_f1": 0.8048228055773125,
+              "common_edge_recall": 0.8704313597545871,
+              "common_boundary_f1": 0.6200126313154755,
+              "high_frequency": 2.0752071571350097,
+              "spearman": 0.9904329798767424,
+              "largest_blob_fraction": 0.02361314186378808,
+              "excess_blob_fraction": 0.0
+            }
+          }
+        }
+      },
+      "negatives_rejected": {
+        "phantom": [
+          "boundary_f1",
+          "depth_blob",
+          "miou",
+          "vehicle_fp"
+        ],
+        "erasure": [
+          "depth_blob",
+          "edge_recall",
+          "miou",
+          "spearman",
+          "vehicle_edge_recall",
+          "vehicle_iou"
+        ],
+        "drift": [
+          "boundary_f1",
+          "edge_recall",
+          "miou",
+          "vehicle_edge_recall"
+        ],
+        "blur": [
+          "boundary_f1",
+          "depth_blob",
+          "edge_recall",
+          "high_frequency",
+          "miou",
+          "vehicle_edge_recall",
+          "vehicle_iou"
+        ],
+        "flicker": [
+          "warp_l1",
+          "warp_local",
+          "warp_ssim"
+        ]
+      }
+    }
+  },
+  "phase_c2": {
+    "status": "blocked",
+    "blockers": [
+      "active_other_jobs_both_authorized_gpus",
+      "below_28000_MiB",
+      "predict_tokenizer_403"
+    ],
+    "admission": {
+      "observed_at": "2026-12-29T09:40:08.859606+00:00",
+      "cuda_probe": false,
+      "host": {
+        "GPU-d4f94119-747f-d5f0-7671-2a8089ee5fa7": {
+          "product": "NVIDIA GeForce RTX 5090",
+          "pci": "00000000:1C:00.0",
+          "minor": "0",
+          "memory_free": "25387 MiB",
+          "memory_used": "6726 MiB",
+          "processes": [
+            {
+              "type": "C",
+              "program": "python",
+              "memory": "6716 MiB"
+            }
+          ],
+          "guard": "gpu_busy"
+        },
+        "GPU-1ba5825e-38ee-5dc3-2514-eb000355f95b": {
+          "product": "NVIDIA GeForce RTX 5090",
+          "pci": "00000000:B5:00.0",
+          "minor": "6",
+          "memory_free": "17382 MiB",
+          "memory_used": "14730 MiB",
+          "processes": [
+            {
+              "type": "C",
+              "program": "python",
+              "memory": "5148 MiB"
+            },
+            {
+              "type": "C",
+              "program": "python3",
+              "memory": "9174 MiB"
+            },
+            {
+              "type": "C",
+              "program": "python3",
+              "memory": "498 MiB"
+            }
+          ],
+          "guard": "gpu_busy"
+        }
+      },
+      "lab-09-dyy": {
+        "GPU-d4f94119-747f-d5f0-7671-2a8089ee5fa7": {
+          "product": "NVIDIA GeForce RTX 5090",
+          "pci": "00000000:1C:00.0",
+          "minor": "0",
+          "memory_free": "25387 MiB",
+          "memory_used": "6726 MiB",
+          "processes": [],
+          "guard": "gpu_low_memory"
+        },
+        "GPU-1ba5825e-38ee-5dc3-2514-eb000355f95b": {
+          "product": "NVIDIA GeForce RTX 5090",
+          "pci": "00000000:B5:00.0",
+          "minor": "6",
+          "memory_free": "4934 MiB",
+          "memory_used": "27178 MiB",
+          "processes": [],
+          "guard": "gpu_low_memory"
+        }
+      },
+      "dashboard": {
+        "updated_at": "2026-12-29T17:42:05+08:00",
+        "url": "https://lab.2ndelement.tech/",
+        "0": {
+          "status": "busy",
+          "other_containers": 1,
+          "used_GiB": 7.4,
+          "utilization_pct": 61
+        },
+        "6": {
+          "status": "heavy",
+          "other_containers": 2,
+          "used_GiB": 26.0,
+          "utilization_pct": 91
+        }
+      },
+      "min_free_mib": 28000,
+      "decision": "reject_both"
+    },
+    "started": false,
+    "gpu_uuids_used": [],
+    "inference_runs": 0,
+    "checkpoint_sha256": null,
+    "fresh_judge_inference": false,
+    "promote_passed": null,
+    "episodes": {
+      "drive": {
+        "source": "drive",
+        "preset": "daylight_natural",
+        "require_promotion": true,
+        "reference_street_miou": 0.8548939194657111,
+        "promotion_min_miou": 0.8748939194657112,
+        "iou": {
+          "road": {
+            "m12a": 0.9123126622057789,
+            "m12c": null,
+            "delta": null
+          },
+          "sidewalk": {
+            "m12a": 0.7906603650916185,
+            "m12c": null,
+            "delta": null
+          },
+          "building": {
+            "m12a": 0.9285644591560432,
+            "m12c": null,
+            "delta": null
+          },
+          "vehicle": {
+            "m12a": 0.9324882685597401,
+            "m12c": null,
+            "delta": null
+          },
+          "vegetation": {
+            "m12a": 0.5960953924070556,
+            "m12c": null,
+            "delta": null
+          },
+          "sky": {
+            "m12a": 0.96924236937403,
+            "m12c": null,
+            "delta": null
+          }
+        },
+        "candidate": null,
+        "frames": null,
+        "pairs": null,
+        "bad_frames": null,
+        "bad_pairs": null,
+        "qa_passed": null,
+        "pooled_miou_gain": null,
+        "provenance_sha256": null
+      },
+      "weather": {
+        "source": "drive",
+        "preset": "overcast_wet",
+        "require_promotion": false,
+        "reference_street_miou": 0.8548939194657111,
+        "promotion_min_miou": null,
+        "iou": {
+          "road": {
+            "m12a": 0.9123126622057789,
+            "m12c": null,
+            "delta": null
+          },
+          "sidewalk": {
+            "m12a": 0.7906603650916185,
+            "m12c": null,
+            "delta": null
+          },
+          "building": {
+            "m12a": 0.9285644591560432,
+            "m12c": null,
+            "delta": null
+          },
+          "vehicle": {
+            "m12a": 0.9324882685597401,
+            "m12c": null,
+            "delta": null
+          },
+          "vegetation": {
+            "m12a": 0.5960953924070556,
+            "m12c": null,
+            "delta": null
+          },
+          "sky": {
+            "m12a": 0.96924236937403,
+            "m12c": null,
+            "delta": null
+          }
+        },
+        "candidate": null,
+        "frames": null,
+        "pairs": null,
+        "bad_frames": null,
+        "bad_pairs": null,
+        "qa_passed": null,
+        "pooled_miou_gain": null,
+        "provenance_sha256": null
+      },
+      "town": {
+        "source": "town",
+        "preset": "daylight_natural",
+        "require_promotion": false,
+        "reference_street_miou": 0.7623256190255706,
+        "promotion_min_miou": null,
+        "iou": {
+          "road": {
+            "m12a": 0.6996440728842854,
+            "m12c": null,
+            "delta": null
+          },
+          "sidewalk": {
+            "m12a": 0.5282486893021732,
+            "m12c": null,
+            "delta": null
+          },
+          "building": {
+            "m12a": 0.9563334854951272,
+            "m12c": null,
+            "delta": null
+          },
+          "vehicle": {
+            "m12a": 0.953113403485355,
+            "m12c": null,
+            "delta": null
+          },
+          "vegetation": {
+            "m12a": 0.4536297947015364,
+            "m12c": null,
+            "delta": null
+          },
+          "sky": {
+            "m12a": 0.982984268284947,
+            "m12c": null,
+            "delta": null
+          }
+        },
+        "candidate": null,
+        "frames": null,
+        "pairs": null,
+        "bad_frames": null,
+        "bad_pairs": null,
+        "qa_passed": null,
+        "pooled_miou_gain": null,
+        "provenance_sha256": null
+      }
+    },
+    "comparison_images": []
+  }
+}

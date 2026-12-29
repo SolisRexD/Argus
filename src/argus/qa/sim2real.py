@@ -87,35 +87,43 @@ LIMITS = dict(edge_recall_min=.74, f1_min=.73, common_f1_min=.50, edge_drop=.05,
               promotion_miou_gain=.02)
 
 
-def frame_failures(ref, current):
+def view_regime(kind):
+    """Classify the trusted source's capture kind. Unrecognized views keep the street gate."""
+    if kind in ("junction_closeup", "nadir", "oblique", "aerial_nadir", "aerial_oblique"):
+        return "aerial"
+    if isinstance(kind, str) and kind.startswith(("aerial_nadir_", "aerial_oblique_", "oblique_")):
+        return "aerial"
+    return "street"
+
+
+def frame_failures(ref, current, *, promote=False, diagnostics=None):
     """No averaging away one damaged frame or one missing parked vehicle."""
     t = LIMITS
     flat = ref["kind"] in ("aerial_nadir", "junction_closeup")
     f1_min = t["f1_min"] if ref["edge_source"] == "published" else t["common_f1_min"]
-    failed = []
+    regime = view_regime(ref["kind"])
+    checks = {}
     for key, floor, drop in (
         ("boundary_f1", f1_min, t["edge_drop"]),
         ("edge_recall", t["edge_recall_min"], t["edge_drop"]),
         ("spearman", t["flat_spearman_min" if flat else "spearman_min"], t["spearman_drop"]),
-        ("miou", 0., t["miou_drop"]),
     ):
-        if current[key] < max(floor, ref[key] - drop):
-            failed.append(key)
-    if current["high_frequency"] < max(t["hf_min"], ref["high_frequency"] * t["hf_retained"]):
-        failed.append("high_frequency")
-    if current["excess_blob_fraction"] > t["excess_blob_max"]:
-        failed.append("depth_blob")
-    if current["road_vehicle_fp_rate"] > min(t["fp_max"], ref["road_vehicle_fp_rate"] + t["fp_increase"]):
-        failed.append("vehicle_fp")
-    if (current["per_class_iou"]["vehicle"] or 0) < (ref["per_class_iou"]["vehicle"] or 0) - t["vehicle_iou_drop"]:
-        failed.append("vehicle_iou")
-    if any(current["vehicle_edge_recall"][k] < v - t["vehicle_edge_drop"]
-           for k, v in ref["vehicle_edge_recall"].items()):
-        failed.append("vehicle_edge_recall")
-    return failed
+        checks[key] = current[key] >= max(floor, ref[key] - drop)
+    if not promote or regime == "street":
+        checks["miou"] = current["miou"] >= max(0., ref["miou"] - t["miou_drop"])
+    checks["high_frequency"] = current["high_frequency"] >= max(t["hf_min"], ref["high_frequency"] * t["hf_retained"])
+    checks["depth_blob"] = current["excess_blob_fraction"] <= t["excess_blob_max"]
+    checks["vehicle_fp"] = current["road_vehicle_fp_rate"] <= min(t["fp_max"], ref["road_vehicle_fp_rate"] + t["fp_increase"])
+    checks["vehicle_iou"] = (current["per_class_iou"]["vehicle"] or 0) >= (
+        (ref["per_class_iou"]["vehicle"] or 0) - t["vehicle_iou_drop"])
+    checks["vehicle_edge_recall"] = all(current["vehicle_edge_recall"][k] >= v - t["vehicle_edge_drop"]
+                                        for k, v in ref["vehicle_edge_recall"].items())
+    if diagnostics is not None:
+        diagnostics.update(regime=regime, applied_gates=list(checks))
+    return [name for name, ok in checks.items() if not ok]
 
 
-def pair_failures(ref, current):
+def pair_failures(ref, current, *, diagnostics=None):
     t = LIMITS
     tests = {
         "warp_l1": current["warp_l1"] <= min(t["warp_l1_max"], ref["warp_l1"] + t["warp_l1_increase"]),
@@ -123,7 +131,24 @@ def pair_failures(ref, current):
         "warp_local": current["warp_worst_tile_l1"] <= ref["warp_worst_tile_l1"] + t["tile_l1_increase"],
         "warp_coverage": current["valid_ratio"] >= t["valid_min"],
     }
+    if diagnostics is not None:
+        diagnostics.update(applied_gates=list(tests))
     return [name for name, ok in tests.items() if not ok]
+
+
+def _by_regime(reference, frames):
+    """Pool trusted, matching subsets by pixel count, never by averaging frame IoUs."""
+    groups = {}
+    for name in ("street", "aerial"):
+        indices = [i for i, f in enumerate(frames) if f["regime"] == name]
+        if not indices:
+            continue
+        before, after = (pooled_semantics(np.sum([seq[i]["confusion"] for i in indices], axis=0))
+                         for seq in (reference, frames))
+        groups[name] = dict(frame_count=len(indices), frame_indices=indices,
+                            reference=before, candidate=after, pooled_miou_gain=after["miou"] - before["miou"],
+                            applied_gates=frames[indices[0]]["applied_gates"])
+    return groups
 
 
 class EpisodeAudit:
@@ -203,20 +228,32 @@ class EpisodeAudit:
             frames, pairs = self._measure_all(Path(candidate))
         else:
             frames, pairs = self.reference, self.pairs
+        # Reports for plain QA and promotion may differ. Never annotate the cached source.
+        frames = [dict(f) for f in frames]
+        pairs = [dict(p) for p in pairs]
         failures = []
         for i, (ref, cur) in enumerate(zip(self.reference, frames, strict=True)):
-            failures.extend(dict(frame=i, code=c) for c in frame_failures(ref, cur))
+            codes = frame_failures(ref, cur, promote=promote, diagnostics=cur)
+            failures.extend(dict(frame=i, code=c) for c in codes)
         for i, (ref, cur) in enumerate(zip(self.pairs, pairs, strict=True)):
-            failures.extend(dict(pair=[i, i+1], code=c) for c in pair_failures(ref, cur))
+            failures.extend(dict(pair=[i, i+1], code=c) for c in pair_failures(ref, cur, diagnostics=cur))
         summary = summarize(frames, pairs)
         gain = summary["miou"] - self.summary["miou"]
-        eligible = (candidate is not None and not failures and gain >= LIMITS["promotion_miou_gain"]
-                    and all(f["edge_source"] == "published" for f in frames))
-        if promote and not eligible:
+        regimes = _by_regime(self.reference, frames)
+        street_gain = regimes.get("street", {}).get("pooled_miou_gain")
+        conserved = (candidate is not None and not failures
+                     and all(f["edge_source"] == "published" for f in self.reference))
+        eligible = conserved and street_gain is not None and street_gain >= LIMITS["promotion_miou_gain"]
+        if promote and (not conserved or (street_gain is not None and not eligible)):
             failures.append({"code": "promotion"})
         return {
             "passed": not failures, "failures": failures, "promotion_eligible": eligible,
-            "promotion_required": promote, "pooled_miou_gain": gain,
+            "bad_frames": len({e["frame"] for e in failures if "frame" in e}),
+            "bad_pairs": len({e["pair"][0] for e in failures if "pair" in e}),
+            "regime": next(iter(regimes)) if len(regimes) == 1 else "mixed", "regimes": regimes,
+            "promotion_scope": "street" if street_gain is not None else "conservation_only",
+            "promotion_required": promote, "pooled_miou_gain": street_gain if promote else gain,
+            "all_views_pooled_miou_gain": gain,
             "source": self.source.name, "world_hash": self.meta["world_hash"],
             "source_fingerprint": fingerprint([self.meta, self.frames, self.hashes]),
             "candidate_provenance_sha256": (sha256_file(Path(candidate) / "enhance_provenance.json")

@@ -69,12 +69,15 @@ _BACKENDS: dict[str, EpisodeEnhancer] = {"identity": _Identity(), "dryrun_grade"
 
 def register_backend(name: str, backend: EpisodeEnhancer) -> None:
     """Register a process-local backend. Installed plugins may use argus.enhancers entry points."""
-    if not name or name in _BACKENDS:
+    if not name or name in _BACKENDS or name == "cosmos_transfer":
         raise ValueError(f"invalid or duplicate enhancement backend {name!r}")
     _BACKENDS[name] = backend
 
 
 def get_backend(name: str) -> EpisodeEnhancer:
+    if name == "cosmos_transfer":
+        from .cosmos_transfer import CosmosTransfer
+        return CosmosTransfer()
     if name in _BACKENDS:
         return _BACKENDS[name]
     # Load only the backend explicitly requested by the operator. Entry points

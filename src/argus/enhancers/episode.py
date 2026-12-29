@@ -45,6 +45,7 @@ class _Provenance(_Record):
     frames_sha256: str
     metadata_sha256: dict[str, str]
     frames: list[_FrameRecord]
+    attempts: list[dict] | None = None
 
 
 _PROVENANCE = "enhance_provenance.json"
@@ -122,7 +123,13 @@ def _inputs(root, stage, meta, records):
         yield EnhanceFrame(i, rgb, controls, deepcopy(frame), deepcopy(meta))
 
 
-def _publish(root, stage, backend, seed, control_weights, options):
+def _required_streams(backend, weights):
+    if backend == "cosmos_transfer":
+        return {"rgb", "depth", "semantic", "edge"}
+    return set(weights)
+
+
+def _publish(root, stage, backend, seed, control_weights, options, history):
     model = get_backend(backend)
     meta, records, metadata = _source(root)
     for rel in metadata:
@@ -134,8 +141,11 @@ def _publish(root, stage, backend, seed, control_weights, options):
         source_frames_sha256=sha256_file(root / "frames.jsonl"), frames_sha256="",
         metadata_sha256={rel: sha256_file(stage / rel) for rel in metadata},
     )
-    if any(set(control_weights) - _streams(f, metadata) for f in records):
+    required = _required_streams(backend, control_weights)
+    if any(required - _streams(f, metadata) for f in records):
         raise ValueError("control weight references a missing stream")
+    if backend == "cosmos_transfer":
+        model.attempt = len(history)
     start = time.perf_counter()
     results = model.enhance(_inputs(root, stage, meta, records), seed=seed,
                             control_weights=dict(control_weights), options=deepcopy(options))
@@ -169,9 +179,13 @@ def _publish(root, stage, backend, seed, control_weights, options):
         start = time.perf_counter()
     if len(provenance.frames) != len(records):
         raise ValueError("backend omitted output frames")
+    if backend == "cosmos_transfer":
+        provenance.attempts = [*history, model.execution]
+        provenance.control_weights = model.execution["control_weights"]
     _write(stage / "frames.jsonl", "".join(canonical_json(f) + "\n" for f in records).encode())
     provenance.frames_sha256 = sha256_file(stage / "frames.jsonl")
-    _write(stage / _PROVENANCE, provenance.model_dump_json(indent=2).encode())
+    _write(stage / _PROVENANCE, provenance.model_dump_json(indent=2, exclude_none=True).encode())
+    return provenance
 
 
 def enhance_episode(source: Path | str, out: Path | str, backend: str = "identity", seed: int = 0,
@@ -183,19 +197,43 @@ def enhance_episode(source: Path | str, out: Path | str, backend: str = "identit
         raise ValueError("source and output directories must be disjoint")
     if os.path.lexists(out):
         raise FileExistsError(f"output already exists: {dest}")
+    options = {} if options is None else options
+    control_weights = {} if control_weights is None else control_weights
+    audit = None
+    history = []
+    if backend == "cosmos_transfer":
+        from .cosmos_transfer import CosmosOptions
+        cfg = CosmosOptions.model_validate(options)
+        if cfg.max_retries:
+            from ..qa.sim2real import EpisodeAudit
+            audit = EpisodeAudit(cfg.world_dir, root)
+
     dest.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", dir=dest.parent))
-    try:
-        _publish(root, stage, backend, seed, {} if control_weights is None else control_weights,
-                 {} if options is None else options)
-        errors = verify_enhancement(root, stage)
-        if errors:
-            raise ValueError("; ".join(errors))
-        stage.rename(dest)
-    finally:
-        if stage.exists():
-            shutil.rmtree(stage)
-    return dest
+    while True:
+        stage = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", dir=dest.parent))
+        try:
+            manifest = _publish(root, stage, backend, seed, control_weights, options, history)
+            errors = verify_enhancement(root, stage)
+            if errors:
+                raise ValueError("; ".join(errors))
+            if audit is not None:
+                # Only the independent judge can request a redraw. A malformed
+                # result or infrastructure failure aborts without retrying.
+                report = audit.run(stage)
+                current = manifest.attempts[-1]
+                current["audit"] = dict(passed=report["passed"], failures=report["failures"])
+                if not report["passed"]:
+                    history.append(current)
+                    if len(history) > cfg.max_retries:
+                        from .gpu_guard import WorkerError
+                        raise WorkerError("conservation_rejected", attempts=history)
+                    continue
+                (stage / _PROVENANCE).write_text(manifest.model_dump_json(indent=2), "utf-8")
+            stage.rename(dest)
+            return dest
+        finally:
+            if stage.exists():
+                shutil.rmtree(stage)
 
 
 def _verify(root: Path, dst: Path) -> list[str]:
@@ -206,6 +244,11 @@ def _verify(root: Path, dst: Path) -> list[str]:
     manifest = _Provenance.model_validate_json(_local(dst, _PROVENANCE).read_bytes())
     if len(source) != len(frames) or len(source) != len(manifest.frames):
         return ["frame count differs from source"]
+    if manifest.backend == "cosmos_transfer":
+        from .cosmos_transfer import verify_execution
+        verify_execution(manifest)
+    elif manifest.attempts is not None:
+        issues.append("unexpected remote attempt history")
     issues = []
     if (manifest.source_frames_sha256 != sha256_file(root / "frames.jsonl")
             or manifest.frames_sha256 != sha256_file(dst / "frames.jsonl")):
@@ -217,7 +260,7 @@ def _verify(root: Path, dst: Path) -> list[str]:
         issues.append("metadata or pose sidecar differs from source")
     for i, (ref, frame, record) in enumerate(zip(source, frames, manifest.frames)):
         # All paths, ordering and labels come from the caller's trusted source.
-        if set(manifest.control_weights) - _streams(ref, metadata):
+        if _required_streams(manifest.backend, manifest.control_weights) - _streams(ref, metadata):
             issues.append(f"frame {i}: nonexistent control stream")
         rel = ref["files"]["rgb"]
         rgb = _local(dst, rel)
