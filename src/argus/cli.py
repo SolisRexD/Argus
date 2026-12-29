@@ -15,6 +15,7 @@ from . import __version__
 from .adapters import get_adapter
 from .assets import import_artlibrary, load_catalog, validate_catalog
 from .datasets import export_world
+from .enhancers.cli import enhance
 from .generators import GENERATORS
 from .ir.io import content_hash, load_world, save_world
 from .pipeline import run_pipeline
@@ -24,6 +25,7 @@ from .qa.episode import qa_episode
 from .validators import has_errors, validate_world
 
 app = typer.Typer(add_completion=False, help="Argus 2.0 synthetic world & data factory")
+app.command("enhance")(enhance)
 catalog_app = typer.Typer(help="Asset catalog (reference-based)")
 app.add_typer(catalog_app, name="catalog")
 
@@ -158,8 +160,29 @@ def capture_kit(world_dir: Path, plan: Path, out: Path = typer.Option(Path("buil
 
 
 @app.command()
-def qa(world_dir: Path, dataset_dir: Path, episode: Path = typer.Option(None)):
+def qa(world_dir: Path, dataset_dir: Path, episode: Path = typer.Option(None),
+       sim2real: bool = typer.Option(False, "--sim2real", help="Audit RGB against trusted --episode."),
+       candidate: Path = typer.Option(None, help="EnhancedEpisode to audit against the source."),
+       promote: bool = typer.Option(False, "--promote", help="Also require M12-C perceptual gain.")):
     """QA exported dataset against IR truth; writes JSON + HTML report."""
+    if sim2real:
+        from .qa.sim2real import qa_sim2real
+        from .utils import atomic_write
+        if episode is None or (promote and candidate is None):
+            raise typer.BadParameter("provide --episode SOURCE and, for --promote, --candidate DERIVED")
+        path = dataset_dir / "sim2real_qa.json"
+        try:
+            audit = qa_sim2real(world_dir, episode, candidate, promote=promote)
+        except (ImportError, OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+            audit = {"passed": False, "error": str(exc), "type": type(exc).__name__}
+            typer.echo(f"Audit unavailable: {exc}", err=True)
+        atomic_write(path, json.dumps(audit, indent=2, ensure_ascii=False, allow_nan=False))
+        typer.echo(("Sim2Real PASS" if audit["passed"] else "Sim2Real FAIL") + f" -> {path}")
+        if not audit["passed"]:
+            raise typer.Exit(1)
+        return
+    if candidate is not None or promote:
+        raise typer.BadParameter("--candidate and --promote require --sim2real")
     report = run_qa(world_dir, dataset_dir)
     w = load_world(world_dir)
     if "indoor_layout" in w.extensions:

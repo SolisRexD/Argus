@@ -142,3 +142,11 @@
 - WSL2 Lanelet2 C++ 共加载 1536 条车道，巡逻路线 12/12；Gazebo Harmonic 8.15.0 DART 各 200 步，1:1 product1_rover 零错。IR、Preview、Gazebo 九套网格均为零刺穿、零干点。
 - 全量运行 291 项通过后收口新增 2 项。最终收集 293 项，完整 M12-A 30 项及受影响历史用例 50 项分别增量复验全绿。实测与日志指纹见 `verification/m12a_3a_lighting_and_multimodal.json`，审阅图见 `verification/m12a_*.jpg`，原始数据在本机 `datasets/*m12a*_episode`。
 - D3D12 SM5 使用 SSAO、接触阴影、CSM 和 SSR，未启用 Lumen。编辑器启动阶段依旧有 13 条既有 AutomationTest 条件错误，与采集脚本分开计数。正式构建与采集 Python 错误和材质编译失败均为 0。外围植被仍有疏密差异，强天空反射角度下部分车窗呈亮灰色。
+
+## 2026-12-29 · M12-B 本机防投毒门禁
+
+- 基线 `03b5fbe`。已接入 `argus enhance`、`argus qa --sim2real` 和显式 `--promote`。插件处理 RGB，独立评测方指定原始世界和 CG Episode。M12-C 需同时满足守恒门槛和逐段 mIoU 至少 +0.020。未接入扩散或视频世界模型。
+- 本机 RTX 5070，torch 2.9.1+cu128、Transformers 5.27.1，固定 SegFormer-B2 Cityscapes 和 Depth Anything V2 Small。六段 66 帧、四段 M12-A 原图及 identity 各 48/48 通过。古镇 12、校园 6 个同机位全部严格匹配。汇总 mIoU 从 0.5891 降至 0.5599，深度秩相关从 0.8903 升至 0.9156。古镇植被 IoU 下降 0.2461，需要单独审查。M12-A 车载 mIoU 0.8549、深度 0.9904，24 对重投影 L1 0.01187、SSIM 0.94538。
+- 5 类完整负例全部在溯源与控制校验通过后被对应指标拦截。桥面假车 FP 19.77%、新增斑块 6.69%。真车抹除后车辆 IoU 0.181，局部轮廓召回降为 0。右移 6 px 后 F1 0.594、mIoU 0.8533。模糊后高频只剩 7.3%。视频索引 12 的闪烁仅命中两侧相邻对。独立 CLI 调色试验中，盆地默认 dryrun_grade 的 mIoU 从 0.12250 到 0.11863，索引 2 和 4 的下降超过 0.005，升格失败。对航拍轻微色调变化可能敏感，不应据此直接认定几何破坏。
+- `verification/m12b_sim2real_baseline.json` 与 `verification/m12b_audit_collage.jpg` 为实测证据。离线缓存重放全套标定约 211 s。CPU 测试与真实模型标定分开，重放方法、阈值和逐类表见 RFC-0012b。
+- 全量 `uv run pytest -q -o addopts= --tb=short --durations=8` 328 passed in 811.59 s，原有 293 项及新增 35 项零失败。测试日志 `build/m12b/tests.log` SHA-256 `9225ff128a65e8eee5d8b6960f3fa0dc3d50867ffd3882d280a4911642064a81`。

@@ -152,3 +152,9 @@ E:\Argus
 - `pcg/parcel_architecture.py::_secondary_facades` 按楼体、侧翼和退台各自的外墙平面放置构件。建筑实体统一持有实例 ID。独立检查在 `qa/all_side_facades.py` 和 `qa/physical_glass.py`，通过 `run_foundation_gates` 接入。
 - `argus sample --kind trajectory_video --n 25` 调用 `observers/trajectory.py`。`UE5Adapter.compile_capture` 转换坐标并写入帧率和采集规格，`capture_ue_episode.py` 用同姿态输出五个缓冲。`datasets/exr.py` 处理多通道浮点 EXR，`datasets/controls.py` 定义 ENU 法线和几何边缘。`adapters/ue5/finalize.py` 输出 FlowEpisode 1.1。
 - `observers/episode.validate_episode` 校验元数据与路径，`qa/episode.py` 检查逐像素对齐并复算边缘，`qa/video.py` 检查帧间轨迹、净距、时钟和六份栅格摘要。复现实例见 `docs/rfc/RFC-0012a-3a-lighting-allside-facade-and-multimodal-video.md`。
+
+## 2026-12-29 · M12-B 增强与独立评测
+
+- `src/argus/enhancers/backends.py` 定义 `EpisodeEnhancer`、整段帧迭代器、进程内注册表和 `argus.enhancers` 插件入口。内置 `identity` 与 `dryrun_grade`。同目录 `episode.py` 负责派生目录原子发布、`rgb_cg`、来源清单和独立比对，`cli.py` 提供 `argus enhance`。
+- `argus qa WORLD DATASET --episode SOURCE --sim2real [--candidate DERIVED] [--promote]` 在 `DATASET/sim2real_qa.json` 记录门禁结果。总控 `qa/sim2real.py::EpisodeAudit` 从可信 CG 读取控制和位姿。几何边缘及遮挡重投影在 `sim2real_geometry.py`，公共标签、IoU 和相对逆深度残差在 `sim2real_perception.py`，冻结权重下载、哈希和推理在 `sim2real_models.py`。
+- 本机有权重时，用带 CUDA torch 和 Transformers 的 Python 从仓库根目录执行 `.agent-workbench/tools/m12b_calibrate.py`。它以本地六段真采集为输入，执行两代标定、四段 identity 和五段负例，输出 `verification/m12b_sim2real_baseline.json` 与 `m12b_audit_collage.jpg`。无网测试见 `tests/test_m12b_*.py`。具体参数和粗类表见 `docs/rfc/RFC-0012b-sim2real-anti-poisoning-qa-and-enhancer-contract.md`。
