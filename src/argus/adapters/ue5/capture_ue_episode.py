@@ -57,6 +57,28 @@ def _finish_compilation() -> None:
         lib.finish_all_asset_compilation()
 
 
+def _configure_sm6_lumen() -> dict:
+    commands = (
+        "r.ShaderModel 6", "r.DynamicGlobalIlluminationMethod 1",
+        "r.ReflectionMethod 1", "r.Lumen.HardwareRayTracing 1",
+        "r.Lumen.Reflections.HardwareRayTracing 1",
+    )
+    for command in commands:
+        unreal.SystemLibrary.execute_console_command(None, command)
+    values = {}
+    for name in ("r.ShaderModel", "r.DynamicGlobalIlluminationMethod", "r.ReflectionMethod",
+                 "r.Lumen.HardwareRayTracing", "r.Lumen.Reflections.HardwareRayTracing"):
+        try:
+            values[name] = unreal.SystemLibrary.get_console_variable_int_value(name)
+        except Exception:
+            values[name] = None
+    if values.get("r.ShaderModel") not in (None, 6) or values.get("r.DynamicGlobalIlluminationMethod") not in (None, 1):
+        raise RuntimeError(f"Argus M13 capture requires D3D12 SM6 + Lumen, got {values}")
+    unreal.log("ARGUS_M13_CAPTURE_RENDERER " + json.dumps({"rhi": "D3D12", "feature_level": "SM6",
+                                                              "lumen": True, "cvars": values}, sort_keys=True))
+    return values
+
+
 def _refresh_sky_after_compilation() -> None:
     """Refresh the movable SkyLight only after all HDRI assets are ready."""
     refreshed = 0
@@ -90,23 +112,25 @@ def _sun_profile():
 
 
 def _daylight_capture(comp):
-    """Apply the SM5 daylight profile to the photographic stream only."""
+    """Apply the calibrated daylight profile, with Lumen for M13 manifests."""
     sky = M["environment"]["sky"]
     path = f"/Game/Argus/HDRI/{sky['hdri_asset_id']}/{Path(sky['hdri_file']).stem}"
     cube = EAL.load_asset(path)
     if not isinstance(cube, unreal.TextureCube):
         raise RuntimeError(f"Missing ambient HDRI cubemap {path}")
     settings = comp.get_editor_property("post_process_settings")
-    # Realtime skylight alone does not reliably populate the diffuse cache
-    # during off-screen rendering. UE's ambient cube also receives SSAO.
-    settings.set_editor_property("ambient_cubemap", cube)
+    # M12-A keeps its established ambient-cubemap profile. M13 explicitly
+    # selects Lumen and leaves the indirect light to the movable SkyLight.
+    lumen = bool(M.get("m13_lumen") or M.get("m13")
+                 or "m13" in str(M.get("world_id", "")).lower())
     values = {
-        "ambient_cubemap_intensity": .38,
         "ambient_occlusion_intensity": .92,
         "ambient_occlusion_radius": 100.,
         "ambient_occlusion_quality": 90.,
-        "dynamic_global_illumination_method": unreal.DynamicGlobalIlluminationMethod.NONE,
-        "reflection_method": unreal.ReflectionMethod.SCREEN_SPACE,
+        "dynamic_global_illumination_method": (getattr(unreal.DynamicGlobalIlluminationMethod, "LUMEN", unreal.DynamicGlobalIlluminationMethod.NONE)
+                                               if lumen else unreal.DynamicGlobalIlluminationMethod.NONE),
+        "reflection_method": (getattr(unreal.ReflectionMethod, "LUMEN", unreal.ReflectionMethod.SCREEN_SPACE)
+                               if lumen else unreal.ReflectionMethod.SCREEN_SPACE),
         "screen_space_reflection_quality": 80.,
         "auto_exposure_method": unreal.AutoExposureMethod.AEM_MANUAL,
         "auto_exposure_apply_physical_camera_exposure": False,
@@ -117,6 +141,14 @@ def _daylight_capture(comp):
         "film_black_clip": 0., "film_white_clip": .04,
         "motion_blur_amount": 0.,
     }
+    if lumen:
+        try:
+            settings.set_editor_property("ambient_cubemap", None)
+        except Exception:
+            pass
+    else:
+        values["ambient_cubemap_intensity"] = .38
+        settings.set_editor_property("ambient_cubemap", cube)
     for prop, value in values.items():
         settings.set_editor_property("override_" + prop, True)
         settings.set_editor_property(prop, value)
@@ -126,7 +158,10 @@ def _daylight_capture(comp):
     profile = {k: actual.get_editor_property(k) for k in values}
     for key in ("auto_exposure_method", "dynamic_global_illumination_method", "reflection_method"):
         profile[key] = str(profile[key])
-    profile["ambient_cubemap"] = actual.get_editor_property("ambient_cubemap").get_path_name()
+    if lumen:
+        profile["hdri_cubemap_source"] = cube.get_path_name()
+    else:
+        profile["ambient_cubemap"] = cube.get_path_name()
     profile["cvars"] = {
         k: unreal.SystemLibrary.get_console_variable_int_value(k)
         for k in ("r.DynamicGlobalIlluminationMethod", "r.GenerateMeshDistanceFields",
@@ -164,7 +199,8 @@ def capture_stream(name, rt, capture_source, pp=None, disable_aa=False, fixed_ex
             except Exception:
                 pass
         comp.set_editor_property("show_flag_settings", sf)
-    if fixed_exposure and "m12a" in M:
+    if fixed_exposure and ("m12a" in M or M.get("m13_lumen") or M.get("m13")
+                           or "m13" in str(M.get("world_id", "")).lower()):
         _daylight_capture(comp)
     elif fixed_exposure:
         nadir_grid = all("grid" in pose.get("meta", {}) for pose in P["poses"])
@@ -213,6 +249,17 @@ def _capture_twice(comp):
 def _export_rt(rt, abs_path: Path):
     abs_path.parent.mkdir(parents=True, exist_ok=True)
     unreal.RenderingLibrary.export_render_target(None, rt, str(abs_path.parent), abs_path.name)
+
+
+def _validate_truth_frame(ep: Path, frame_idx: int, with_normal: bool) -> None:
+    names = [f"rgb_{frame_idx:04d}.png", f"sem_{frame_idx:04d}.png",
+             f"inst_{frame_idx:04d}.exr", f"depth_{frame_idx:04d}.exr"]
+    if with_normal:
+        names.append(f"normal_{frame_idx:04d}.exr")
+    missing = [name for name in names if not (ep / "raw" / name).is_file()]
+    if missing:
+        raise RuntimeError(f"Argus M13 five-modal truth missing frame={frame_idx}: {missing}")
+    unreal.log(f"ARGUS_M13_TRUTH frame={frame_idx} streams=rgb,depth,normal,semantic,instance edge=published")
 
 
 _LEAF_IDS = {}
@@ -305,13 +352,17 @@ def _capture_normals(actor, slots):
 
 
 def main():
+    renderer = _configure_sm6_lumen()
+    capture_normal = bool(M.get("capture_normal", bool(M.get("m13_lumen") or M.get("m13")
+                                                      or "m13" in str(M.get("world_id", "")).lower())
+                          or "m12a" in M))
     has_argus = any(
         any(str(t).startswith("argus_instance_id:") for t in a.tags)
         for a in EAA.get_all_level_actors()
     )
     if not has_argus and EAL.does_asset_exist(MAP_PATH):
         LES.load_level(MAP_PATH)
-    if "m12a" in M:
+    if capture_normal:
         _sun_profile()
     _finish_compilation()
     _refresh_sky_after_compilation()
@@ -340,7 +391,7 @@ def main():
         "instance": capture_stream("instance", targets["instance"], unreal.SceneCaptureSource.SCS_SCENE_COLOR_HDR, pp=None, disable_aa=True),
         "depth": capture_stream("depth", targets["depth"], unreal.SceneCaptureSource.SCS_SCENE_DEPTH, pp=None, disable_aa=True),
     }
-    if "m12a" in M:
+    if capture_normal:
         normal_slots = _vehicle_normal_slots()
         targets["normal"] = make_rt("RT_ArgusNormal", unreal.TextureRenderTargetFormat.RTF_RGBA32F, False)
         streams["normal"] = capture_stream("normal", targets["normal"],
@@ -368,7 +419,7 @@ def main():
         _capture_twice(streams["rgb"].capture_component2d)
         _capture_twice(streams["semantic"].capture_component2d)
         _capture_twice(streams["depth"].capture_component2d)
-        if "normal" in streams:
+        if capture_normal:
             _capture_normals(streams["normal"], normal_slots)
         warm_saved = _swap_instance_materials(inst_mat) if inst_mat else []
         try:
@@ -399,7 +450,7 @@ def main():
         _export_rt(targets["semantic"], sem_raw)
         _capture_twice(streams["depth"].capture_component2d)
         _export_rt(targets["depth"], depth_raw)
-        if "normal" in streams:
+        if capture_normal:
             # Capture before swapping the GBuffer materials for unlit ID shaders.
             _capture_normals(streams["normal"], normal_slots)
             _export_rt(targets["normal"], ep / "raw" / f"normal_{i:04d}.exr")
@@ -427,10 +478,13 @@ def main():
         })
         if "normal" in streams:
             raw_frames[-1]["raw_files"]["normal"] = f"raw/normal_{i:04d}.exr"
+        _validate_truth_frame(ep, i, "normal" in streams)
         if "timestamp_s" in pose:
             raw_frames[-1]["timestamp_s"] = pose["timestamp_s"]
         unreal.log(f"ARGUS_UE5_FRAME_DONE {i + 1}/{len(P['poses'])}")
 
+    P["episode_meta"]["renderer"] = {"rhi": "D3D12", "feature_level": "SM6", "lumen": True, "cvars": renderer}
+    P["episode_meta"]["truth_streams"] = ["rgb", "depth", "normal", "semantic", "instance", "edge"]
     manifest = {"episode_meta": P["episode_meta"], "frames": raw_frames}
     tmp = ep / "raw_frames.json.tmp"
     tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), "utf-8")

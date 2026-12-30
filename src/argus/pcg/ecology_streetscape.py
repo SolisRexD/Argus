@@ -9,6 +9,7 @@ from collections import defaultdict
 from functools import lru_cache
 from itertools import cycle
 import math
+import random
 
 import numpy as np
 from shapely import STRtree, points
@@ -349,6 +350,66 @@ def _avenues(scene, space, ribbons, theme, rng):
         space.commit()
 
 
+def _stochastic_street_details(scene, space, ribbons, stream, *, density=.65,
+                               decal_rate=.35):
+    """M13 opt-in life clutter and projected road wear.
+
+    The legacy avenue grammar remains untouched unless the caller explicitly
+    enables ``m13_stochastic``. Child offsets use an exponential radial tail,
+    and every physical object goes through the same ``_Space.reserve`` gate as
+    lamps, parking and work zones.
+    """
+    rng = random.Random(stream.seed)
+    density = max(0., min(1., float(density)))
+    for road in ribbons:
+        e = road.edge
+        if e.road_class not in ("street", "narrow_lane", "boulevard"):
+            continue
+        station = rng.uniform(7., max(7.1, road.length - 7.))
+        parent_index = 0
+        while station < road.length - 5.:
+            if rng.random() < density:
+                side = rng.choice((-1, 1))
+                setback = e.sidewalk_width_m + rng.uniform(.35, 1.15)
+                xy, z, yaw = road.at(station, side, setback)
+                radius = rng.uniform(.45, 1.25)
+                if space.reserve(Point(xy).buffer(radius), private=False):
+                    role = rng.choices(("bin", "crate", "planter", "weed_clump"),
+                                       weights=(.27, .21, .20, .32), k=1)[0]
+                    if role == "weed_clump":
+                        scene.add_cyl(f"clutter_{e.edge_id}_{parent_index}", *xy, z,
+                                      radius*.45, rng.uniform(.22, .62), "bush", mat="planter")
+                    elif role == "bin":
+                        scene.add_cyl(f"clutter_{e.edge_id}_{parent_index}", *xy, z,
+                                      radius*.35, rng.uniform(.65, .9), "prop", mat="kerb_steel")
+                    else:
+                        scene.add_box(f"clutter_{e.edge_id}_{parent_index}", *xy, z + .24,
+                                      radius, radius*.72, .48, "prop", yaw=yaw,
+                                      mat="planter" if role == "planter" else "scree",
+                                      tags=["stochastic_clutter", "cluster", role])
+                    node = scene.nodes[-1]
+                    node.semantic.attributes.update(edge_id=e.edge_id, station_m=station,
+                                                   cluster_radius_m=radius,
+                                                   sampling="neyman_scott_rayleigh")
+                    node.tags.extend(["m13", "street_detail"])
+                    parent_index += 1
+            station += max(2.0, rng.expovariate(.11 + .14*density))
+        if rng.random() < float(decal_rate) and road.length > 18:
+            station = rng.uniform(6., road.length - 6.)
+            xy, z, yaw = road.at(station, 0, 0.)
+            scene.add_box(f"road_wear_{e.edge_id}", *xy, z + .006,
+                          rng.uniform(.45, 1.2), rng.uniform(.25, .62), .006,
+                          "road_marking", yaw=yaw, mat="bay_asphalt",
+                          tags=["decal", "road_decal", "stochastic_clutter", "m13"])
+            node = scene.nodes[-1]
+            node.physics.collision = "none"
+            node.semantic.attributes.update(edge_id=e.edge_id, station_m=station,
+                                           decal_kind=rng.choice(("oil_stain", "crack", "manhole")),
+                                           decal_normal=(0., 0., 1.),
+                                           sampling="inhomogeneous_poisson_thinning")
+    space.commit()
+
+
 class _Forest:
     """Marked Poisson disks: adult crowns and dry soil suppress nearby recruits."""
 
@@ -480,6 +541,10 @@ def populate_ecology(scene: RoadScene, field: HydrologyField, graph: TensorGraph
     _plaza_life(scene, space, stream.derive("plaza").rng())
     _parking(scene, space, roads, graph, lots, theme, stream.derive("parking").rng())
     _avenues(scene, space, roads, theme, stream.derive("avenues").rng())
+    if cfg.get("m13_stochastic", False):
+        _stochastic_street_details(scene, space, roads, stream.derive("m13_clutter"),
+                                   density=cfg.get("clutter_density", .65),
+                                   decal_rate=cfg.get("road_decal_rate", .35))
     _woodland(scene, space, field, theme, stream.derive("ecology"), dense=cfg.get("m12a", False))
     # M7 is opt-in.  Keeping this hook after the deterministic M6 placement
     # preserves proxy-mode geometry and hashes exactly.

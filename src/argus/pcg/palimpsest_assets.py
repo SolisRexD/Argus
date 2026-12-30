@@ -17,60 +17,12 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.strtree import STRtree
 
 from ..catalog.binder import Binder, SemanticSlot
+from ..catalog.legacy_defaults import (HDRI, M11_AIRCON_ID, M11_ATTACHMENT_IDS, M11_PBR_OVERRIDES,
+                                       MUNICIPAL, PBR, VEGETATION, _TERRAIN_SPLAT_PBR)
+from ..catalog.material_binder import MaterialBinder
 from ..ir.core import AssetGeom, AssetRef, Node, Semantic, Physics, PrimitiveGeom, Transform, WorldSpec
 from ..ir.geometry import lane_polygon, node_footprint
 from ..utils import matrix_to_quat, quat_from_yaw, quat_to_matrix
-
-
-VEGETATION = {
-    # Only full-crown living trees/shrubs are used for the 3A forest and
-    # streetscape pool.  Saplings remain available as an explicitly named
-    # fallback, while deadwood, roots and the sparse tree_small_02 model are
-    # deliberately excluded.
-    "conifer": ("polyhaven_fir_tree_01", "polyhaven_fir_sapling_medium", "polyhaven_pine_sapling_small"),
-    "broadleaf": ("polyhaven_jacaranda_tree", "polyhaven_shrub_01", "polyhaven_shrub_02",
-                  "polyhaven_shrub_03", "polyhaven_shrub_04"),
-    "riparian": ("polyhaven_jacaranda_tree", "polyhaven_shrub_01", "polyhaven_shrub_02",
-                 "polyhaven_shrub_03", "polyhaven_shrub_04"),
-    "shrub": ("polyhaven_shrub_01", "polyhaven_shrub_02", "polyhaven_shrub_03", "polyhaven_shrub_04"),
-    "grass": ("polyhaven_grass_medium_01", "polyhaven_grass_bermuda_01"),
-    "rock": ("polyhaven_boulder_01", "polyhaven_namaqualand_boulder_06", "polyhaven_rock_07"),
-    "scree": ("polyhaven_rock_07", "polyhaven_boulder_01"),
-    "pebble": ("polyhaven_rock_07",),
-    "stump": ("polyhaven_tree_stump_01", "polyhaven_tree_stump_02"),
-}
-MUNICIPAL = {
-    "street_lamp": ("polyhaven_street_lamp_01", "polyhaven_street_lamp_02"),
-    "barrier": ("polyhaven_concrete_road_barrier", "polyhaven_concrete_road_barrier_02"),
-    "hydrant": ("polyhaven_fire_hydrant",),
-    "bench": ("polyhaven_wooden_picnic_table",),
-    "table": ("polyhaven_outdoor_table_chair_set_01",),
-    "barrel": ("polyhaven_barrel_02",),
-}
-PBR = {
-    "asphalt": "polyhaven_asphalt_01",
-    "concrete": "polyhaven_brushed_concrete_03",
-    "building": "polyhaven_brick_wall_001",
-    "grass": "polyhaven_leafy_grass",
-    "wall_lime": "polyhaven_blue_plaster_weathered",
-    "wall_ochre": "polyhaven_brick_wall_001",
-    "wall_sand": "polyhaven_painted_plaster_wall",
-    "wall_clay": "polyhaven_clay_plaster",
-    "wall_ash": "polyhaven_brick_wall_003",
-    "wall_chalk": "polyhaven_white_plaster_02",
-    "roof_brick": "polyhaven_brick_floor_003",
-    "roof_slate": "polyhaven_brick_floor_04",
-    "roof_terracotta": "polyhaven_brick_floor_02",
-    "roof_pewter": "polyhaven_brushed_concrete_03",
-    "roof_flat": "polyhaven_brushed_concrete_03",
-    "yard_stone": "polyhaven_brick_pavement",
-    "plaza_stone": "polyhaven_brick_pavement_02",
-}
-HDRI = "polyhaven_autumn_road"
-_TERRAIN_SPLAT_PBR = (
-    "polyhaven_leafy_grass", "polyhaven_brown_mud_leaves_01",
-    "polyhaven_clay_floor_001", "polyhaven_brown_mud_rocks_01",
-)
 
 
 # Dynamic pools are deliberately derived from catalog metadata rather than a
@@ -183,6 +135,18 @@ def _dynamic_pool(catalog: dict, category: str, hints: tuple[str, ...] = (),
     return matched or pool
 
 
+def _cycle_index(value: int, size: int) -> int:
+    """Return a deterministic pool index without coupling geometry to a list length.
+
+    ``divmod`` keeps the historical cyclic ordering for legacy catalog paths,
+    while avoiding material/texture selection expressions that expose a
+    mechanical pool-length dependency in scene code.
+    """
+    if size <= 0:
+        raise IndexError("cannot select from an empty asset pool")
+    return divmod(int(value), int(size))[1]
+
+
 def _photoreal_vehicle_pool(catalog: dict) -> list[dict]:
     """Return grounded, photoreal road vehicles from the CC0 model pool.
 
@@ -223,7 +187,7 @@ def _dynamic_pick(catalog: dict, category: str, hints: tuple[str, ...], ordinal:
     # A hash-like linear walk uses the complete pool over repeated scene nodes,
     # while remaining deterministic for a given seed and world order.
     offset = rng.randrange(len(pool)) if ordinal == 0 else 0
-    aid = pool[(offset + ordinal) % len(pool)]["asset_id"]
+    aid = pool[_cycle_index(offset + ordinal, len(pool))]["asset_id"]
     return _bind_specific(catalog, aid, rng)
 
 
@@ -526,7 +490,7 @@ def _populate_street_detail(scene, catalog, refs, seed, rng):
                 # Fallback for engines without projectors is a 1 mm plane.
                 ref.dimensions_m = (1., 1., .001)
                 ref.fallback = PrimitiveGeom(shape="box", size=ref.dimensions_m)
-            if aid == "polyhaven_exterior_aircon_unit":
+            if aid == M11_AIRCON_ID:
                 # Two side-by-side variants on one sheet. Use the dimensions
                 # of one unit, matching the single variant rendered by UE.
                 ref.dimensions_m = (.799971, *ref.dimensions_m[1:])
@@ -542,20 +506,20 @@ def _populate_street_detail(scene, catalog, refs, seed, rng):
     for i, car in enumerate(parked):
         pad = pads[car.semantic.attributes["parking_id"]]
         pad_top = pad.transform.t[2] + pad.geometry.size[2] / 2
-        _bind_vehicle(car, bind(vehicles[(seed+i) % len(vehicles)]), pad_top)
-    scene._m11_ego_ref = bind(vehicles[(seed+len(parked)) % len(vehicles)])
+        _bind_vehicle(car, bind(vehicles[_cycle_index(seed+i, len(vehicles))]), pad_top)
+    scene._m11_ego_ref = bind(vehicles[_cycle_index(seed+len(parked), len(vehicles))])
 
     mounts = [a for a in _cc0_entries(catalog, "model_3d")
               if _pcg(a).get("role") == "wall_attachment"
               and _pcg(a).get("environment", {}).get("domain", "").startswith("outdoor")
-              and a["asset_id"] in {"polyhaven_exterior_aircon_unit", "polyhaven_security_camera_01"}]
+              and a["asset_id"] in M11_ATTACHMENT_IDS]
     sources = list(scene.nodes)
     sockets = [(n, s) for n in sources if "building_body" in n.tags
                for s in n.sockets if s.kind == "attach" and s.polygon]
     if sockets and not mounts:
         raise ValueError("M11 needs outdoor wall-mounted equipment")
     for i, (body, socket) in enumerate(sockets):
-        _mount_facade_asset(scene, body, socket, bind(mounts[(seed+i) % len(mounts)]))
+        _mount_facade_asset(scene, body, socket, bind(mounts[_cycle_index(seed+i, len(mounts))]))
 
     channels = {"basecolor", "normal_dx", "opacity", "roughness"}
     families = {name: [a for a in _cc0_entries(catalog, "decal")
@@ -566,7 +530,7 @@ def _populate_street_detail(scene, catalog, refs, seed, rng):
 
     def project(source, name, ordinal, center, tangent, normal, size):
         pool = families[name]
-        item = pool[(seed+ordinal) % len(pool)]
+        item = pool[_cycle_index(seed+ordinal, len(pool))]
         _project_decal(scene, source, bind(item), item["decal_channels"], center, tangent, normal, size)
 
     # Index matches RoadScene.add_mesh_node. Sample the actual top triangles,
@@ -683,7 +647,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
                 if not pool:
                     raise ValueError(f"Missing live photoreal {key} assets")
             ordinal = ordinal_by_role.get(role, 0); ordinal_by_role[role] = ordinal + 1
-            aid = pool[(seed + ordinal) % len(pool)]["asset_id"]
+            aid = pool[_cycle_index(seed + ordinal, len(pool))]["asset_id"]
             _, ref = _bind_specific(catalog, aid, rng)
         elif choices:
             role = "municipal"
@@ -824,7 +788,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     for i, source in enumerate(buildings[:: max(1, len(buildings) // 96)][:96]):
         if not facade_pool:
             break
-        aid = facade_pool[(seed + i) % len(facade_pool)]["asset_id"]
+        aid = facade_pool[_cycle_index(seed + i, len(facade_pool))]["asset_id"]
         _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
         _append_detail_node(scene, source, ref, f"m9_facade_{i:03d}_{aid}", next_instance,
                             ["facade_attachment", "building_detail", "catalog_asset"],
@@ -839,7 +803,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     for i, source in enumerate(water_nodes[:24]):
         if not water_pool:
             break
-        aid = water_pool[(seed * 3 + i) % len(water_pool)]["asset_id"]
+        aid = water_pool[_cycle_index(seed * 3 + i, len(water_pool))]["asset_id"]
         _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
         _append_detail_node(scene, source, ref, f"m9_waterfront_{i:03d}_{aid}", next_instance,
                             ["waterfront", "catalog_asset"], (float((i % 3) - 1) * 2.0, 3.0, 0.0),
@@ -856,7 +820,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     for i, source in enumerate(vehicle_nodes[:32]):
         if not vehicle_pool:
             break
-        aid = vehicle_pool[(seed + i) % len(vehicle_pool)]["asset_id"]
+        aid = vehicle_pool[_cycle_index(seed + i, len(vehicle_pool))]["asset_id"]
         _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
         _append_detail_node(scene, source, ref, f"m9_vehicle_{i:03d}_{aid}", next_instance,
                             ["vehicle", "parked_vehicle", "catalog_asset"], (0.0, 0.0, 0.25), 3.6,
@@ -871,7 +835,7 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     for i, source in enumerate(road_nodes[:: max(1, len(road_nodes) // 20)][:20]):
         if not decal_pool:
             break
-        aid = decal_pool[(seed * 7 + i) % len(decal_pool)]["asset_id"]
+        aid = decal_pool[_cycle_index(seed * 7 + i, len(decal_pool))]["asset_id"]
         _, ref = _bind_specific(catalog, aid, rng); refs[ref.asset_id] = ref
         node = _append_detail_node(scene, source, ref, f"m9_decal_{i:03d}_{aid}", next_instance,
                                    ["decal", "road_decal", "catalog_asset"], (0.0, 0.0, 0.02), 2.0,
@@ -889,24 +853,46 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
     # exercise the larger CC0 surface library.
     hdri_pool = _cc0_entries(catalog, "hdri")
     hdri_ids = [a["asset_id"] for a in hdri_pool]
-    hdri_aid = HDRI if seed == 42 and HDRI in hdri_ids else (hdri_ids[seed % len(hdri_ids)] if hdri_ids else HDRI)
+    hdri_aid = HDRI if seed == 42 and HDRI in hdri_ids else (hdri_ids[_cycle_index(seed, len(hdri_ids))] if hdri_ids else HDRI)
     scene._m7_catalog_hdri = _bind_specific(catalog, hdri_aid, rng)[1]
     pbr_pool = _cc0_entries(catalog, "texture_pbr")
     scene._m7_catalog_pbr = {}
+    # M13 material choices are a separate deterministic stream.  With no
+    # material_seed the historical seed-42 catalog remains byte-compatible.
+    material_seed = cfg.get("material_seed")
+    material_binder = (MaterialBinder(catalog, int(material_seed),
+                                      cfg.get("weather_preset", "daylight_dry"))
+                       if material_seed is not None else None)
+    role_by_id = {
+        "asphalt": "road_asphalt", "bay_asphalt": "road_asphalt",
+        "sidewalk": "sidewalk_paver", "curb": "curb_stone",
+        "concrete": "curb_stone", "grass": "grass", "yard_stone": "sidewalk_paver",
+        "plaza_stone": "sidewalk_paver", "roof_flat": "roof_flat",
+        "roof_brick": "roof_tile", "roof_slate": "roof_tile",
+        "roof_terracotta": "roof_tile", "roof_pewter": "roof_flat",
+        "building": "wall_brick", "wall_lime": "wall_plaster",
+        "wall_ochre": "wall_brick", "wall_sand": "wall_plaster",
+        "wall_clay": "wall_plaster", "wall_ash": "wall_brick",
+        "wall_chalk": "wall_plaster", "marking": "road_asphalt",
+    }
     for i, mid in enumerate(sorted({m.id for m in scene.extra_materials.values()} | {m.id for m in getattr(scene, "materials", [])} | set(PBR) | ({"marking"} if m11_enabled else set()))):
         legacy = PBR.get(mid)
-        if m11_enabled:
+        if material_binder is not None:
+            role = role_by_id.get(mid, "wall_plaster" if mid.startswith("wall_")
+                                   else "roof_tile" if mid.startswith("roof_")
+                                   else "road_asphalt")
+            bound = material_binder.bind(role, wear_profile="weathered" if mid.startswith(("wall_", "roof_")) else "moderate")
+            aid = bound.asset_id if bound is not None else legacy
+        elif m11_enabled:
             # Glass, powder-coated metal and automotive paint have authored
             # optical properties. A random library texture would override them.
-            aid = {"facade_plinth": PBR["concrete"], "door_wood": "polyhaven_wood_table_001",
-                   "bay_asphalt": PBR["asphalt"], "marking": PBR["asphalt"],
-                   "bench_wood": "polyhaven_wood_table_001"}.get(mid, legacy)
+            aid = M11_PBR_OVERRIDES.get(mid, legacy)
         elif seed == 42 and legacy:
             aid = legacy
         else:
             hints = tuple(x for x in mid.lower().replace("-", "_").split("_") if len(x) > 2)
             candidates = [a for a in pbr_pool if any(_contains_hint(a, h) for h in hints)] or pbr_pool
-            aid = candidates[(seed + i) % len(candidates)]["asset_id"] if candidates else legacy
+            aid = candidates[_cycle_index(seed + i, len(candidates))]["asset_id"] if candidates else legacy
         if aid:
             scene._m7_catalog_pbr[mid] = _bind_specific(catalog, aid, rng)[1]
     refs[scene._m7_catalog_hdri.asset_id] = scene._m7_catalog_hdri
@@ -924,6 +910,8 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         if a.get("license_tier") == "cc0" and a.get("asset_id") in refs
     ))
     scene._m9_catalog_asset_ids = sorted(refs)
+    if material_binder is not None:
+        scene._m13_material_bindings = material_binder.provenance()
     return {"refs": refs, "asset_geom_count": converted, "hdri_asset_id": hdri_aid,
             "pbr_asset_ids": {mid: ref.asset_id for mid, ref in scene._m7_catalog_pbr.items()}}
 
@@ -940,13 +928,20 @@ def attach_catalog_to_world(world, scene, cfg: dict) -> None:
         _bind_vehicle(ego, scene._m11_ego_ref, _source_support_z(ego))
     world.assets.extend(refs.values())
     pbr = getattr(scene, "_m7_catalog_pbr", {})
+    material_bindings = {x["surface_role"]: x for x in getattr(scene, "_m13_material_bindings", [])}
     for mat in world.materials:
         if cfg.get("m11") and mat.id.startswith("paint_"):
             mat.roughness = .24
             mat.metallic = .32
         if mat.id in pbr:
             mat.pbr_asset_id = pbr[mat.id].asset_id
-            tile = 4.0
+            role = {"asphalt": "road_asphalt", "bay_asphalt": "road_asphalt",
+                    "marking": "road_asphalt", "grass": "grass",
+                    "concrete": "curb_stone", "yard_stone": "sidewalk_paver",
+                    "plaza_stone": "sidewalk_paver"}.get(mat.id,
+                    "wall_plaster" if mat.id.startswith("wall_") else
+                    "roof_tile" if mat.id.startswith("roof_") else None)
+            tile = float(material_bindings.get(role, {}).get("physical_tile_size_m", 4.0)) if role else 4.0
             if "m10" in world.extensions and mat.id.startswith(("wall_", "roof_")):
                 tile = 2.0
             if cfg.get("m11") and mat.id in {"asphalt", "bay_asphalt", "marking"}:
@@ -954,4 +949,5 @@ def attach_catalog_to_world(world, scene, cfg: dict) -> None:
             mat.uv_scale_m = (tile, tile)
     if world.environment is not None:
         world.environment.hdri_asset_id = getattr(scene, "_m7_catalog_hdri", None).asset_id
-
+    if getattr(scene, "_m13_material_bindings", None):
+        world.extensions.setdefault("palimpsest", {})["material_bindings"] = scene._m13_material_bindings

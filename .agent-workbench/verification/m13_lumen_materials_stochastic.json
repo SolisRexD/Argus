@@ -1,0 +1,95 @@
+{
+  "milestone": "M13",
+  "status": "offline_implementation_complete_real_engine_blocked",
+  "milestone_accepted": false,
+  "base_commit": "24e1a71",
+  "implementation_commit": "HEAD (see final git revision)",
+  "artlibrary": {
+    "root": "E:\\ArtLibrary",
+    "selected_index": "E:\\ArtLibrary\\_catalog\\MERGED_CATALOG_INDEX.json",
+    "index_sha256": "cdde84824c14880e892753d83770495daa6da88373a06243fc539460b1c3900d",
+    "catalog_path": "catalog/catalog.json",
+    "catalog_schema": "asset_catalog/1.2",
+    "asset_count": 624,
+    "category_counts": {
+      "decal": 71,
+      "hdri": 44,
+      "model_3d": 311,
+      "texture_pbr": 122,
+      "vegetation_3d": 76
+    },
+    "import_mode": "reference_only",
+    "license_policy": "license_tier == cc0",
+    "gpl_bound": false,
+    "legacy_fallback": "CATALOG_INDEX.json and source metadata scan remain supported"
+  },
+  "offline_validation": {
+    "command": "uv run --offline pytest -q --tb=short -o addopts= --durations=8",
+    "passed": 406,
+    "failed": 0,
+    "duration_seconds": 1303.54,
+    "prior_suite_count": 390,
+    "m13_added_tests": 16,
+    "compileall": "passed",
+    "targeted_contract_tests": "passed",
+    "full_suite_verified_after_legacy_isolation": true
+  },
+  "stochastic_diagnostics": {
+    "seed": 42,
+    "poisson_count": 39,
+    "cluster_count": 27,
+    "deterministic_replay": true,
+    "cluster_clark_evans_R": 0.6202012223310117,
+    "material_rotation_entropy": 1.0,
+    "periodicity_score_periodic_fixture": 1.0
+  },
+  "material_contract": {
+    "abstract_surface_roles": true,
+    "material_seed_separate_from_geometry": true,
+    "physical_tile_size_m": true,
+    "ao_height_channels_preserved": true,
+    "weather_presets": true,
+    "hardcoded_pool_length_cycles_in_palimpsest_assets": false
+  },
+  "ue5": {
+    "project": "build/ue5_project/ArgusUE58.uproject",
+    "project_exists": true,
+    "editor_cmd_search": "not_found_in_common_local_roots",
+    "sm6_lumen_static_contract": true,
+    "layered_material_static_contract": true,
+    "truth_streams_declared": [
+      "rgb",
+      "depth",
+      "normal",
+      "semantic",
+      "instance",
+      "edge"
+    ],
+    "real_engine_process_started": false,
+    "gpu_render_started": false,
+    "episode_qa": "not_run",
+    "visual_outputs": [],
+    "blocker": "UnrealEditor-Cmd.exe is unavailable on this workstation, so no real UE 5.8.3 capture was attempted."
+  },
+  "visual_artifacts": {
+    "required": [
+      ".agent-workbench/verification/m13_lumen_materials_compare.jpg",
+      ".agent-workbench/verification/m13_lumen_materials_ortho.jpg",
+      ".agent-workbench/verification/m13_lumen_materials_clutter.jpg"
+    ],
+    "generated": [],
+    "reason_not_generated": "Real UE renderer was unavailable. No synthetic image is presented as M13 evidence."
+  },
+  "changed_files": [
+    "docs/rfc/RFC-0013-stochastic-pcg-layered-materials-and-lumen.md",
+    "src/argus/pcg/stochastic.py",
+    "src/argus/qa/statistics.py",
+    "src/argus/catalog/material_binder.py",
+    "src/argus/catalog/legacy_defaults.py",
+    "src/argus/pcg/palimpsest_assets.py",
+    "src/argus/pcg/vignettes.py",
+    "src/argus/pcg/ecology_streetscape.py",
+    "src/argus/adapters/ue5/build_ue_scene.py",
+    "src/argus/adapters/ue5/capture_ue_episode.py"
+  ]
+}

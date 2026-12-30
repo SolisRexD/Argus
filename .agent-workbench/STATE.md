@@ -165,3 +165,10 @@
 - `datasets/m12c_town_daylight` 12 帧全部有守恒失败。8 帧街景 mIoU 从 0.7623 提高到 0.7902，人行道改善，植被、车辆和建筑回退。全部 12 帧 mIoU 从 0.6048 提高到 0.6199。禁止以汇总分替代逐帧验收。
 - 全量离线 `uv run --offline pytest -q -o addopts= --tb=short --durations=8` 通过 390 项，901.86 秒。M12-B LIMITS 及冻结模型未变。详见 `verification/m12c_world_model_sim2real.json`、`verification/m12c_drive_compare_strip.jpg` 和 `verification/m12c_town_street_compare.jpg`。原始序列、权重和逐次 CLI 报告留在 Git 外。
 - 额外的强天气对照有可见湿路反光，mIoU 0.6520，20 帧局部深度失败。四组日光、两组阴雨和两组古镇共 174 帧逐一核对远端 PNG 哈希。任务结束后已撤下本次临时授权清单。`milestone_accepted=false`，所有派生集仅供诊断，未升格。
+
+## 2026-12-30 · Milestone 13 offline implementation status
+
+- M13 RFC-0013 is implemented for deterministic offline generation. `src/argus/pcg/stochastic.py` and `src/argus/qa/statistics.py` provide independent seed streams, point processes, distribution diagnostics and anti-periodicity checks. Catalog-mode vignettes add opt-in clustered clutter and road wear decals while proxy remains unchanged.
+- `src/argus/catalog/material_binder.py` separates abstract surface roles from CC0 PBR selection. `material_seed` and `weather_preset` are recorded in world provenance. The local ArtLibrary import selected `E:\ArtLibrary\_catalog\MERGED_CATALOG_INDEX.json` and refreshed the ignored catalog cache to 624 entries.
+- UE build and capture scripts now carry explicit SM6/Lumen, layered wear, wetness, wall-dirt, opaque-window, foliage subsurface and five-stream contracts. M12-A daylight behavior remains backward-compatible through manifest-based routing.
+- Full offline suite passed with 406 tests in 1303.54 seconds. Real UE execution is pending because `UnrealEditor-Cmd.exe` is absent from the local machine. No M13 RGB, collage or GPU metrics are claimed. Evidence is `.agent-workbench/verification/m13_lumen_materials_stochastic.json`.

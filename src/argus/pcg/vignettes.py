@@ -33,6 +33,12 @@ class VignetteConfig:
     parking_occupancy_max: float = .80
     min_clearance_m: float = .08
     max_attempts: int = 24
+    # M13 stochastic street details are opt-in.  The default remains the
+    # deterministic M11 vignette grammar so historical world hashes stay
+    # unchanged.
+    stochastic_clutter: bool = False
+    clutter_density: float = 0.65
+    road_decal_rate: float = 0.35
 
 
 @dataclass
@@ -95,6 +101,7 @@ _WORK = Prefab(prefab_id="roadwork", nodes=[
 class _Placer:
     def __init__(self, graph, anchors, seed, config, catalog, terrain, road_keepout, hardscape, instance_base):
         self.graph, self.anchors, self.config = graph, anchors, config
+        self.seed = int(seed)
         self.rng = random.Random(seed)
         self.asset_rng = random.Random(f"vignettes:{seed}")
         self.terrain = terrain
@@ -113,7 +120,8 @@ class _Placer:
         self.keepouts.extend(prep(Polygon(r)) for p in graph.parcels for r in p.road_keepout)
         self.hardscape = prep(hardscape) if hardscape is not None else None
         self.metrics = dict(rejected_candidates=0, municipal=0, roadwork_clusters=0,
-                            parking_total=0, parking_occupied=0, ecology_clusters=0)
+                            parking_total=0, parking_occupied=0, ecology_clusters=0,
+                            clutter_clusters=0, clutter_nodes=0, road_decals=0)
 
     def _bind(self, node, dims, ground):
         # Avoid generic "prop" matches (e.g. a toolbox in a cone slot).
@@ -273,15 +281,109 @@ class _Placer:
                         break
             self.metrics["ecology_clusters"] += len(self.nodes) > start
 
+    def _road_decal(self, edge, distance, index):
+        """Publish a non-colliding projected road detail.
+
+        Decals are represented as thin semantic geometry so Preview and the
+        UE adapter can consume the same node.  They are deliberately excluded
+        from the physical clearance index and carry no collision body.
+        """
+        line = self.lines[edge.edge_id]
+        p = line.interpolate(distance)
+        a = line.interpolate(max(0., distance - .20))
+        b = line.interpolate(min(line.length, distance + .20))
+        yaw = math.atan2(b.y - a.y, b.x - a.x)
+        z = float(self.terrain(p.x, p.y)) if self.terrain else 0.0
+        size = (self.rng.uniform(.45, 1.15), self.rng.uniform(.28, .62), .006)
+        node = Node(
+            id=f"road_decal_{edge.edge_id}_{index}",
+            transform=Transform(t=(p.x, p.y, z + size[2] / 2 + .003),
+                                r_quat=tuple(quat_from_yaw(yaw))),
+            geometry=PrimitiveGeom(shape="box", size=size),
+            semantic=Semantic(cls="road_marking", instance_id=self.instance_base + len(self.nodes) + 1,
+                              open_vocab=["decal", "road_decal"],
+                              attributes=dict(decal_target=edge.edge_id,
+                                              decal_kind=self.rng.choice(("oil_stain", "crack", "manhole")),
+                                              decal_size_m=size,
+                                              decal_normal=(0., 0., 1.),
+                                              sampling="inhomogeneous_poisson_thinning")),
+            physics=Physics(collision="none"),
+            material="m13_road_wear",
+            tags=["decal", "road_decal", "stochastic_clutter", "m13"])
+        self.nodes.append(node)
+        self.metrics["road_decals"] += 1
+
+    def stochastic_details(self):
+        """Add clustered life details and sparse road wear with hard clearance.
+
+        A parent anchor receives a Poisson number of children.  Rayleigh
+        offsets produce compact groups while the existing `_place` gate keeps
+        every physical child out of lanes, buildings and reserved footprints.
+        """
+        if not self.config.stochastic_clutter:
+            return
+        density = max(0., min(1.0, self.config.clutter_density))
+        # Use an addressable stream separate from the legacy municipal draws.
+        rng = random.Random(f"m13-clutter:{self.seed}:{self.instance_base}")
+        parents = [a for a in self.anchors if a.kind in ("plaza_edge", "parking_bay",
+                                                           "ecology_cluster", "slope_woodland")]
+        for anchor in parents:
+            # At least one child for a selected parent, with a long tail.
+            count = min(6, max(1, int(rng.expovariate(max(.18, density))) - 1))
+            added = 0
+            for child in range(count):
+                for _ in range(self.config.max_attempts):
+                    angle = rng.uniform(0., math.tau)
+                    radius = min(4.0, max(.35, rng.expovariate(1.25)))
+                    xy = (anchor.t[0] + radius * math.cos(angle),
+                          anchor.t[1] + radius * math.sin(angle))
+                    role = rng.choices(("bin", "crate", "planter", "weed_clump"),
+                                       weights=(.28, .22, .20, .30), k=1)[0]
+                    if role == "weed_clump":
+                        cls, size, vocab = "bush", (0.55, 0.55, rng.uniform(.25, .65)), ["weed_plant", "vegetation"]
+                    elif role == "bin":
+                        cls, size, vocab = "prop", (.48, .48, .82), ["bin", "street_clutter"]
+                    elif role == "planter":
+                        cls, size, vocab = "prop", (.72, .48, .42), ["planter", "street_clutter"]
+                    else:
+                        cls, size, vocab = "prop", (.72, .52, .42), ["crate", "street_clutter"]
+                    nid = f"clutter_{anchor.anchor_id}_{child}"
+                    if self._add(nid, cls, xy, rng.uniform(-math.pi, math.pi), size,
+                                 ["stochastic_clutter", "cluster", role, f"anchor:{anchor.anchor_id}"],
+                                 vocab, default_z=anchor.t[2]):
+                        self.nodes[-1].semantic.attributes.update(parent_anchor=anchor.anchor_id,
+                                                                   cluster_radius_m=radius,
+                                                                   sampling="neyman_scott_rayleigh")
+                        added += 1
+                        break
+            if added:
+                self.metrics["clutter_clusters"] += 1
+                self.metrics["clutter_nodes"] += added
+        # Road wear is a visual projection and therefore does not reserve a
+        # collision footprint.  Keep it on secondary roads only and sample
+        # stations from a Poisson process, never an A-B-C asset cycle.
+        for edge in self.graph.edges:
+            if edge.road_class not in ("core_street", "narrow_alley"):
+                continue
+            if rng.random() > self.config.road_decal_rate:
+                continue
+            line = self.lines[edge.edge_id]
+            station = rng.uniform(6., max(6.1, line.length - 6.))
+            self._road_decal(edge, station, 0)
+
     def generate(self):
         self.parking()
         self.municipal()
         self.roadwork()
         self.ecology()
+        self.stochastic_details()
         return VignetteResult(self.nodes, list(self.assets.values()), self.generated_anchors,
                               dict(asset_mode=self.config.asset_mode,
                                    binder=self.binder.provenance() if self.binder else [],
-                                   clearance_policy_m=self.config.min_clearance_m), self.metrics)
+                                   clearance_policy_m=self.config.min_clearance_m,
+                                   stochastic_clutter=self.config.stochastic_clutter,
+                                   clutter_sampling=("neyman_scott_rayleigh" if self.config.stochastic_clutter else None)),
+                              self.metrics)
 
 
 def generate_vignettes(graph: HybridGraph, anchors: Sequence[VignetteAnchor] = (), *,

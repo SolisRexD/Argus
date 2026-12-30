@@ -166,3 +166,13 @@ E:\Argus
 - `qa/sim2real.py` 按可信源 frame_kind 归类。报告同时提供 `regimes`、`promotion_scope`、`all_views_pooled_miou_gain`、坏帧和坏帧对。`--promote` 仅对街景池执行 +0.020 增益检查，纯俯拍只判守恒。
 - `tools/m12c_prepare.py` 从两段 M12-A 真采集创建远端 CPU 输入，`tools/m12c_replay.py` 对 M12-B 保存的测量值重放门禁。接口与运行说明见 `docs/rfc/RFC-0012c-world-model-sim2real-enhancer.md`。
 - C2 的 `workers/cosmos_transfer/probe.py` 仅对显式获准的 UUID 做短时 CUDA 探测，远程调度方在退出后复查宿主机和容器。`worker.py` 将软权重锁定图作为去噪条件或视觉分支掩码。`runtime.py` 设置时序压缩长度，在两次提示词编码之间释放 Reason 显存，按进程记录峰值。`.agent-workbench/tools/m12c_review.py` 从候选、源相机和冻结裁判重建两张 JPG。逐帧证据见 `verification/m12c_world_model_sim2real.json`。
+
+## M13 additions
+
+- `src/argus/pcg/stochastic.py` contains deterministic point-process and distribution samplers. `src/argus/qa/statistics.py` contains spatial and anti-periodicity diagnostics.
+- `src/argus/catalog/material_binder.py` resolves abstract surface roles to CC0 PBR profiles. `src/argus/pcg/palimpsest_assets.py` records material provenance and keeps pool selection deterministic without hard-coded length cycles.
+- `src/argus/pcg/vignettes.py` and `src/argus/pcg/ecology_streetscape.py` provide opt-in clustered clutter and causal road decals with clearance checks.
+- `src/argus/adapters/ue5/build_ue_scene.py` and `capture_ue_episode.py` define the M13 SM6/Lumen and layered material runtime contract. `tests/test_m13_*.py` cover offline behavior.
+- Evidence is stored in `.agent-workbench/verification/m13_lumen_materials_stochastic.json`. Real-engine visual artifacts are intentionally absent until a local UE 5.8 editor executable is available.
+
+- src/argus/catalog/legacy_defaults.py isolates pre-M13 asset IDs for historical catalog compatibility. M13 role binding itself has no concrete texture literals.

@@ -249,3 +249,10 @@
 - 用户授权的是物理 UUID，禁止裸索引和自动换卡。仅在指定卡、显存充足、唯一计算进程为已确认的小型后台负载且显式允许探测时，短时申请 8 MiB 后退出，再复查宿主与容器。本次 GPU 3 足够，未触发 GPU 6 探测或双卡。使用离线 CPU 提示词检查，在编码后卸载 Reason。
 - 六项模型元数据均可读。Guardrail1 两项视觉权重两次返回 403，CPU offload 无法修复访问权限。仅按本次操作员授权对两个冻结输入清单启用 `synthetic_qwen_only`，保留正负提示词 Qwen3Guard 检查，未运行 Guardrail1 词表、视频分类和人脸模糊。默认仍要求完整配置，禁止将此特例推广至其他输入。
 - 同种子、提示词、分支权重、采样步数的古镇对照中，启用上游最轻视觉预处理会将街景池 mIoU 从 0.7902 降至 0.7009，11 帧高频细节不足。保留原预计算视觉输入作为古镇候选。其人行道改善与植被、车辆和建筑回退同时发生，汇总增益不构成守恒证明。
+
+## 2026-12-30 · M13 stochastic and material separation decisions
+
+- Keep stochastic clutter, decals and material rotation opt-in so the historical proxy world and its hashes remain stable. Use independent addressable seed streams for geometry and material choices.
+- Prefer the merged ArtLibrary index when present and preserve the legacy index fallback. All visual binding remains reference-only and rejects every record whose license tier is not `cc0`.
+- Treat UE SM6/Lumen evidence as an execution gate. Static Python contracts and offline tests cannot substitute for a local editor run. Since the editor executable was not available, M13 is recorded as offline-implemented and not accepted.
+- Preserve M12-A ambient-cubemap daylight settings for manifests without the M13 marker. M13 manifests explicitly select Lumen, avoiding a regression in the established capture path.

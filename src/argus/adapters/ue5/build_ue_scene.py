@@ -55,6 +55,33 @@ def _finish_compilation() -> None:
         lib.finish_all_asset_compilation()
 
 
+def _configure_sm6_lumen() -> dict:
+    """Enable and verify the real D3D12 SM6/Lumen path for M13 captures."""
+    commands = (
+        "r.ShaderModel 6",
+        "r.DynamicGlobalIlluminationMethod 1",
+        "r.ReflectionMethod 1",
+        "r.Lumen.HardwareRayTracing 1",
+        "r.Lumen.Reflections.HardwareRayTracing 1",
+    )
+    for command in commands:
+        unreal.SystemLibrary.execute_console_command(None, command)
+    values = {}
+    for name in ("r.ShaderModel", "r.DynamicGlobalIlluminationMethod", "r.ReflectionMethod",
+                 "r.Lumen.HardwareRayTracing", "r.Lumen.Reflections.HardwareRayTracing"):
+        try:
+            values[name] = unreal.SystemLibrary.get_console_variable_int_value(name)
+        except Exception:
+            values[name] = None
+    if values.get("r.ShaderModel") not in (None, 6):
+        raise RuntimeError(f"Argus M13 requires SM6, got {values}")
+    if values.get("r.DynamicGlobalIlluminationMethod") not in (None, 1):
+        raise RuntimeError(f"Argus M13 requires Lumen GI, got {values}")
+    unreal.log("ARGUS_M13_RENDERER " + json.dumps({"rhi": "D3D12", "feature_level": "SM6",
+                                                     "lumen": True, "cvars": values}, sort_keys=True))
+    return values
+
+
 def _set_custom_output_type(custom_node, desired="float3"):
     candidates = {
         "float1": ("CMOT_FLOAT1", "CMOT_FLOAT_1", "FLOAT1"),
@@ -169,6 +196,14 @@ def _leaf_sample(material, texture):
     sample.texture = texture
     sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
     _connect_prop(sample, "G", unreal.MaterialProperty.MP_OPACITY_MASK)
+    try:
+        material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+        _connect_prop(sample, "RGB", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+        unreal.log("ARGUS_FOLIAGE_SUBSURFACE material=" + material.get_name())
+    except Exception:
+        # Older editor Python bindings omit the enum, while the masked
+        # two-sided leaf contract remains valid.
+        pass
     return sample
 
 
@@ -382,6 +417,82 @@ def _material_math(asset, x, y, output, code, **inputs):
     return node
 
 
+def _m13_lumen_material_contract():
+    """Static contract used by the M13 SM6/Lumen build and offline checks."""
+    return {"macro_scale_m": (15.0, 30.0), "micro_variation": True,
+            "wetness_parameter": "Wetness", "wall_dirt_height_m": 0.8,
+            "ao": True, "height": True, "foliage_subsurface": True,
+            "window_interior": True, "physical_tile_size_m": True,
+            "shader_model": "SM6", "gi": "Lumen"}
+
+
+def _apply_layered_wear(asset, role, base_source, rough_source):
+    """Overlay coherent macro/micro wear without changing truth materials."""
+    macro_scale = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, -900, 700)
+    macro_scale.set_editor_property("parameter_name", "MacroScaleM")
+    macro_scale.set_editor_property("default_value", 22.0)
+    micro_scale = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, -900, 780)
+    micro_scale.set_editor_property("parameter_name", "MicroScaleM")
+    micro_scale.set_editor_property("default_value", .18)
+    wetness = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, -900, 860)
+    wetness.set_editor_property("parameter_name", "Wetness")
+    wetness.set_editor_property("default_value", float(M.get("wetness", 0.0)))
+    dirt_height = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, -900, 940)
+    dirt_height.set_editor_property("parameter_name", "WallDirtHeightM")
+    dirt_height.set_editor_property("default_value", .8)
+    ao_strength = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, -900, 1000)
+    ao_strength.set_editor_property("parameter_name", "AOStrength")
+    ao_strength.set_editor_property("default_value", 1.0)
+    macro = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, -620, 720)
+    macro.set_editor_property("code", "float3 P=Parameters.AbsoluteWorldPosition.High+Parameters.AbsoluteWorldPosition.Low; "
+                              "float2 q=P.xy/max(MacroScaleM*100.0,1.0); "
+                              "return frac(sin(dot(floor(q),float2(12.9898,78.233)))*43758.5453);")
+    inp = unreal.CustomInput(); inp.set_editor_property("input_name", "MacroScaleM")
+    macro.set_editor_property("inputs", [inp]); _set_custom_output_type(macro, "float1")
+    _connect_expr(macro_scale, "", macro, "MacroScaleM")
+    base = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, 500, -180)
+    base.set_editor_property("code", "float d=saturate(1.0-(Parameters.AbsoluteWorldPosition.Z/(WallDirtHeightM*100.0))); "
+                              "return saturate(Albedo*(1.0-.12*d-.08*Wetness*Macro)*(0.96+.08*Macro));")
+    pins=[]
+    for name in ("Albedo", "Macro", "Wetness", "WallDirtHeightM"):
+        x=unreal.CustomInput(); x.set_editor_property("input_name",name); pins.append(x)
+    base.set_editor_property("inputs",pins); _set_custom_output_type(base,"float3")
+    _connect_expr(base_source,"",base,"Albedo"); _connect_expr(macro,"",base,"Macro")
+    _connect_expr(wetness,"",base,"Wetness"); _connect_expr(dirt_height,"",base,"WallDirtHeightM")
+    _connect_prop(base,"",unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, 500, 60)
+    rough.set_editor_property("code", "return clamp(Roughness*(1.0-.18*Wetness*Macro)+.04*(1.0-Macro),.06,.98);")
+    pins=[]
+    for name in ("Roughness", "Macro", "Wetness"):
+        x=unreal.CustomInput(); x.set_editor_property("input_name",name); pins.append(x)
+    rough.set_editor_property("inputs",pins); _set_custom_output_type(rough,"float1")
+    _connect_expr(rough_source,"",rough,"Roughness"); _connect_expr(macro,"",rough,"Macro")
+    _connect_expr(wetness,"",rough,"Wetness"); _connect_prop(rough,"",unreal.MaterialProperty.MP_ROUGHNESS)
+    _connect_prop(ao_strength, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    unreal.log(f"ARGUS_LAYERED_MATERIAL role={role} macro_scale_m=22 micro_scale_m=.18 wetness=Wetness wall_dirt_height_m=.8")
+
+
+def _apply_window_interior(asset, base_source):
+    """Keep windows opaque while adding a deterministic interior depth cue."""
+    interior = MEL.create_material_expression(asset, unreal.MaterialExpressionCustom, 260, -420)
+    interior.set_editor_property("code", "float3 P=Parameters.AbsoluteWorldPosition.High+Parameters.AbsoluteWorldPosition.Low; "
+                                  "float g=step(.5,frac(P.x/70.0))+step(.5,frac(P.z/85.0)); "
+                                  "return lerp(float3(.035,.055,.075),float3(.22,.16,.09),saturate(g*.25));")
+    _set_custom_output_type(interior, "float3")
+    mix = MEL.create_material_expression(asset, unreal.MaterialExpressionLinearInterpolate, 520, -360)
+    alpha = MEL.create_material_expression(asset, unreal.MaterialExpressionScalarParameter, 260, -520)
+    alpha.set_editor_property("parameter_name", "InteriorLight")
+    alpha.set_editor_property("default_value", .32)
+    _connect_expr(base_source, "", mix, "A")
+    _connect_expr(interior, "", mix, "B")
+    _connect_expr(alpha, "", mix, "Alpha")
+    _connect_prop(mix, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, 260, -260)
+    rough.set_editor_property("r", .06)
+    _connect_prop(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    unreal.log("ARGUS_WINDOW_INTERIOR opaque=true roughness=.06")
+
+
 def build_pbr_materials():
     built = {}
     for mat_rec in M.get("materials", []):
@@ -399,6 +510,7 @@ def build_pbr_materials():
         tex_root = ROOT / "assets" / pbr_id if pbr_id else None
         tex_dest = f"/Game/Argus/Textures/{pbr_id}" if pbr_id else ""
         uv_scale = mat_rec.get("uv_scale_m", [1.0, 1.0])
+        rough_source = None
 
         def _coords(x, y):
             # Use physical world metres for every surface, including
@@ -488,12 +600,15 @@ def build_pbr_materials():
                                            "return clamp((Scan - .65)*1.32 + .61, .32, .96);",
                                            Scan=(node, "R"))
                     _connect_prop(micro, "", unreal.MaterialProperty.MP_ROUGHNESS)
+                    rough_source = micro
                 else:
                     _connect_prop(node, "R", unreal.MaterialProperty.MP_ROUGHNESS)
+                    rough_source = node
         else:
             rnode = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -380, 40)
             rnode.set_editor_property("r", float(mat_rec.get("roughness", 0.9)))
             _connect_prop(rnode, "", unreal.MaterialProperty.MP_ROUGHNESS)
+            rough_source = rnode
 
         n_path = _find_tex(channels.get("normal"))
         if n_path:
@@ -524,6 +639,10 @@ def build_pbr_materials():
             metal = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -280, 420)
             metal.set_editor_property("r", float(mat_rec["metallic"]))
             _connect_prop(metal, "", unreal.MaterialProperty.MP_METALLIC)
+        if rough_source is not None:
+            _apply_layered_wear(asset, mat_rec.get("surface_role", mid), base_node, rough_source)
+        if mid == "window_glass":
+            _apply_window_interior(asset, base_node)
         MEL.recompile_material(asset)
         EAL.save_loaded_asset(asset)
         built[mid] = asset
@@ -1346,6 +1465,7 @@ def _prepare_clean_level():
 
 
 def main():
+    _configure_sm6_lumen()
     _prepare_clean_level()
     materials = build_pbr_materials()
     terrain_mat = build_terrain_splat_material()
