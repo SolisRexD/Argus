@@ -430,7 +430,7 @@ def _planting_limits(scene):
 def _fit_plant(scene, node, ref, limits):
     """Keep forest roots fixed and search only the original street's verge."""
     attrs = node.semantic.attributes
-    origin = np.asarray(attrs["xy"])
+    origin = np.asarray(attrs.get("xy", node.transform.t[:2]), dtype=float)
     outward = np.zeros(2)
     offsets = (0.,)
     if "street_tree" in node.tags:
@@ -724,7 +724,10 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         if old is not None and getattr(old, "kind", None) == "primitive":
             # Preserve the exact M6 proxy footprint for municipal objects. A
             # uniform Binder scale would make narrow lamp poles too wide.
-            target = tuple(float(v) for v in getattr(old, "size", dims))
+            old_size = getattr(old, "size", None)
+            if old_size is None and getattr(old, "shape", None) == "cylinder":
+                old_size = (2.0 * float(old.radius), 2.0 * float(old.radius), float(old.height))
+            target = tuple(float(v) for v in (old_size or dims))
             target_dims = target
             node.transform.s = tuple(target[i] / max(float(dims[i]), 1e-6) for i in range(3))
             target_h = target[2]
@@ -932,10 +935,16 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
         "facade_frame": "metal_painted", "balcony_metal": "metal_painted",
         "rail_steel": "metal_dark", "kerb_steel": "metal_rusted",
         "roof_equipment": "metal_corrugated", "door_wood": "wood_weathered",
-        "bench_wood": "wood_weathered",
+        "bench_wood": "wood_weathered", "facade_plinth": "wall_concrete",
     }
     optical_materials = {"window_glass", "car_glass", "water", "lamp_glass"}
-    for i, mid in enumerate(sorted({m.id for m in scene.extra_materials.values()} | {m.id for m in getattr(scene, "materials", [])} | set(PBR) | ({"marking"} if m11_enabled else set()))):
+    required_surface_ids = {
+        "asphalt", "bay_asphalt", "marking", "sidewalk", "curb", "facade_plinth",
+        "concrete", "grass", "yard_stone", "plaza_stone", "building",
+    }
+    for i, mid in enumerate(sorted({m.id for m in scene.extra_materials.values()} |
+                                   {m.id for m in getattr(scene, "materials", [])} |
+                                   set(PBR) | required_surface_ids)):
         legacy = PBR.get(mid)
         if material_binder is not None:
             role = role_by_id.get(mid)
@@ -949,6 +958,8 @@ def upgrade_ecology_assets(scene, cfg: dict, seed: int) -> dict:
                 bound = material_binder.bind(
                     role, slot_id=mid,
                     wear_profile="weathered" if mid.startswith(("wall_", "roof_")) else "moderate")
+                if bound is None:
+                    raise ValueError(f"M13 material role has no strict CC0 outdoor binding: {mid} -> {role}")
             aid = bound.asset_id if bound is not None else legacy
         elif m11_enabled:
             # Glass, powder-coated metal and automotive paint have authored
@@ -1009,7 +1020,8 @@ def attach_catalog_to_world(world, scene, cfg: dict) -> None:
             role = {"asphalt": "road_asphalt", "bay_asphalt": "road_asphalt",
                     "marking": "road_asphalt", "grass": "grass",
                     "sidewalk": "sidewalk_paver", "curb": "curb_stone",
-                    "concrete": "wall_concrete", "yard_stone": "sidewalk_paver",
+                    "concrete": "wall_concrete", "facade_plinth": "wall_concrete",
+                    "yard_stone": "sidewalk_paver",
                     "plaza_stone": "sidewalk_paver"}.get(mat.id,
                     "wall_plaster" if mat.id.startswith("wall_") else
                     "roof_tile" if mat.id.startswith("roof_") else None)

@@ -263,3 +263,12 @@
 - Preserve the truth-stream gate. A first campus plan contained one obstacle-intersecting camera, so that pose was replaced and recaptured. The failed attempt is retained in the capture log and the repaired run is the one used for QA.
 - Do not turn the available 12-frame inspection captures into a claimed 25-frame drive. Do not turn the three offline material hashes into a claimed three-group UE render. Keep `milestone_accepted=false` until those required experiments and the M13-specific frozen perception run are actually executed.
 - The 25-frame dry/wet drive requirement was later met with the frozen M12-A `t74_bwd` pose sequence. The M13-specific frozen perception run was attempted through the normal CLI and failed at the declared dependency boundary (`No module named torch`), so its metrics remain unreported.
+
+## 2027-01-02 · M13.2 material precision and real-engine boundary
+
+- MaterialBinder treats an authored `material_profile.surface_role` as an exact contract. Legacy catalog records are accepted only through outdoor semantic tags and an explicit deny list. Missing required M13 roles are errors, while `asset_mode="proxy"` remains untouched.
+- Software Lumen captures retain the imported HDRI as a low-energy ambient cubemap in addition to the physical sun. This is environment radiance, not a post-capture pixel patch, and it removes the zero-radiance shadow failure observed when the cubemap was cleared.
+- The UE Python binding reports `MSM_CLEAR_COAT` but has no `MP_CLEAR_COAT` or `MP_CLEAR_COAT_ROUGHNESS` enum members. Authored coat nodes and the shading model are retained and the limitation is surfaced in logs and evidence. No unsupported property name is invented.
+- Three material seeds have genuine local UE builds and captures. Only seed 1301 has the full 25-frame drive. Seeds 1302 and 1303 are one-frame SM6 smoke captures that prove the material-seed maps load and render, not full trajectory validation.
+- Frozen Sim2Real runs were executed against the trusted source episodes with unchanged M12-B limits. They pass as direct source audits and have zero pooled gain because no neural candidate was provided. This is recorded separately from `--promote` eligibility.
+- WSL2 Gazebo regression remains a five-map product1_rover smoke. M13 UE bundles do not generate SDF, so no M13-specific Gazebo claim is made.

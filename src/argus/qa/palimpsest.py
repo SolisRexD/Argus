@@ -253,7 +253,14 @@ def _ecology(world, wd, grid):
         total += 1
         if "ecology" not in n.tags:
             continue  # Street and plaza plantings are not natural recruits.
-        biome, = set(n.tags).intersection(("riparian", "broadleaf", "conifer"))
+        biomes = set(n.tags).intersection(("riparian", "broadleaf", "conifer"))
+        # Rocks and M13 ground-cover recruits may carry the generic ecology
+        # tag without belonging to one of the three statistical tree habitats.
+        # They still count toward total vegetation, while habitat tests use
+        # only authored biome roots.
+        if len(biomes) != 1:
+            continue
+        biome = next(iter(biomes))
         if n.geometry.kind == "asset":
             # Catalog-mode vegetation keeps the deterministic M6 root in the
             # semantic attributes while replacing the proxy mesh with a real

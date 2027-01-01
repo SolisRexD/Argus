@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import hashlib
 import math
 import random
+from pathlib import Path
 from typing import Any, Mapping
 
 
@@ -36,6 +37,30 @@ ROLE_HINTS: dict[str, tuple[str, ...]] = {
     "mud": ("mud", "soil", "dirt", "ground"),
     "water": ("water", "river", "wet"),
     "decal": ("decal", "stain", "damage", "manhole", "marking"),
+}
+
+# The publisher's older records predate ``material_profile.surface_role`` and
+# use ``pcg.slot_tags`` instead. These guards keep that compatibility path
+# semantic instead of accepting arbitrary vocabulary matches. In particular,
+# indoor fabrics, wallpapers, floor tiles and gravel must never become an
+# outdoor road, wall, roof or grass binding.
+_OUTDOOR_DENY = ("denim", "fabric", "carpet", "wallpaper", "gravel", "pebble",
+                 "floor_tile", "floor_tiles", "tiled_floor", "parquet")
+_ROLE_FALLBACK_IDS: dict[str, tuple[str, ...]] = {
+    "road_asphalt": ("polyhaven_asphalt_01", "polyhaven_road_damaged_clean", "polyhaven_worn_asphalt"),
+    "sidewalk_paver": ("polyhaven_brick_pavement", "polyhaven_brick_pavement_02", "polyhaven_brushed_concrete_03"),
+    "curb_stone": ("polyhaven_brushed_concrete_03", "polyhaven_beige_wall_001"),
+    "wall_plaster": ("polyhaven_painted_plaster_wall", "polyhaven_blue_plaster_weathered", "polyhaven_white_plaster_02"),
+    "wall_brick": ("polyhaven_brick_wall_001", "polyhaven_brick_wall_02", "polyhaven_stone_brick_wall_001"),
+    "wall_concrete": ("polyhaven_brushed_concrete_03", "polyhaven_beige_wall_001"),
+    "roof_tile": ("polyhaven_clay_roof_tiles", "polyhaven_ceramic_roof_01", "polyhaven_grey_roof_01"),
+    "roof_flat": ("polyhaven_brushed_concrete_03", "polyhaven_anti_slip_concrete"),
+    "grass": ("polyhaven_leafy_grass", "polyhaven_grass_medium_01", "polyhaven_grass_bermuda_01"),
+    "metal_painted": ("polyhaven_painted_metal_shutter", "polyhaven_blue_metal_plate"),
+    "metal_dark": ("polyhaven_metal_plate", "polyhaven_factory_wall"),
+    "metal_rusted": ("polyhaven_rusty_metal", "polyhaven_rusty_metal_grid"),
+    "metal_corrugated": ("polyhaven_box_profile_metal_sheet", "polyhaven_painted_metal_shutter"),
+    "wood_weathered": ("polyhaven_old_wood_floor", "polyhaven_wood_floor_worn"),
 }
 
 DEFAULT_TILE_M = {
@@ -79,6 +104,103 @@ def _haystack(asset: Mapping[str, Any]) -> str:
                        asset.get("semantic_class"), asset.get("open_vocab"),
                        asset.get("tags"), _profile(asset).get("surface_role")]
     return " ".join(str(v).lower() for v in vals)
+
+
+def _pcg(asset: Mapping[str, Any]) -> Mapping[str, Any]:
+    value = asset.get("pcg")
+    return value if isinstance(value, Mapping) else {}
+
+
+def _declared_role(asset: Mapping[str, Any]) -> str:
+    return str(_profile(asset).get("surface_role") or "").strip().lower()
+
+
+def _role_match(asset: Mapping[str, Any], role: str) -> bool:
+    """Match legacy records by authored outdoor surface metadata.
+
+    A declared role is authoritative. Records without one use only the
+    publisher's slot tags and surface classes, with an explicit deny list for
+    known indoor or foreign surface families.
+    """
+    declared = _declared_role(asset)
+    if declared:
+        return declared == role
+    text = _haystack(asset)
+    if any(word in text for word in _OUTDOOR_DENY):
+        return False
+    pcg = _pcg(asset)
+    env = pcg.get("environment") if isinstance(pcg.get("environment"), Mapping) else {}
+    if str(env.get("domain") or "").lower() == "indoor_only":
+        return False
+    tags = {str(x).lower() for x in (pcg.get("slot_tags") or [])}
+    surface = env.get("surface_class") or []
+    tags.update(str(x).lower() for x in (surface if isinstance(surface, (list, tuple, set)) else [surface]))
+    aid = str(asset.get("asset_id", "")).lower()
+    if role == "road_asphalt":
+        # The legacy publisher occasionally tagged cobblestone or setts as
+        # ``asphalt`` because they are road-capable.  They are valid paving
+        # materials, but they must never be selected for the asphalt lane.
+        return ("asphalt" in tags and "gravel" not in tags
+                and any(x in aid for x in ("asphalt", "bitumen", "tarmac", "road_damaged", "clean_asphalt"))
+                and not any(x in aid for x in ("medieval", "block", "cobble", "stone", "paving")))
+    if role == "sidewalk_paver":
+        return ("brick_wall" in tags or "wall_finish" in tags or "concrete" in tags) and any(
+            x in aid for x in ("pavement", "paver", "sidewalk", "brushed_concrete", "anti_slip_concrete"))
+    if role in {"curb_stone", "wall_concrete"}:
+        return ("concrete" in tags and "gravel" not in tags
+                and any(x in aid for x in ("concrete", "curb", "stone", "beige_wall")))
+    if role == "wall_plaster":
+        return (("wall_finish" in tags or "concrete" in tags)
+                and any(x in aid for x in ("plaster", "stucco", "painted_plaster", "blue_plaster", "white_plaster", "clay_plaster"))
+                and not any(x in aid for x in ("brick", "floor", "tile", "concrete_floor")))
+    if role == "wall_brick":
+        return "brick_wall" in tags and "floor" not in aid and "pavement" not in aid
+    if role == "roof_tile":
+        return (("roof_tile" in tags or "roof_panel" in tags)
+                and any(x in aid for x in ("roof", "tile", "ceramic"))
+                and not any(x in aid for x in ("floor", "pavement", "checkered", "rubber", "denim", "carpet", "thatch", "marble", "mosaic")))
+    if role == "roof_flat":
+        return (("concrete" in tags or "roof_panel" in tags)
+                and any(x in aid for x in ("concrete", "roof", "brushed"))
+                and not any(x in aid for x in ("tile", "ceramic", "floor")))
+    if role == "grass":
+        return "grass" in tags and "thatch" not in aid and "aerial" not in aid
+    if role.startswith("metal") or role == "metal":
+        if "metal_surface" not in tags:
+            return False
+        if role == "metal_painted":
+            return ("rust" not in aid and "corrugated" not in aid
+                    and any(x in aid for x in ("paint", "shutter", "plate", "container")))
+        if role == "metal_rusted":
+            return any(x in aid for x in ("rust", "oxidized"))
+        if role == "metal_corrugated":
+            return any(x in aid for x in ("corrugated", "sheet", "profile"))
+        return any(x in aid for x in ("metal_plate", "steel", "iron", "container", "shutter"))
+    if role.startswith("wood") or role == "wood":
+        return any(x in aid for x in ("wood", "timber", "bark"))
+    return False
+
+
+def _channels(asset: Mapping[str, Any]) -> dict[str, str]:
+    profile = _profile(asset)
+    value = profile.get("channels")
+    if isinstance(value, Mapping):
+        return {str(k): str(v) for k, v in value.items()}
+    out: dict[str, str] = {}
+    for item in asset.get("files", []) or []:
+        path = str(item.get("path", ""))
+        low = Path(path).name.lower()
+        if any(x in low for x in ("diffuse", "albedo", "basecolor", "base_color")):
+            out.setdefault("base_color", path)
+        elif "normal" in low:
+            out.setdefault("normal", path)
+        elif "roughness" in low:
+            out.setdefault("roughness", path)
+        elif "ao" in low or "occlusion" in low:
+            out.setdefault("ao", path)
+        elif any(x in low for x in ("displacement", "height", "depth")):
+            out.setdefault("height", path)
+    return out
 
 
 def _stable_int(seed: int, role: str, slot_id: str | None = None) -> int:
@@ -135,12 +257,14 @@ class MaterialBinder:
                 continue
             if str(asset.get("scale_tier") or pcg_meta.get("scale_tier") or "").lower() == "macro_aerial":
                 continue
-            profile = _profile(asset)
-            declared = str(profile.get("surface_role") or "").lower()
-            if declared and (declared == role or role in declared):
+            if _role_match(asset, role):
                 out.append(asset)
-            elif any(token in _haystack(asset) for token in wanted):
-                out.append(asset)
+        if not out:
+            entries = {str(a.get("asset_id")): a for a in self.catalog.get("assets", [])}
+            out = [entries[aid] for aid in _ROLE_FALLBACK_IDS.get(role, ())
+                   if aid in entries and entries[aid].get("license_tier") == CC0
+                   and entries[aid].get("category") == "texture_pbr"
+                   and _role_match(entries[aid], role)]
         return sorted(out, key=lambda a: str(a.get("asset_id", "")))
 
     def bind(self, surface_role: str, *, slot_id: str | None = None,
@@ -162,9 +286,7 @@ class MaterialBinder:
             tile = _tile_size(tile_value, default_tile)
         except ValueError:
             tile = _tile_size(default_tile, default_tile)
-        channels = profile.get("channels") or {}
-        if not isinstance(channels, Mapping):
-            channels = {}
+        channels = _channels(asset)
         if wetness is None:
             wetness = .72 if self.weather_preset in {"overcast_wet", "rain", "wet"} else 0.0
         result = MaterialBinding(role, str(asset["asset_id"]), tile,

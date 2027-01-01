@@ -182,10 +182,12 @@ def _daylight_capture(comp):
         "motion_blur_amount": 0.,
     }
     if lumen:
-        try:
-            settings.set_editor_property("ambient_cubemap", None)
-        except Exception:
-            pass
+        # Software Lumen still needs a low-energy sky fill for deep shadowed
+        # surfaces on the SM6 capture path.  Keep the physical sun and Lumen
+        # GI authoritative, while using the imported HDRI as environment
+        # radiance instead of leaving those pixels at zero.
+        values["ambient_cubemap_intensity"] = .32
+        settings.set_editor_property("ambient_cubemap", cube)
     else:
         values["ambient_cubemap_intensity"] = .38
         settings.set_editor_property("ambient_cubemap", cube)

@@ -468,6 +468,27 @@ class UE5Adapter(EngineAdapter):
             })
         return {"sky": sky, "ambient": env.ambient, "lights": lights}
 
+    @staticmethod
+    def _m13_weather_contract(world) -> dict:
+        """Return the small root-level weather contract consumed by UE5."""
+        ext = world.extensions.get("m13") or {}
+        preset = str(ext.get("weather_preset", "daylight_dry"))
+        wetness = 0.78 if preset in {"overcast_wet", "rain", "wet"} else 0.0
+        return {
+            "weather_preset": preset,
+            "wetness": wetness,
+            "m13_lumen": bool(ext.get("m13_lumen", True)),
+            "capture_normal": bool(ext.get("capture_normal", True)),
+            "weather": {
+                "preset": preset,
+                "wetness": wetness,
+                "cloud_coverage": 0.82 if wetness else 0.28,
+                "sun_intensity": 3.2 if wetness else 5.0,
+                "sky_intensity": 1.65 if wetness else 2.05,
+                "fog_density": 0.0018 if wetness else 0.00035,
+            },
+        }
+
     def compile(self, world, world_dir, out_dir, bundle_assets=False):
         out = Path(out_dir) / "ue5"
         self._common(world, world_dir, out, bundle_assets)
@@ -520,7 +541,12 @@ class UE5Adapter(EngineAdapter):
         if "m12a" in world.extensions:
             manifest["m12a"] = world.extensions["m12a"]
         if "m13" in world.extensions:
-            manifest["m13"] = world.extensions["m13"]
+            m13 = dict(world.extensions["m13"])
+            manifest["m13"] = m13
+            # Keep weather controls at the manifest root as well as in the
+            # provenance extension.  The UE runtime consumes this small,
+            # engine-facing contract before it creates any material graph.
+            manifest.update(self._m13_weather_contract(world))
         if "m13_lumen" in world.extensions:
             manifest["m13_lumen"] = world.extensions["m13_lumen"]
         if m7_mode:

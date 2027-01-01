@@ -183,7 +183,7 @@ class RoadScene:
         return nid
 
     def add_cyl(self, nid: str, cx: float, cy: float, base_z: float, r: float, h: float, cls: str,
-                mat: str | None = None, friction: float = 0.7):
+                mat: str | None = None, friction: float = 0.7, tags: list[str] | None = None):
         self.nodes.append(Node(
             id=nid,
             transform=Transform(t=(float(cx), float(cy), float(base_z + h / 2))),
@@ -191,6 +191,7 @@ class RoadScene:
             semantic=Semantic(cls=cls, instance_id=len(self.nodes) + 1),
             physics=Physics(friction=friction),
             material=mat,
+            tags=list(tags or []),
         ))
         return nid
 

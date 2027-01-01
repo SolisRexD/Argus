@@ -27,6 +27,11 @@ def _map_path() -> str:
 MAP_PATH = _map_path()
 
 
+def _m13_3a() -> bool:
+    """M13 manifests expose the Lumen flag at the root for the UE runtime."""
+    return bool(M.get("m13") or M.get("m13_lumen") or M.get("m12a"))
+
+
 def vec(a):
     return unreal.Vector(float(a[0]), float(a[1]), float(a[2]))
 
@@ -236,6 +241,7 @@ def _leaf_sample(material, texture, lit_foliage=True):
 
 def _foliage_slots(mesh):
     """Pair a lit canopy with an ID material using the very same cutout."""
+    m13_runtime = ("m13" in M or "m13_lumen" in M or "m12a" in M)
     key = mesh.get_path_name()
     if key not in _FOLIAGE_SLOTS:
         slots = {}
@@ -248,7 +254,7 @@ def _foliage_slots(mesh):
                 raise RuntimeError(f"Missing leaf atlas on {mat.get_name()}")
             name = "M_ArgusLeaf_" + mat.get_name()
             folder = SURFACES
-            if "m12a" in M:
+            if ("m13" in M or "m13_lumen" in M or "m12a" in M):
                 # Multiple glTF variants use the same atlas. Both the lit
                 # shader and the CPD shader depend only on that texture.
                 folder = "/Game/Argus/Materials/Canopy_v1"
@@ -271,10 +277,10 @@ def _foliage_slots(mesh):
                 # The AST-isolated legacy test harness supplies MEL but not
                 # the M13 wrapper. Keep a real editor recompile in that path.
                 MEL.recompile_material(leaf)
-            if "m12a" not in M:
+            if not m13_runtime:
                 EAL.save_loaded_asset(leaf)
             build_instance_material(name + "_ID", tex, folder)
-            if "m12a" in M:
+            if m13_runtime:
                 # Let the final compile barrier and dirty-package save batch
                 # all newly-created pairs, rather than waiting per texture.
                 _LEAF_PAIRS[path] = leaf
@@ -487,12 +493,23 @@ def _apply_layered_wear(asset, role, base_source, rough_source, ao_source=None, 
     # the graph for inspection and are scaled in metres by the parameter.
     object_pos = MEL.create_material_expression(asset, unreal.MaterialExpressionObjectPositionWS, -120, -240)
     local_bounds = MEL.create_material_expression(asset, unreal.MaterialExpressionObjectLocalBounds, -120, -320)
-    wet_tint = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 220, -180)
-    wet_factor = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant3Vector, 40, -80)
-    wet_factor.set_editor_property("constant", unreal.LinearColor(.88, .90, .94, 1.0))
+    # Wet porous surfaces darken by 1 - 0.38 * Wetness.  Keeping the factor
+    # in the graph makes dry and wet captures differ through the same material
+    # contract instead of a post-process colour cheat.
+    wet_drop = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, 40, -80)
+    wet_drop.set_editor_property("r", .38)
+    wet_drop_mul = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 220, -80)
+    _connect_expr(wetness, "", wet_drop_mul, "A")
+    _connect_expr(wet_drop, "", wet_drop_mul, "B")
+    wet_scale = MEL.create_material_expression(asset, unreal.MaterialExpressionSubtract, 390, -80)
+    wet_one = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, 220, -20)
+    wet_one.set_editor_property("r", 1.0)
+    _connect_expr(wet_one, "", wet_scale, "A")
+    _connect_expr(wet_drop_mul, "", wet_scale, "B")
+    wet_tint = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 560, -180)
     _connect_expr(base_source, "", wet_tint, "A")
-    _connect_expr(wet_factor, "", wet_tint, "B")
-    base_mix = MEL.create_material_expression(asset, unreal.MaterialExpressionLinearInterpolate, 500, -180)
+    _connect_expr(wet_scale, "", wet_tint, "B")
+    base_mix = MEL.create_material_expression(asset, unreal.MaterialExpressionLinearInterpolate, 760, -180)
     _connect_expr(base_source, "", base_mix, "A")
     _connect_expr(wet_tint, "", base_mix, "B")
     _connect_expr(wetness, "", base_mix, "Alpha")
@@ -518,6 +535,23 @@ def _apply_layered_wear(asset, role, base_source, rough_source, ao_source=None, 
         _connect_expr(rough_out, "", rough_add, "A")
         _connect_expr(height_mul, "", rough_add, "B")
         rough_out = rough_add
+    # World-space sub-metre aggregate breaks up 1K tiling and supplies the
+    # visible asphalt/concrete micro-particle response at 0.25--0.45 m.
+    micro_noise = MEL.create_material_expression(asset, unreal.MaterialExpressionNoise, 300, 380)
+    try:
+        micro_noise.set_editor_property("scale", 3.0)
+        micro_noise.set_editor_property("quality", 1)
+    except Exception:
+        pass
+    micro_gain = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, 470, 430)
+    micro_gain.set_editor_property("r", .045)
+    micro_delta = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 620, 380)
+    _connect_expr(micro_noise, "", micro_delta, "A")
+    _connect_expr(micro_gain, "", micro_delta, "B")
+    rough_micro = MEL.create_material_expression(asset, unreal.MaterialExpressionAdd, 780, 60)
+    _connect_expr(rough_out, "", rough_micro, "A")
+    _connect_expr(micro_delta, "", rough_micro, "B")
+    rough_out = rough_micro
     _connect_prop(rough_out,"",unreal.MaterialProperty.MP_ROUGHNESS)
     if ao_source is not None:
         ao_mix = MEL.create_material_expression(asset, unreal.MaterialExpressionMultiply, 180, 180)
@@ -558,7 +592,7 @@ def build_pbr_materials():
         if mat_rec["id"] == "water":
             continue
         mid = mat_rec["id"]
-        paving = "m12a" in M and mid in ("asphalt", "bay_asphalt", "concrete", "bridge_concrete")
+        paving = _m13_3a() and mid in ("asphalt", "bay_asphalt", "concrete", "bridge_concrete", "sidewalk", "curb")
         asset = _new_surface(f"M_{mid}")
         try:
             asset.set_editor_property("two_sided", True)
@@ -712,11 +746,15 @@ def build_pbr_materials():
                 _linear_sampler(height_source)
                 _connect_expr(_coords(-600, 600), "", height_source, "UVs")
 
-        if mid == "window_glass" and "m12a" in M:
+        if mid == "window_glass" and _m13_3a():
             asset.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
             asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
             spec = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -280, 540)
-            spec.set_editor_property("r", float(M["m12a"]["glass_specular"]))
+            if "m12a" in M and "glass_specular" in M["m12a"]:
+                spec_value = float(M["m12a"]["glass_specular"])
+            else:
+                spec_value = float((M.get("m12a") or {}).get("glass_specular", .8))
+            spec.set_editor_property("r", spec_value)
             _connect_prop(spec, "", unreal.MaterialProperty.MP_SPECULAR)
             unreal.log(f"ARGUS_GLASS linear={c} roughness={mat_rec['roughness']} "
                        f"specular={spec.get_editor_property('r')} blend={asset.get_editor_property('blend_mode')}")
@@ -724,6 +762,33 @@ def build_pbr_materials():
             metal = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -280, 420)
             metal.set_editor_property("r", float(mat_rec["metallic"]))
             _connect_prop(metal, "", unreal.MaterialProperty.MP_METALLIC)
+        if mid.startswith("paint_"):
+            # Vehicle paint uses the true clear-coat lobe.  The base material
+            # remains opaque, so instance and semantic truth are unchanged.
+            try:
+                if hasattr(unreal.MaterialShadingModel, "MSM_CLEAR_COAT"):
+                    asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+                coat = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -280, 560)
+                coat.set_editor_property("r", .82)
+                coat_rough = MEL.create_material_expression(asset, unreal.MaterialExpressionConstant, -80, 560)
+                coat_rough.set_editor_property("r", .12)
+                # UE 5.8's Python enum spelling differs between installed
+                # editor builds. Resolve both spellings and retain explicit
+                # parameters when the binding omits the optional lobe pins.
+                coat_prop = next((getattr(unreal.MaterialProperty, n, None)
+                                  for n in ("MP_CLEAR_COAT", "MP_CLEARCOAT") if hasattr(unreal.MaterialProperty, n)), None)
+                coat_rough_prop = next((getattr(unreal.MaterialProperty, n, None)
+                                        for n in ("MP_CLEAR_COAT_ROUGHNESS", "MP_CLEARCOAT_ROUGHNESS")
+                                        if hasattr(unreal.MaterialProperty, n)), None)
+                if coat_prop is not None:
+                    _connect_prop(coat, "", coat_prop)
+                if coat_rough_prop is not None:
+                    _connect_prop(coat_rough, "", coat_rough_prop)
+                if coat_prop is None or coat_rough_prop is None:
+                    unreal.log_warning("ARGUS_CLEARCOAT Python binding lacks clear-coat pins; retained authored coat nodes")
+                unreal.log(f"ARGUS_CLEARCOAT material={mid} metallic={mat_rec.get('metallic', .5)} roughness=.12")
+            except Exception as exc:
+                unreal.log_warning(f"ARGUS_CLEARCOAT optional pin setup skipped for {mid}: {exc}")
         if rough_source is not None:
             _apply_layered_wear(asset, mat_rec.get("surface_role", mid), base_node, rough_source,
                                 ao_source=ao_source, height_source=height_source)
@@ -876,7 +941,10 @@ def build_terrain_splat_material():
     source = ROOT / rel
     if not source.is_file():
         raise RuntimeError(f"Argus: terrain splatmap missing: {source}")
-    asset = _new_surface("M_ArgusTerrainSplat")
+    # M13's graph is intentionally isolated from the older M12-A package.
+    # Reusing that package can retain stale Custom pins after an editor
+    # restart, which makes SM6 report a false missing-input compile error.
+    asset = _new_surface("M_ArgusTerrainSplat_M13" if _m13_3a() else "M_ArgusTerrainSplat")
     asset.set_editor_property("material_domain", unreal.MaterialDomain.MD_SURFACE)
     asset.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     try:
@@ -1272,6 +1340,7 @@ def _daylight_sun(sky, sky_comp):
     """A single low sun supplies direct light and contact shadows."""
     az = float(sky.get("sun_azimuth_deg", 135.))
     el = 30.
+    weather = M.get("weather") or {}
     sun = EAA.spawn_actor_from_class(
         unreal.DirectionalLight, unreal.Vector(0, 0, 1000),
         unreal.Rotator(roll=0., pitch=-el, yaw=az))
@@ -1280,7 +1349,7 @@ def _daylight_sun(sky, sky_comp):
     comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
     comp.set_editor_property("cast_shadows", True)
     comp.set_editor_property("atmosphere_sun_light", True)
-    comp.set_editor_property("intensity", 9.)
+    comp.set_editor_property("intensity", float(weather.get("sun_intensity", 5.0)))
     # FColor positional arguments follow BGRA in the reflected 5.8 API.
     comp.set_editor_property("light_color", unreal.Color(r=255, g=237, b=214, a=255))
     comp.set_editor_property("light_source_angle", .535)
@@ -1320,9 +1389,10 @@ def spawn_environment():
     if hasattr(unreal, "ExponentialHeightFog"):
         fog_actor = EAA.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0), unreal.Rotator())
         fog_actor.set_actor_label("Argus_DistantHaze")
-        fog_actor.component.set_editor_property("fog_density", .005 if "m12a" in M else .00015)
+        weather = M.get("weather") or {}
+        fog_actor.component.set_editor_property("fog_density", float(weather.get("fog_density", .005 if _m13_3a() else .00015)))
         fog_actor.component.set_editor_property("fog_height_falloff", 0.2)
-        if "m12a" in M:
+        if _m13_3a():
             fog_actor.component.set_editor_property("start_distance", 3200.)
             fog_actor.component.set_editor_property("fog_max_opacity", .32)
     sky_actor = EAA.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500), unreal.Rotator())
@@ -1341,7 +1411,8 @@ def spawn_environment():
             sky_comp.set_editor_property(prop, value)
         except Exception as exc:
             unreal.log_warning(f"Argus: SkyLight property {prop} unavailable: {exc}")
-    sky_comp.set_editor_property("intensity", 2.2)
+    weather = M.get("weather") or {}
+    sky_comp.set_editor_property("intensity", float(weather.get("sky_intensity", 2.2)))
     if hdri_id and hdri_file:
         hits = list((ROOT / "assets" / hdri_id).rglob(hdri_file)) if (ROOT / "assets" / hdri_id).is_dir() else []
         if hits:
@@ -1357,7 +1428,7 @@ def spawn_environment():
         sky_comp.set_editor_property("real_time_capture", True)
     except Exception as exc:
         raise RuntimeError(f"Argus: cannot configure captured-scene SkyLight: {exc}") from exc
-    if "m12a" in M:
+    if _m13_3a():
         _daylight_sun(sky, sky_comp)
         return sky_actor
 
@@ -1500,7 +1571,7 @@ def build_instance_material(name="M_ArgusInstance", leaf_texture=None, folder=SU
     _connect_expr(channels[2], "", rgb, "B")
     _connect_prop(rgb, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     _recompile_checked(asset)
-    if not leaf_texture or "m12a" not in M:
+    if not leaf_texture or not _m13_3a():
         EAL.save_loaded_asset(asset)
     return asset
 
@@ -1553,7 +1624,7 @@ def _prepare_clean_level():
         decal_cls = getattr(unreal, "DecalActor", None)
         if decal_cls is not None:
             cleanup_types.append(decal_cls)
-        if "m12a" in M and hasattr(unreal, "VolumetricCloud"):
+        if _m13_3a() and hasattr(unreal, "VolumetricCloud"):
             cleanup_types.append(unreal.VolumetricCloud)
         cleanup_tuple = tuple(cleanup_types)
         EAA.destroy_actors([a for a in EAA.get_all_level_actors() if isinstance(a, cleanup_tuple)])
@@ -1614,7 +1685,7 @@ def main():
     _finish_compilation()
     LES.save_current_level()
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-    if "m12a" in M:
+    if _m13_3a():
         unreal.log(f"ARGUS_CANOPY unique_pairs={len(_LEAF_PAIRS)} meshes={len(_FOLIAGE_SLOTS)}")
     unreal.log(f"ARGUS_UE5_BUILD_DONE spawned={spawned}/{len(M['actors'])} map={MAP_PATH}")
 

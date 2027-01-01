@@ -377,7 +377,9 @@ def _stochastic_street_details(scene, space, ribbons, stream, *, density=.65,
             if role == "weed_clump":
                 height = float(np.clip(lognormal(-.7, .22, seed=local_seed + child_index + 3), .22, .62))
                 scene.add_cyl(f"clutter_{e.edge_id}_{child_index}", *xy, z,
-                              radius*.45, height, "bush", mat="planter")
+                              radius*.45, height, "bush", mat="planter",
+                              tags=["stochastic_clutter", "cluster", "weed_clump",
+                                    "vegetation", "grass"])
             elif role == "bin":
                 height = float(np.clip(lognormal(-.2, .14, seed=local_seed + child_index + 5), .65, .9))
                 scene.add_cyl(f"clutter_{e.edge_id}_{child_index}", *xy, z,
@@ -550,6 +552,12 @@ def populate_ecology(scene: RoadScene, field: HydrologyField, graph: TensorGraph
     _plaza_life(scene, space, stream.derive("plaza").rng())
     _parking(scene, space, roads, graph, lots, theme, stream.derive("parking").rng())
     _avenues(scene, space, roads, theme, stream.derive("avenues").rng())
+    if cfg.get("m13", False):
+        # Keep the historical avenue graph byte-compatible.  The explicit
+        # tree-pit contract is an M13-only annotation consumed by grounding QA.
+        for node in scene.nodes:
+            if "street_tree" in node.tags:
+                node.tags.append("tree_pit")
     if cfg.get("m13_stochastic", False) or cfg.get("m13", False):
         _stochastic_street_details(scene, space, roads, stream.derive("m13_clutter"),
                                    density=cfg.get("clutter_density", .65),
