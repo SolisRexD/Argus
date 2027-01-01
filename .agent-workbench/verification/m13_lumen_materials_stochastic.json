@@ -1,6 +1,6 @@
 {
   "milestone": "M13.1",
-  "status": "real_engine_dry_wet_campus_verified_partial",
+  "status": "real_engine_dry_wet_campus_and_25f_drive_verified_partial",
   "milestone_accepted": false,
   "base_commit": "0a51f64",
   "implementation_commit": "local main commit reported with this evidence file",
@@ -633,13 +633,84 @@
           "automation_condition_errors": 13
         }
       }
+    },
+    "drives": {
+      "river_valley_town_800m_m13_dry_drive": {
+        "world": "river_valley_town_800m_m13_dry_v2",
+        "frames": 25,
+        "qa_passed": true,
+        "bad_frames": 0,
+        "depth_alignment_min": 1.0,
+        "normal_alignment_min": 0.9999995177469135,
+        "sem_vs_inst_parity_min": 0.9999985532407407,
+        "crushed_black_ratio": 0.00047639469923199744,
+        "video_gate": {
+          "frames": 25,
+          "lane": "t74_bwd",
+          "fps": 12,
+          "elapsed_s": 2.0,
+          "distance_m": 12.000061745705205,
+          "max_lane_deviation_m": 0.0005867356717665978,
+          "min_clearance_m": 2.0181076484351674,
+          "min_speed_mps": 6.000029475022078,
+          "max_speed_mps": 6.0000316175493555,
+          "max_rotation_step_deg": 0.05901046847966504,
+          "max_acceleration_mps2": 0.07484011519382067,
+          "distinct_rgb_frames": 25,
+          "checked_streams": [
+            "rgb",
+            "semantic",
+            "instance",
+            "depth",
+            "normal",
+            "edge"
+          ],
+          "violations": 0
+        },
+        "capture_log": "m13_dry_drive25_capture.log"
+      },
+      "river_valley_town_800m_m13_wet_drive": {
+        "world": "river_valley_town_800m_m13_wet",
+        "frames": 25,
+        "qa_passed": true,
+        "bad_frames": 0,
+        "depth_alignment_min": 1.0,
+        "normal_alignment_min": 0.9999995177469135,
+        "sem_vs_inst_parity_min": 0.9999985532407407,
+        "crushed_black_ratio": 0.00047639469923199744,
+        "video_gate": {
+          "frames": 25,
+          "lane": "t74_bwd",
+          "fps": 12,
+          "elapsed_s": 2.0,
+          "distance_m": 12.000061745705205,
+          "max_lane_deviation_m": 0.0005867356717665978,
+          "min_clearance_m": 2.0181076484351674,
+          "min_speed_mps": 6.000029475022078,
+          "max_speed_mps": 6.0000316175493555,
+          "max_rotation_step_deg": 0.05901046847966504,
+          "max_acceleration_mps2": 0.07484011519382067,
+          "distinct_rgb_frames": 25,
+          "checked_streams": [
+            "rgb",
+            "semantic",
+            "instance",
+            "depth",
+            "normal",
+            "edge"
+          ],
+          "violations": 0
+        },
+        "capture_log": "m13_wet_drive25_capture.log"
+      }
     }
   },
   "m12b": {
     "frozen_limits_unchanged": true,
     "offline_contract_tests": "35 passed",
-    "real_m13_segformer_depth_any_v2_evaluation": "not run in this turn",
-    "baseline_reference": ".agent-workbench/verification/m12b_sim2real_baseline.json"
+    "real_m13_segformer_depth_any_v2_evaluation": "attempted with argus qa --sim2real; unavailable because torch is not installed in the offline environment",
+    "baseline_reference": ".agent-workbench/verification/m12b_sim2real_baseline.json",
+    "sim2real_attempt_error": "No module named torch"
   },
   "wsl2": {
     "distribution": "Ubuntu-24.04",
@@ -664,15 +735,15 @@
       ".agent-workbench/verification/m13_campus_street_rgb.png"
     ],
     "notes": [
-      "JPG panels are labeled with actual scope. The drive strip contains sampled 12-frame inspection outputs, not a fabricated 25-frame drive. The material sweep is a three-view single-seed panel, not three UE-rendered seeds."
+      "m13_drive_25f_strip.jpg now contains all 25 dry and 25 wet UE frames on the shared M12-A t74_bwd trajectory.",
+      "The material sweep remains a three-view single-seed panel, not three UE-rendered seeds.",
+      "The town compare semantic panel is the raw M13 truth stream, not a SegFormer prediction."
     ]
   },
   "scope_gaps": [
-    "25-frame continuous dry drive not run",
-    "25-frame continuous wet drive not run",
-    "M13 real SegFormer-B2/Depth Anything V2 evaluation not run",
+    "M13 real SegFormer-B2/Depth Anything V2 evaluation remains unavailable because torch is not installed offline",
     "three material_seed groups not UE-rendered, only offline geometry/material hash proof",
-    "M13-specific WSL2 Gazebo 200-step run not run"
+    "M13-specific WSL2 Gazebo 200-step run not run; existing WSL integration test passed"
   ],
   "decision": "milestone_accepted remains false until the listed scope gaps are closed; no threshold, provenance, or image was fabricated."
 }
