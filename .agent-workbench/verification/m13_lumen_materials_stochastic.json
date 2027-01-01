@@ -3,7 +3,7 @@
   "status": "real_engine_dry_wet_campus_verified_partial",
   "milestone_accepted": false,
   "base_commit": "0a51f64",
-  "implementation_commit": "4d59ae9",
+  "implementation_commit": "local main commit reported with this evidence file",
   "catalog_import": {
     "root": "E:/ArtLibrary",
     "selected_index": "E:/ArtLibrary/_catalog/MERGED_CATALOG_INDEX.json",
