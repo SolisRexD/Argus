@@ -17,7 +17,7 @@
       "texture_pbr": 146
     },
     "cc0_assets": 576,
-    "gpl_assets_isolated": 0,
+    "gpl_assets_isolated": 85,
     "license_policy": "license_tier == cc0",
     "gpl_bound": false,
     "import_mode": "reference_only",
