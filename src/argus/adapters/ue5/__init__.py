@@ -43,6 +43,10 @@ def _pbr_channels(record: dict | None) -> dict[str, str]:
             out["roughness"] = Path(rel).name
         elif any(k in low for k in ("nor_dx", "normal_dx", "nor_gl", "normal_gl", "normal")) and "normal" not in out:
             out["normal"] = Path(rel).name
+        elif any(k in low for k in ("ambient_occlusion", "occlusion", "_ao", "ao_")) and "ao" not in out:
+            out["ao"] = Path(rel).name
+        elif any(k in low for k in ("displacement", "height", "depth")) and "height" not in out:
+            out["height"] = Path(rel).name
         elif any(k in low for k in ("arm", "orm", "ao_rough_metal")) and "arm" not in out:
             out["arm"] = Path(rel).name
     return out
@@ -174,7 +178,12 @@ class UE5Adapter(EngineAdapter):
         }
         if "facade_detail" in node.tags:
             rec["facade_owner"] = node.semantic.attributes["building_id"]
-        if "decal" in node.tags and "m11" in world.extensions:
+        # M13 also uses the word ``decal`` for tiny baked road-wear prisms.
+        # Only ArtLibrary decal slots have channel files and should become a
+        # UE Deferred DecalActor.  Keeping the geometry decals as normal
+        # static meshes preserves their semantic/instance truth.
+        if ("decal" in node.tags and "m11" in world.extensions
+                and node.semantic.attributes.get("decal_asset_id")):
             attrs = node.semantic.attributes
             rec["decal_channels"] = attrs["decal_channels"]
             rec["decal_size_m"] = attrs["decal_size_m"]
@@ -510,6 +519,10 @@ class UE5Adapter(EngineAdapter):
             manifest["vehicle_files"] = vehicle_paths
         if "m12a" in world.extensions:
             manifest["m12a"] = world.extensions["m12a"]
+        if "m13" in world.extensions:
+            manifest["m13"] = world.extensions["m13"]
+        if "m13_lumen" in world.extensions:
+            manifest["m13_lumen"] = world.extensions["m13_lumen"]
         if m7_mode:
             manifest.update({"mesh_dedup": mesh_dedup, "infra_batches": infra_batches,
                              "water_material": {"base_color": [0.03, 0.18, 0.24], "roughness": 0.06,
@@ -563,11 +576,11 @@ class UE5Adapter(EngineAdapter):
             "streams": ["rgb", "semantic", "instance", "depth"],
             "orthophoto_interface": "argus.datasets.orthophoto.publish_photographic_ortho",
         }
-        if "m12a" in world.extensions:
+        if "m12a" in world.extensions or "m13" in world.extensions:
             converted["episode_meta"]["streams"].append("normal")
         if plan.get("spec", {}).get("kind") == "trajectory_video":
-            if "m12a" not in world.extensions:
-                raise ValueError("trajectory_video requires five-stream M12-A capture")
+            if "m12a" not in world.extensions and "m13" not in world.extensions:
+                raise ValueError("trajectory_video requires five-stream M12-A/M13 capture")
             converted["episode_meta"]["video"] = {**plan["spec"], "frame_count": len(plan["poses"])}
         atomic_write(out / "capture_plan.json", json.dumps(converted, indent=2, ensure_ascii=False))
         base["files"].append(str(out / "capture_plan.json"))

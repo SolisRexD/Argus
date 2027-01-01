@@ -72,4 +72,31 @@ def spatial_statistics(points,*,bounds=None):
     p=_points(points); nn=nearest_neighbor_distances(p)
     return {'count':int(len(p)),'clark_evans_R':clark_evans_index(p,bounds),'nearest_neighbor_mean':float(np.mean(nn)) if len(nn) else None}
 
-__all__=['nearest_neighbor_distances','clark_evans_index','lag_autocorrelation','shannon_entropy','normalized_entropy','periodicity_score','anti_periodicity','distribution_summary','spatial_statistics']
+def m13_world_statistics(world):
+    """Measure stochastic nodes from a generated WorldSpec, not a fixture.
+
+    The returned values are serializable and are intended for the M13 world
+    provenance block. Nodes without the M13 stochastic tag are ignored.
+    """
+    nodes = [n for n in getattr(world, 'nodes', [])
+             if 'stochastic_clutter' in (getattr(n, 'tags', None) or [])
+             or 'street_detail' in (getattr(n, 'tags', None) or [])]
+    points = np.asarray([getattr(n.transform, 't', (0., 0., 0.))[:2] for n in nodes], dtype=float)
+    bounds = None
+    if len(points) >= 2:
+        bounds = (float(points[:, 0].min()), float(points[:, 0].max()),
+                  float(points[:, 1].min()), float(points[:, 1].max()))
+    assets = [str(getattr(getattr(n, 'geometry', None), 'asset_id', '') or '') for n in nodes]
+    assets = [x for x in assets if x]
+    r = clark_evans_index(points, bounds) if len(points) >= 2 else float('nan')
+    periodic = periodicity_score(assets) if len(assets) >= 4 else 0.0
+    return {
+        'node_count': int(len(nodes)),
+        'clark_evans_R': float(r),
+        'clark_evans_pass': bool(np.isfinite(r) and r < .85),
+        'asset_sequence_periodicity_score': float(periodic),
+        'anti_periodicity_pass': bool(periodic < .65),
+        'sampling': 'generated_world_nodes',
+    }
+
+__all__=['nearest_neighbor_distances','clark_evans_index','lag_autocorrelation','shannon_entropy','normalized_entropy','periodicity_score','anti_periodicity','distribution_summary','spatial_statistics','m13_world_statistics']

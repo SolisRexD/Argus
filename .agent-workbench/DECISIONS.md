@@ -256,3 +256,9 @@
 - Prefer the merged ArtLibrary index when present and preserve the legacy index fallback. All visual binding remains reference-only and rejects every record whose license tier is not `cc0`.
 - Treat UE SM6/Lumen evidence as an execution gate. Static Python contracts and offline tests cannot substitute for a local editor run. Since the editor executable was not available, M13 is recorded as offline-implemented and not accepted.
 - Preserve M12-A ambient-cubemap daylight settings for manifests without the M13 marker. M13 manifests explicitly select Lumen, avoiding a regression in the established capture path.
+
+## 2027-01-01 · M13.1 real-engine evidence boundary
+
+- Use the local UE 5.8.3 executable when present and run one process at a time. The formal M13 renderer evidence reports D3D12, SM6 and Software Lumen with hardware ray tracing disabled because this RTX 5070 path was stable under the existing capture budget.
+- Preserve the truth-stream gate. A first campus plan contained one obstacle-intersecting camera, so that pose was replaced and recaptured. The failed attempt is retained in the capture log and the repaired run is the one used for QA.
+- Do not turn the available 12-frame inspection captures into a claimed 25-frame drive. Do not turn the three offline material hashes into a claimed three-group UE render. Keep `milestone_accepted=false` until those required experiments and the M13-specific frozen perception run are actually executed.

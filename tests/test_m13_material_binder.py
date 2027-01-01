@@ -8,13 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def catalog():
     return {"assets": [
-        {"asset_id": "a_asphalt", "category": "texture_pbr", "license_tier": "cc0",
+        {"asset_id": "a_asphalt", "category": "texture_pbr", "license_tier": "cc0", "visual_style": "photoreal",
          "semantic_hint": "road asphalt", "material_profile": {"surface_role": "road_asphalt", "physical_tile_size_m": 3.0, "channels": {"ao": "ao"}}},
-        {"asset_id": "b_asphalt", "category": "texture_pbr", "license_tier": "cc0",
+        {"asset_id": "b_asphalt", "category": "texture_pbr", "license_tier": "cc0", "visual_style": "photoreal",
          "semantic_hint": "road asphalt worn", "material_profile": {"surface_role": "road_asphalt", "physical_tile_size_m": 2.5}},
-        {"asset_id": "wall", "category": "texture_pbr", "license_tier": "cc0",
+        {"asset_id": "wall", "category": "texture_pbr", "license_tier": "cc0", "visual_style": "photoreal",
          "tags": ["brick", "wall"], "material_profile": {"surface_role": "wall_brick", "physical_tile_size_m": 1.2}},
-        {"asset_id": "gpl", "category": "texture_pbr", "license_tier": "gpl",
+        {"asset_id": "gpl", "category": "texture_pbr", "license_tier": "gpl", "visual_style": "photoreal",
          "semantic_hint": "road asphalt", "material_profile": {"surface_role": "road_asphalt", "physical_tile_size_m": 9}},
     ]}
 
@@ -39,6 +39,16 @@ def test_apply_transmits_tile_and_channels():
     assert mat.uv_scale_m == (binding.physical_tile_size_m, binding.physical_tile_size_m)
     assert mat.textures.get("ao") == "ao"
     assert binding.wetness == .8
+
+
+def test_tile_size_list_and_slot_seed_are_supported():
+    data = catalog()
+    data["assets"][0]["material_profile"]["physical_tile_size_m"] = [2.0, 1.5]
+    binder = MaterialBinder(data, material_seed=3)
+    binding = binder.bind("road_asphalt", slot_id="sidewalk_a")
+    assert binding and binding.physical_tile_size_m == (2.0, 1.5)
+    other = binder.bind("road_asphalt", slot_id="sidewalk_b")
+    assert other and binding.slot_id != other.slot_id
 
 
 def test_catalog_mode_uses_material_roles_without_pool_length_cycles():

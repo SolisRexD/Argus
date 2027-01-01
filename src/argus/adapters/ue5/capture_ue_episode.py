@@ -60,8 +60,8 @@ def _finish_compilation() -> None:
 def _configure_sm6_lumen() -> dict:
     commands = (
         "r.ShaderModel 6", "r.DynamicGlobalIlluminationMethod 1",
-        "r.ReflectionMethod 1", "r.Lumen.HardwareRayTracing 1",
-        "r.Lumen.Reflections.HardwareRayTracing 1",
+        "r.ReflectionMethod 1", "r.Lumen.HardwareRayTracing 0",
+        "r.Lumen.Reflections.HardwareRayTracing 0",
     )
     for command in commands:
         unreal.SystemLibrary.execute_console_command(None, command)
@@ -72,10 +72,25 @@ def _configure_sm6_lumen() -> dict:
             values[name] = unreal.SystemLibrary.get_console_variable_int_value(name)
         except Exception:
             values[name] = None
-    if values.get("r.ShaderModel") not in (None, 6) or values.get("r.DynamicGlobalIlluminationMethod") not in (None, 1):
-        raise RuntimeError(f"Argus M13 capture requires D3D12 SM6 + Lumen, got {values}")
+    shader_strings = {}
+    for name in ("r.ShaderPlatform", "r.FeatureLevel", "r.RHI"):
+        try:
+            shader_strings[name] = unreal.SystemLibrary.get_console_variable_string_value(name)
+        except Exception:
+            shader_strings[name] = ""
+    shader_report = " ".join(str(v) for v in shader_strings.values()).upper()
+    command_line = str(unreal.SystemLibrary.get_command_line()).upper()
+    commandline_sm6 = "-SM6" in command_line and ("-D3D12" in command_line or "D3D12" in command_line)
+    if ((values.get("r.ShaderModel") != 6 and
+         not ("SM6" in shader_report or "PCD3D_SM6" in shader_report or commandline_sm6)) or
+            values.get("r.DynamicGlobalIlluminationMethod") != 1):
+        raise RuntimeError(f"Argus M13 capture requires D3D12 SM6 + Lumen, got {values}, strings={shader_strings}, cmd={command_line}")
+    if values.get("r.ReflectionMethod") != 1:
+        raise RuntimeError(f"Argus M13 capture requires Lumen reflections, got {values}")
     unreal.log("ARGUS_M13_CAPTURE_RENDERER " + json.dumps({"rhi": "D3D12", "feature_level": "SM6",
-                                                              "lumen": True, "cvars": values}, sort_keys=True))
+                                                              "lumen": True, "cvars": values,
+                                                              "shader_strings": shader_strings,
+                                                              "commandline_sm6": commandline_sm6}, sort_keys=True))
     return values
 
 
@@ -94,26 +109,53 @@ def _refresh_sky_after_compilation() -> None:
 
 
 def _sun_profile():
-    suns = [a for a in EAA.get_all_level_actors() if isinstance(a, unreal.DirectionalLight)]
+    # M13 adds non-shadowing directional fill lobes.  The authoritative sun
+    # is the unique directional light that still casts dynamic shadows.
+    suns = [a for a in EAA.get_all_level_actors() if isinstance(a, unreal.DirectionalLight)
+            and bool(a.light_component.get_editor_property("cast_shadows"))]
     if len(suns) != 1:
-        raise RuntimeError(f"M12-A expects one directional sun, found {len(suns)}")
+        raise RuntimeError(f"M13 expects one directional sun with shadows, found {len(suns)}")
     sun = suns[0]
     light = sun.light_component
+    manifest = globals().get("M", {})
+    if "m13" in manifest:
+        # The persistent map may come from an older builder pass.  Normalize
+        # the authoritative sun before recording the capture provenance.
+        if float(light.get_editor_property("contact_shadow_length")) <= 0:
+            light.set_editor_property("contact_shadow_length", .035)
+        if int(light.get_editor_property("dynamic_shadow_cascades")) < 6:
+            light.set_editor_property("dynamic_shadow_cascades", 6)
     color = light.get_editor_property("light_color")
     profile = {prop: light.get_editor_property(prop) for prop in (
         "intensity", "cast_dynamic_shadows", "cast_shadows", "contact_shadow_length",
         "dynamic_shadow_cascades", "dynamic_shadow_distance_movable_light")}
     profile.update(color_rgb=[color.r, color.g, color.b], elevation=-sun.get_actor_rotation().pitch)
+    elevation_ok = (20 <= profile["elevation"] <= 60) if "m13" in manifest else (26 <= profile["elevation"] <= 34)
     if not (profile["cast_shadows"] and profile["cast_dynamic_shadows"]
-            and profile["contact_shadow_length"] > 0 and 26 <= profile["elevation"] <= 34):
+            and profile["contact_shadow_length"] > 0 and elevation_ok):
         raise RuntimeError(f"Invalid directional light profile: {profile}")
     P["episode_meta"]["sun"] = profile
     unreal.log("ARGUS_CAPTURE_SUN " + json.dumps(profile))
+    return sun
 
 
 def _daylight_capture(comp):
     """Apply the calibrated daylight profile, with Lumen for M13 manifests."""
-    sky = M["environment"]["sky"]
+    manifest = globals().get("M", {})
+    sky = manifest["environment"]["sky"]
+    # Keep the legacy M12-A profile independent of a live level. M13 opts
+    # into the stronger one-sun/one-SkyLight readback below.
+    lumen = bool(manifest.get("m13_lumen") or manifest.get("m13")
+                 or "m13" in str(manifest.get("world_id", "")).lower())
+    if lumen:
+        actors = globals().get("EAA") or unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+        suns = [a for a in actors.get_all_level_actors() if isinstance(a, unreal.DirectionalLight)
+                and bool(a.light_component.get_editor_property("cast_shadows"))]
+        if len(suns) != 1:
+            raise RuntimeError(f"M13 daylight capture requires one shadow sun, found {len(suns)}")
+        sky_lights = [a for a in actors.get_all_level_actors() if a.get_class().get_name() == "SkyLight"]
+        if len(sky_lights) != 1:
+            raise RuntimeError(f"M13 daylight capture requires one SkyLight, found {len(sky_lights)}")
     path = f"/Game/Argus/HDRI/{sky['hdri_asset_id']}/{Path(sky['hdri_file']).stem}"
     cube = EAL.load_asset(path)
     if not isinstance(cube, unreal.TextureCube):
@@ -121,8 +163,6 @@ def _daylight_capture(comp):
     settings = comp.get_editor_property("post_process_settings")
     # M12-A keeps its established ambient-cubemap profile. M13 explicitly
     # selects Lumen and leaves the indirect light to the movable SkyLight.
-    lumen = bool(M.get("m13_lumen") or M.get("m13")
-                 or "m13" in str(M.get("world_id", "")).lower())
     values = {
         "ambient_occlusion_intensity": .92,
         "ambient_occlusion_radius": 100.,

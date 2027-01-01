@@ -72,6 +72,17 @@ def generate(config: dict, seed: int, world_id: str = "palimpsest_world") -> tup
             "asset_ids": list(getattr(scene, "_m9_catalog_asset_ids", [])),
             "license_policy": "license_tier==cc0",
         }
+    if cfg.get("m13"):
+        from ..qa.statistics import m13_world_statistics
+        world.extensions["m13"] = {
+            "schema_version": "m13_stochastic_materials/1.0",
+            "material_seed": cfg.get("material_seed"),
+            "weather_preset": cfg.get("weather_preset", "daylight_dry"),
+            "m13_lumen": bool(cfg.get("m13_lumen", True)),
+            "capture_normal": bool(cfg.get("capture_normal", True)),
+            "statistics": m13_world_statistics(world),
+            "sampling_contract": ["dirichlet_multinomial", "zipf", "beta", "lognormal"],
+        }
     if cfg.get("m12a"):
         glass = next(m for m in world.materials if m.id == "window_glass")
         glass.base_color = (.012, .016, .021)

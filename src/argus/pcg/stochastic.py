@@ -180,7 +180,10 @@ def zipf_choice(items: Sequence, exponent: float = 1.2, size=None, seed=None, *,
     weights = 1.0 / np.arange(1, len(items) + 1, dtype=float) ** exponent
     weights /= weights.sum()
     out = gen.choice(np.asarray(items, dtype=object), size=size, p=weights)
-    return out.item() if size is None else out
+    # NumPy returns a Python scalar for object arrays on some versions and a
+    # zero-dimensional ndarray on others.  Normalize both without assuming
+    # ``item`` exists on the scalar.
+    return out.item() if size is None and hasattr(out, "item") else out
 
 
 __all__ = ["SeedTree", "SeedStream", "rng", "inhomogeneous_poisson", "neyman_scott", "matern_cluster_process", "truncated_normal", "lognormal", "beta", "dirichlet_multinomial", "zipf_choice"]

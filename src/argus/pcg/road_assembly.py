@@ -236,6 +236,11 @@ class RoadScene:
             Material(id="water", base_color=(0.18, 0.46, 0.64)),
             Material(id="vehicle", base_color=(0.16, 0.36, 0.72)),
         ]
+        if cfg.get("m13"):
+            materials.extend([
+                Material(id="sidewalk", base_color=(0.62, 0.59, 0.54)),
+                Material(id="curb", base_color=(0.48, 0.47, 0.44)),
+            ])
         rn = RoadNetwork(
             lanes=list(lanes.values()), junctions=junctions, curbs=curb_ids,
             sidewalks=sidewalk_ids, markings=markings, signs_lights=[],
@@ -412,6 +417,7 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
     """Sweep a planar graph. Optional bounds=((xmin,ymin),(xmax,ymax)) fix the DTM extent."""
     scene = RoadScene()
     m10_enabled = bool(cfg.get("m10", cfg.get("m10_3a", False)))
+    m13_enabled = bool(cfg.get("m13", False))
     spans: dict[str, list[BridgeSpan]] = {}
     for span in bridges or ():
         spans.setdefault(span.edge_id, []).append(span)
@@ -528,14 +534,16 @@ def sweep_network(topo_nodes: dict[str, tuple[float, float]], edge_specs: list[R
             c_verts, c_faces, c_fp = sweep_flank_strip(
                 flank, half, half + e.curb_width_m, side, e.curb_height_m
             )
-            curb_ids.append(add_mesh_node(f"curb_{e.edge_id}_{stag}", c_verts, c_faces, "curb_border", "concrete", fp_pts=c_fp, friction=0.85))
+            curb_ids.append(add_mesh_node(f"curb_{e.edge_id}_{stag}", c_verts, c_faces, "curb_border",
+                                          "curb" if m13_enabled else "concrete", fp_pts=c_fp, friction=0.85))
             if e.sidewalk_width_m > 0.2:
                 s_verts, s_faces, s_fp = sweep_flank_strip(
                     flank, half + e.curb_width_m,
                     half + e.curb_width_m + e.sidewalk_width_m,
                     side, e.curb_height_m
                 )
-                sidewalk_ids.append(add_mesh_node(f"sidewalk_{e.edge_id}_{stag}", s_verts, s_faces, "sidewalk", "concrete", fp_pts=s_fp, friction=0.9))
+                sidewalk_ids.append(add_mesh_node(f"sidewalk_{e.edge_id}_{stag}", s_verts, s_faces, "sidewalk",
+                                                  "sidewalk" if m13_enabled else "concrete", fp_pts=s_fp, friction=0.9))
 
         # Derive 3D two-way lanes (right-hand driving: forward = -nor*w/2, backward = +nor*w/2)
         mean_w = float(np.min(w_prof))

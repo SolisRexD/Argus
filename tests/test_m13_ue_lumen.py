@@ -36,7 +36,8 @@ def test_layered_material_contract_has_physical_controls():
         "MacroScaleM", "MicroScaleM", "Wetness", "WallDirtHeightM",
         "ARGUS_LAYERED_MATERIAL", "AOStrength", "physical_tile_size_m",
         "SAMPLERTYPE_LINEAR_COLOR", "SAMPLERTYPE_NORMAL",
-        "MSM_SUBSURFACE_PROFILE", "ARGUS_FOLIAGE_SUBSURFACE",
+        "MSM_TWO_SIDED_FOLIAGE", "ARGUS_FOLIAGE_SUBSURFACE",
+        "lit_foliage=False", "MSM_UNLIT",
         "ARGUS_WINDOW_INTERIOR", "opaque=true roughness=.06",
     ):
         assert token in text

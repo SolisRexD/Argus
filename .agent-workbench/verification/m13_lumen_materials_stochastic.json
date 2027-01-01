@@ -1,95 +1,678 @@
 {
-  "milestone": "M13",
-  "status": "offline_implementation_complete_real_engine_blocked",
+  "milestone": "M13.1",
+  "status": "real_engine_dry_wet_campus_verified_partial",
   "milestone_accepted": false,
-  "base_commit": "24e1a71",
-  "implementation_commit": "HEAD (see final git revision)",
-  "artlibrary": {
-    "root": "E:\\ArtLibrary",
-    "selected_index": "E:\\ArtLibrary\\_catalog\\MERGED_CATALOG_INDEX.json",
-    "index_sha256": "cdde84824c14880e892753d83770495daa6da88373a06243fc539460b1c3900d",
+  "base_commit": "0a51f64",
+  "implementation_commit": "4d59ae9",
+  "catalog_import": {
+    "root": "E:/ArtLibrary",
+    "selected_index": "E:/ArtLibrary/_catalog/MERGED_CATALOG_INDEX.json",
     "catalog_path": "catalog/catalog.json",
     "catalog_schema": "asset_catalog/1.2",
-    "asset_count": 624,
+    "asset_count": 661,
     "category_counts": {
       "decal": 71,
-      "hdri": 44,
-      "model_3d": 311,
-      "texture_pbr": 122,
-      "vegetation_3d": 76
+      "model_3d": 313,
+      "vegetation_3d": 76,
+      "hdri": 55,
+      "texture_pbr": 146
     },
-    "import_mode": "reference_only",
     "license_policy": "license_tier == cc0",
     "gpl_bound": false,
-    "legacy_fallback": "CATALOG_INDEX.json and source metadata scan remain supported"
-  },
-  "offline_validation": {
-    "command": "uv run --offline pytest -q --tb=short -o addopts= --durations=8",
-    "passed": 406,
-    "failed": 0,
-    "duration_seconds": 1303.54,
-    "prior_suite_count": 390,
-    "m13_added_tests": 16,
-    "compileall": "passed",
-    "targeted_contract_tests": "passed",
-    "full_suite_verified_after_legacy_isolation": true
+    "import_mode": "reference_only",
+    "index_sha256": "b5e03db5b119966c4391c4514242c5dce86b77bbc8c8b138415cd5d5526c8f86"
   },
   "stochastic_diagnostics": {
     "seed": 42,
-    "poisson_count": 39,
-    "cluster_count": 27,
-    "deterministic_replay": true,
-    "cluster_clark_evans_R": 0.6202012223310117,
-    "material_rotation_entropy": 1.0,
-    "periodicity_score_periodic_fixture": 1.0
+    "contract": [
+      "dirichlet_multinomial",
+      "zipf",
+      "beta",
+      "lognormal"
+    ],
+    "worlds": {
+      "river_valley_town_800m_m13_dry_v2": {
+        "schema_version": "m13_stochastic_materials/1.0",
+        "material_seed": 1301,
+        "weather_preset": "daylight_dry",
+        "m13_lumen": true,
+        "capture_normal": true,
+        "statistics": {
+          "node_count": 136,
+          "clark_evans_R": 0.5959322469983063,
+          "clark_evans_pass": true,
+          "asset_sequence_periodicity_score": 0.0,
+          "anti_periodicity_pass": true,
+          "sampling": "generated_world_nodes"
+        },
+        "sampling_contract": [
+          "dirichlet_multinomial",
+          "zipf",
+          "beta",
+          "lognormal"
+        ]
+      },
+      "river_valley_town_800m_m13_wet": {
+        "schema_version": "m13_stochastic_materials/1.0",
+        "material_seed": 1301,
+        "weather_preset": "overcast_wet",
+        "m13_lumen": true,
+        "capture_normal": true,
+        "statistics": {
+          "node_count": 136,
+          "clark_evans_R": 0.5959322469983063,
+          "clark_evans_pass": true,
+          "asset_sequence_periodicity_score": 0.0,
+          "anti_periodicity_pass": true,
+          "sampling": "generated_world_nodes"
+        },
+        "sampling_contract": [
+          "dirichlet_multinomial",
+          "zipf",
+          "beta",
+          "lognormal"
+        ]
+      },
+      "palimpsest_campus_800m_m13": {
+        "schema_version": "m13_stochastic_materials/1.0",
+        "material_seed": 1313,
+        "weather_preset": "daylight_dry",
+        "m13_lumen": true,
+        "capture_normal": true,
+        "statistics": {
+          "node_count": 152,
+          "clark_evans_R": 0.5339975037082741,
+          "clark_evans_pass": true,
+          "asset_sequence_periodicity_score": 0.0,
+          "anti_periodicity_pass": true,
+          "sampling": "generated_world_nodes"
+        },
+        "sampling_contract": [
+          "dirichlet_multinomial",
+          "zipf",
+          "beta",
+          "lognormal"
+        ]
+      }
+    }
   },
-  "material_contract": {
-    "abstract_surface_roles": true,
-    "material_seed_separate_from_geometry": true,
-    "physical_tile_size_m": true,
-    "ao_height_channels_preserved": true,
-    "weather_presets": true,
-    "hardcoded_pool_length_cycles_in_palimpsest_assets": false
+  "material_seed_sweep": {
+    "offline_proof": {
+      "river_valley_town_800m_m13_dry_v2": {
+        "geometry_sha256": "c471b5371a53d505c41701c4158e1785e926823ef5707b66e901c595c547d1a2",
+        "material_sha256": "1ec990e0c61da1ab355e1e5b4d5e53b7c69ca3988d8c942e6b189db45db75fcf",
+        "node_count": 26615,
+        "material_count": 56,
+        "material_seed": 1301
+      },
+      "river_valley_town_800m_m13_seed1302": {
+        "geometry_sha256": "c471b5371a53d505c41701c4158e1785e926823ef5707b66e901c595c547d1a2",
+        "material_sha256": "b76aad3c1d9608e675afd762eb234ab24ba1acd5b2864cb523cf37fd6609fbc4",
+        "node_count": 26615,
+        "material_count": 56,
+        "material_seed": 1302
+      },
+      "river_valley_town_800m_m13_seed1303": {
+        "geometry_sha256": "c471b5371a53d505c41701c4158e1785e926823ef5707b66e901c595c547d1a2",
+        "material_sha256": "8eedab84bac51a31e376dc0dacaa2e013f44cbc33ceb54a4625dd3637c44faa3",
+        "node_count": 26615,
+        "material_count": 56,
+        "material_seed": 1303
+      }
+    },
+    "geometry_equal": true,
+    "material_hashes_distinct": true,
+    "ue5_rendered_groups": 0,
+    "note": "three locked-topology worlds generated and hashed; no three-group UE capture was claimed"
   },
   "ue5": {
+    "executable": "E:/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
     "project": "build/ue5_project/ArgusUE58.uproject",
-    "project_exists": true,
-    "editor_cmd_search": "not_found_in_common_local_roots",
-    "sm6_lumen_static_contract": true,
-    "layered_material_static_contract": true,
-    "truth_streams_declared": [
-      "rgb",
-      "depth",
-      "normal",
-      "semantic",
-      "instance",
-      "edge"
-    ],
-    "real_engine_process_started": false,
-    "gpu_render_started": false,
-    "episode_qa": "not_run",
-    "visual_outputs": [],
-    "blocker": "UnrealEditor-Cmd.exe is unavailable on this workstation, so no real UE 5.8.3 capture was attempted."
+    "engine": "UE 5.8.3",
+    "renderer_contract": {
+      "rhi": "D3D12",
+      "feature_level": "SM6",
+      "lumen": true,
+      "hardware_ray_tracing": false,
+      "gi": "Software Lumen (r.DynamicGlobalIlluminationMethod=1)",
+      "reflections": "Lumen (r.ReflectionMethod=1)"
+    },
+    "scenes": {
+      "river_valley_town_800m_m13_dry_v2": {
+        "manifest": {
+          "world_id": "river_valley_town_800m_m13_dry_v2",
+          "world_hash": "40ab39d8d291bac374d7beaabf570d28b8541c4d2337b48f7de5def5ffb49d7e",
+          "schema_version": "ue5_build_manifest/1.2",
+          "actor_count": 6154,
+          "mesh_obj_count": 18,
+          "m13": {
+            "schema_version": "m13_stochastic_materials/1.0",
+            "material_seed": 1301,
+            "weather_preset": "daylight_dry",
+            "m13_lumen": true,
+            "capture_normal": true,
+            "statistics": {
+              "node_count": 136,
+              "clark_evans_R": 0.5959322469983063,
+              "clark_evans_pass": true,
+              "asset_sequence_periodicity_score": 0.0,
+              "anti_periodicity_pass": true,
+              "sampling": "generated_world_nodes"
+            },
+            "sampling_contract": [
+              "dirichlet_multinomial",
+              "zipf",
+              "beta",
+              "lognormal"
+            ]
+          },
+          "m13_lumen": null,
+          "material_count": 56,
+          "infra_batches": 6
+        },
+        "qa": {
+          "passed": true,
+          "frames": 12,
+          "bad_frames": 0,
+          "crushed_black_ratio": 0.0018966074091380744,
+          "depth_alignment_min": 1.0,
+          "normal_alignment_min": 1.0,
+          "sem_vs_inst_parity_min": 0.9999864969135802,
+          "per_frame": [
+            {
+              "frame": 0,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 99099
+            },
+            {
+              "frame": 1,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999889081790123,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 98998
+            },
+            {
+              "frame": 2,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999995177469135,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 177896
+            },
+            {
+              "frame": 3,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999995177469135,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 93900
+            },
+            {
+              "frame": 4,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 118887
+            },
+            {
+              "frame": 5,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 106805
+            },
+            {
+              "frame": 6,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 151048
+            },
+            {
+              "frame": 7,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 191080
+            },
+            {
+              "frame": 8,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 83999
+            },
+            {
+              "frame": 9,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 177378
+            },
+            {
+              "frame": 10,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999995177469135,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 177896
+            },
+            {
+              "frame": 11,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999864969135802,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 102501
+            }
+          ],
+          "asset_masks": "glTF asset ids present in masks (oracle-visible scope): 21/21"
+        },
+        "build_log": {
+          "sha256": "7435b2be2942c394eef120b68a5c29bdc65f15f54c995b42dd890b42e6883548",
+          "bytes": 1668699,
+          "build_done": "ARGUS_UE5_BUILD_DONE spawned=6154/6154 map=/Game/Argus/Maps/river_valley_town_800m_m13_dry_v2",
+          "capture_done": null,
+          "renderer_logged": false,
+          "material_compile_errors": 0,
+          "python_errors": 0,
+          "automation_condition_errors": 13
+        },
+        "capture_log": {
+          "sha256": "38bbb1d448c2e94a4f19ebfeeb2b7086ecf03c7ca3006442f313be29b45364e0",
+          "bytes": 289823,
+          "build_done": null,
+          "capture_done": "ARGUS_UE5_CAPTURE_DONE frames=12 dir=E:\\Argus\\build\\river_valley_town_800m_m13_dry_v2\\ue5\\episode",
+          "renderer_logged": true,
+          "material_compile_errors": 0,
+          "python_errors": 0,
+          "automation_condition_errors": 13
+        }
+      },
+      "river_valley_town_800m_m13_wet": {
+        "manifest": {
+          "world_id": "river_valley_town_800m_m13_wet",
+          "world_hash": "8bbafd34893eefc2baeb8f8a56c29355ce62999558daa63dcb90d1c985c1814d",
+          "schema_version": "ue5_build_manifest/1.2",
+          "actor_count": 6154,
+          "mesh_obj_count": 18,
+          "m13": {
+            "schema_version": "m13_stochastic_materials/1.0",
+            "material_seed": 1301,
+            "weather_preset": "overcast_wet",
+            "m13_lumen": true,
+            "capture_normal": true,
+            "statistics": {
+              "node_count": 136,
+              "clark_evans_R": 0.5959322469983063,
+              "clark_evans_pass": true,
+              "asset_sequence_periodicity_score": 0.0,
+              "anti_periodicity_pass": true,
+              "sampling": "generated_world_nodes"
+            },
+            "sampling_contract": [
+              "dirichlet_multinomial",
+              "zipf",
+              "beta",
+              "lognormal"
+            ]
+          },
+          "m13_lumen": null,
+          "material_count": 56,
+          "infra_batches": 6
+        },
+        "qa": {
+          "passed": true,
+          "frames": 12,
+          "bad_frames": 0,
+          "crushed_black_ratio": 0.0018966074091380744,
+          "depth_alignment_min": 1.0,
+          "normal_alignment_min": 1.0,
+          "sem_vs_inst_parity_min": 0.9999864969135802,
+          "per_frame": [
+            {
+              "frame": 0,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 99099
+            },
+            {
+              "frame": 1,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999889081790123,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 98998
+            },
+            {
+              "frame": 2,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999995177469135,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 177896
+            },
+            {
+              "frame": 3,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999995177469135,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 93900
+            },
+            {
+              "frame": 4,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 118887
+            },
+            {
+              "frame": 5,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 106805
+            },
+            {
+              "frame": 6,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 151048
+            },
+            {
+              "frame": 7,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 191080
+            },
+            {
+              "frame": 8,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 83999
+            },
+            {
+              "frame": 9,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 177378
+            },
+            {
+              "frame": 10,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999995177469135,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 177896
+            },
+            {
+              "frame": 11,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999864969135802,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 102501
+            }
+          ],
+          "asset_masks": "glTF asset ids present in masks (oracle-visible scope): 21/21"
+        },
+        "build_log": {
+          "sha256": "080c2b704b4deb77665cb81480edd9b273435f35a98d5e23546d18e6be4e47ef",
+          "bytes": 1755666,
+          "build_done": "ARGUS_UE5_BUILD_DONE spawned=6154/6154 map=/Game/Argus/Maps/river_valley_town_800m_m13_wet",
+          "capture_done": null,
+          "renderer_logged": false,
+          "material_compile_errors": 0,
+          "python_errors": 0,
+          "automation_condition_errors": 13
+        },
+        "capture_log": {
+          "sha256": "662a6147cec417becc4ee8f2cd4ec3a18ddd71b3805e69f484c183c91dad4516",
+          "bytes": 295155,
+          "build_done": null,
+          "capture_done": "ARGUS_UE5_CAPTURE_DONE frames=12 dir=E:\\Argus\\build\\river_valley_town_800m_m13_wet\\ue5\\episode",
+          "renderer_logged": true,
+          "material_compile_errors": 0,
+          "python_errors": 0,
+          "automation_condition_errors": 13
+        }
+      },
+      "palimpsest_campus_800m_m13": {
+        "manifest": {
+          "world_id": "palimpsest_campus_800m_m13",
+          "world_hash": "e53e0dfc519e0ddbe09587fb039eb9d8e383f0640d8fe19bda863b3e1590ff76",
+          "schema_version": "ue5_build_manifest/1.2",
+          "actor_count": 4952,
+          "mesh_obj_count": 18,
+          "m13": {
+            "schema_version": "m13_stochastic_materials/1.0",
+            "material_seed": 1313,
+            "weather_preset": "daylight_dry",
+            "m13_lumen": true,
+            "capture_normal": true,
+            "statistics": {
+              "node_count": 152,
+              "clark_evans_R": 0.5339975037082741,
+              "clark_evans_pass": true,
+              "asset_sequence_periodicity_score": 0.0,
+              "anti_periodicity_pass": true,
+              "sampling": "generated_world_nodes"
+            },
+            "sampling_contract": [
+              "dirichlet_multinomial",
+              "zipf",
+              "beta",
+              "lognormal"
+            ]
+          },
+          "m13_lumen": null,
+          "material_count": 56,
+          "infra_batches": 6
+        },
+        "qa": {
+          "passed": true,
+          "frames": 6,
+          "bad_frames": 0,
+          "crushed_black_ratio": 0.0005002641968580981,
+          "depth_alignment_min": 1.0,
+          "normal_alignment_min": 0.9999995177469135,
+          "sem_vs_inst_parity_min": 0.9999811921296297,
+          "per_frame": [
+            {
+              "frame": 0,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 122776
+            },
+            {
+              "frame": 1,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999811921296297,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 78871
+            },
+            {
+              "frame": 2,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999913194444444,
+              "normal_alignment": 0.9999995177469135,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 208224
+            },
+            {
+              "frame": 3,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 0.9999913194444444,
+              "normal_alignment": 0.9999995177469135,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 208224
+            },
+            {
+              "frame": 4,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 107776
+            },
+            {
+              "frame": 5,
+              "depth_alignment": 1.0,
+              "sem_vs_inst_parity": 1.0,
+              "normal_alignment": 1.0,
+              "non_unit_normals": 0,
+              "min_normal_length": 0.9999998807907104,
+              "max_normal_length": 1.0000001192092896,
+              "edge_pixels": 82230
+            }
+          ],
+          "asset_masks": "glTF asset ids present in masks (oracle-visible scope): 13/13"
+        },
+        "build_log": {
+          "sha256": "10e0348ecdc94673a97a283bd0db64e08685105217d691ee1fce1c69e8d87364",
+          "bytes": 1740131,
+          "build_done": "ARGUS_UE5_BUILD_DONE spawned=4952/4952 map=/Game/Argus/Maps/palimpsest_campus_800m_m13",
+          "capture_done": null,
+          "renderer_logged": false,
+          "material_compile_errors": 0,
+          "python_errors": 0,
+          "automation_condition_errors": 13
+        },
+        "capture_log": {
+          "sha256": "0b33b1cbf817da62a383e4d70015494f10647953288478ebe7fa5463c2df1629",
+          "bytes": 287291,
+          "build_done": null,
+          "capture_done": "ARGUS_UE5_CAPTURE_DONE frames=6 dir=E:\\Argus\\build\\palimpsest_campus_800m_m13\\ue5\\episode",
+          "renderer_logged": true,
+          "material_compile_errors": 0,
+          "python_errors": 0,
+          "automation_condition_errors": 13
+        }
+      }
+    }
   },
-  "visual_artifacts": {
-    "required": [
-      ".agent-workbench/verification/m13_lumen_materials_compare.jpg",
-      ".agent-workbench/verification/m13_lumen_materials_ortho.jpg",
-      ".agent-workbench/verification/m13_lumen_materials_clutter.jpg"
-    ],
-    "generated": [],
-    "reason_not_generated": "Real UE renderer was unavailable. No synthetic image is presented as M13 evidence."
+  "m12b": {
+    "frozen_limits_unchanged": true,
+    "offline_contract_tests": "35 passed",
+    "real_m13_segformer_depth_any_v2_evaluation": "not run in this turn",
+    "baseline_reference": ".agent-workbench/verification/m12b_sim2real_baseline.json"
   },
-  "changed_files": [
-    "docs/rfc/RFC-0013-stochastic-pcg-layered-materials-and-lumen.md",
-    "src/argus/pcg/stochastic.py",
-    "src/argus/qa/statistics.py",
-    "src/argus/catalog/material_binder.py",
-    "src/argus/catalog/legacy_defaults.py",
-    "src/argus/pcg/palimpsest_assets.py",
-    "src/argus/pcg/vignettes.py",
-    "src/argus/pcg/ecology_streetscape.py",
-    "src/argus/adapters/ue5/build_ue_scene.py",
-    "src/argus/adapters/ue5/capture_ue_episode.py"
-  ]
+  "wsl2": {
+    "distribution": "Ubuntu-24.04",
+    "integration_test": "tests/test_integration_wsl.py: 2 passed in 46.77s",
+    "m13_specific_gazebo_200_step_run": "not run; M13 UE5-only bundles did not include Gazebo SDF"
+  },
+  "tests": {
+    "targeted_m13": "17 passed",
+    "targeted_m12b": "35 passed",
+    "compileall": "passed",
+    "full_suite": "407 passed in 836.31s"
+  },
+  "artifacts": {
+    "generated": [
+      ".agent-workbench/verification/m13_vs_m12a_town_street_compare.jpg",
+      ".agent-workbench/verification/m13_drive_25f_strip.jpg",
+      ".agent-workbench/verification/m13_domain_rand_material_sweep.jpg",
+      ".agent-workbench/verification/m13_river_valley_street_rgb.png",
+      ".agent-workbench/verification/m13_river_valley_oblique_rgb.png",
+      ".agent-workbench/verification/m13_river_valley_inspection_collage.png",
+      ".agent-workbench/verification/m13_river_valley_wet_rgb.png",
+      ".agent-workbench/verification/m13_campus_street_rgb.png"
+    ],
+    "notes": [
+      "JPG panels are labeled with actual scope. The drive strip contains sampled 12-frame inspection outputs, not a fabricated 25-frame drive. The material sweep is a three-view single-seed panel, not three UE-rendered seeds."
+    ]
+  },
+  "scope_gaps": [
+    "25-frame continuous dry drive not run",
+    "25-frame continuous wet drive not run",
+    "M13 real SegFormer-B2/Depth Anything V2 evaluation not run",
+    "three material_seed groups not UE-rendered, only offline geometry/material hash proof",
+    "M13-specific WSL2 Gazebo 200-step run not run"
+  ],
+  "decision": "milestone_accepted remains false until the listed scope gaps are closed; no threshold, provenance, or image was fabricated."
 }

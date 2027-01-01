@@ -352,61 +352,70 @@ def _avenues(scene, space, ribbons, theme, rng):
 
 def _stochastic_street_details(scene, space, ribbons, stream, *, density=.65,
                                decal_rate=.35):
-    """M13 opt-in life clutter and projected road wear.
+    """M13 clustered clutter and road wear using addressable point processes."""
+    from .stochastic import beta, inhomogeneous_poisson, lognormal, neyman_scott, zipf_choice
 
-    The legacy avenue grammar remains untouched unless the caller explicitly
-    enables ``m13_stochastic``. Child offsets use an exponential radial tail,
-    and every physical object goes through the same ``_Space.reserve`` gate as
-    lamps, parking and work zones.
-    """
-    rng = random.Random(stream.seed)
     density = max(0., min(1., float(density)))
+    clutter_points, decal_points = [], []
     for road in ribbons:
         e = road.edge
         if e.road_class not in ("street", "narrow_lane", "boulevard"):
             continue
-        station = rng.uniform(7., max(7.1, road.length - 7.))
-        parent_index = 0
-        while station < road.length - 5.:
-            if rng.random() < density:
-                side = rng.choice((-1, 1))
-                setback = e.sidewalk_width_m + rng.uniform(.35, 1.15)
-                xy, z, yaw = road.at(station, side, setback)
-                radius = rng.uniform(.45, 1.25)
-                if space.reserve(Point(xy).buffer(radius), private=False):
-                    role = rng.choices(("bin", "crate", "planter", "weed_clump"),
-                                       weights=(.27, .21, .20, .32), k=1)[0]
-                    if role == "weed_clump":
-                        scene.add_cyl(f"clutter_{e.edge_id}_{parent_index}", *xy, z,
-                                      radius*.45, rng.uniform(.22, .62), "bush", mat="planter")
-                    elif role == "bin":
-                        scene.add_cyl(f"clutter_{e.edge_id}_{parent_index}", *xy, z,
-                                      radius*.35, rng.uniform(.65, .9), "prop", mat="kerb_steel")
-                    else:
-                        scene.add_box(f"clutter_{e.edge_id}_{parent_index}", *xy, z + .24,
-                                      radius, radius*.72, .48, "prop", yaw=yaw,
-                                      mat="planter" if role == "planter" else "scree",
-                                      tags=["stochastic_clutter", "cluster", role])
-                    node = scene.nodes[-1]
-                    node.semantic.attributes.update(edge_id=e.edge_id, station_m=station,
-                                                   cluster_radius_m=radius,
-                                                   sampling="neyman_scott_rayleigh")
-                    node.tags.extend(["m13", "street_detail"])
-                    parent_index += 1
-            station += max(2.0, rng.expovariate(.11 + .14*density))
-        if rng.random() < float(decal_rate) and road.length > 18:
-            station = rng.uniform(6., road.length - 6.)
-            xy, z, yaw = road.at(station, 0, 0.)
-            scene.add_box(f"road_wear_{e.edge_id}", *xy, z + .006,
+        local_seed = stream.derive(f"edge:{e.edge_id}").seed
+        points = neyman_scott(.018 * max(density, .05), 2.4 + 3.0 * density, .85,
+                              (7., max(7.1, road.length - 7.), -1.0, 1.0),
+                              seed=local_seed, hard_core=.08)
+        for child_index, (station, lateral) in enumerate(points):
+            side = -1 if lateral < 0 else 1
+            setback = e.sidewalk_width_m + .35 + min(1.25, abs(float(lateral)))
+            xy, z, yaw = road.at(float(station), side, setback)
+            radius = float(np.clip(lognormal(math.log(.72), .23, seed=local_seed + child_index), .42, 1.35))
+            if not space.reserve(Point(xy).buffer(radius), private=False):
+                continue
+            role = zipf_choice(("bin", "crate", "planter", "weed_clump"),
+                               exponent=1.15, seed=local_seed + child_index)
+            if role == "weed_clump":
+                height = float(np.clip(lognormal(-.7, .22, seed=local_seed + child_index + 3), .22, .62))
+                scene.add_cyl(f"clutter_{e.edge_id}_{child_index}", *xy, z,
+                              radius*.45, height, "bush", mat="planter")
+            elif role == "bin":
+                height = float(np.clip(lognormal(-.2, .14, seed=local_seed + child_index + 5), .65, .9))
+                scene.add_cyl(f"clutter_{e.edge_id}_{child_index}", *xy, z,
+                              radius*.35, height, "prop", mat="kerb_steel")
+            else:
+                scene.add_box(f"clutter_{e.edge_id}_{child_index}", *xy, z + .24,
+                              radius, radius*.72, .48, "prop", yaw=yaw,
+                              mat="planter" if role == "planter" else "scree",
+                              tags=["stochastic_clutter", "cluster", role])
+            node = scene.nodes[-1]
+            node.semantic.attributes.update(edge_id=e.edge_id, station_m=float(station),
+                                           cluster_radius_m=radius,
+                                           wear_factor=float(beta(2.0, 7.0, seed=local_seed + child_index + 9)),
+                                           sampling="neyman_scott_rayleigh")
+            node.tags.extend(["m13", "street_detail"])
+            clutter_points.append(tuple(xy))
+        if road.length <= 18:
+            continue
+        wear_points = inhomogeneous_poisson(
+            lambda x, y: .012 * float(decal_rate) * (1.0 + .6 * np.asarray(y)),
+            (6., road.length - 6., -.8, .8), seed=local_seed + 101,
+            max_intensity=.024)
+        for decal_index, (station, lateral) in enumerate(wear_points[:4]):
+            side = -1 if lateral < 0 else 1
+            xy, z, yaw = road.at(float(station), side, 0.)
+            rng = random.Random(local_seed + 1000 + decal_index)
+            scene.add_box(f"road_wear_{e.edge_id}_{decal_index}", *xy, z + .006,
                           rng.uniform(.45, 1.2), rng.uniform(.25, .62), .006,
                           "road_marking", yaw=yaw, mat="bay_asphalt",
                           tags=["decal", "road_decal", "stochastic_clutter", "m13"])
             node = scene.nodes[-1]
             node.physics.collision = "none"
-            node.semantic.attributes.update(edge_id=e.edge_id, station_m=station,
+            node.semantic.attributes.update(edge_id=e.edge_id, station_m=float(station),
                                            decal_kind=rng.choice(("oil_stain", "crack", "manhole")),
                                            decal_normal=(0., 0., 1.),
                                            sampling="inhomogeneous_poisson_thinning")
+            decal_points.append(tuple(xy))
+    scene._m13_stochastic_points = {"clutter": clutter_points, "decals": decal_points}
     space.commit()
 
 
@@ -541,7 +550,7 @@ def populate_ecology(scene: RoadScene, field: HydrologyField, graph: TensorGraph
     _plaza_life(scene, space, stream.derive("plaza").rng())
     _parking(scene, space, roads, graph, lots, theme, stream.derive("parking").rng())
     _avenues(scene, space, roads, theme, stream.derive("avenues").rng())
-    if cfg.get("m13_stochastic", False):
+    if cfg.get("m13_stochastic", False) or cfg.get("m13", False):
         _stochastic_street_details(scene, space, roads, stream.derive("m13_clutter"),
                                    density=cfg.get("clutter_density", .65),
                                    decal_rate=cfg.get("road_decal_rate", .35))

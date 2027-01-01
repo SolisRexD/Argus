@@ -1,0 +1,18 @@
+# M13 opt-in dry weather domain. Topology seed remains independent from material_seed.
+theme: town
+extent_m: 800
+river_width_m: 18
+relief_m: 36
+tributaries: 1
+lake: false
+georef: nwpu_changan
+asset_mode: catalog
+catalog_path: catalog/catalog.json
+m10: true
+m11: true
+m13: true
+m13_stochastic: true
+material_seed: 1301
+weather_preset: daylight_dry
+m13_lumen: true
+capture_normal: true

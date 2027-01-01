@@ -173,6 +173,6 @@ E:\Argus
 - `src/argus/catalog/material_binder.py` resolves abstract surface roles to CC0 PBR profiles. `src/argus/pcg/palimpsest_assets.py` records material provenance and keeps pool selection deterministic without hard-coded length cycles.
 - `src/argus/pcg/vignettes.py` and `src/argus/pcg/ecology_streetscape.py` provide opt-in clustered clutter and causal road decals with clearance checks.
 - `src/argus/adapters/ue5/build_ue_scene.py` and `capture_ue_episode.py` define the M13 SM6/Lumen and layered material runtime contract. `tests/test_m13_*.py` cover offline behavior.
-- Evidence is stored in `.agent-workbench/verification/m13_lumen_materials_stochastic.json`. Real-engine visual artifacts are intentionally absent until a local UE 5.8 editor executable is available.
+- Evidence is stored in `.agent-workbench/verification/m13_lumen_materials_stochastic.json`. M13.1 local UE artifacts include the three required JPG review panels plus representative dry, wet and campus RGB PNGs. The evidence JSON records the remaining unrun 25-frame drives, perception evaluation and three-seed UE sweep.
 
 - src/argus/catalog/legacy_defaults.py isolates pre-M13 asset IDs for historical catalog compatibility. M13 role binding itself has no concrete texture literals.
